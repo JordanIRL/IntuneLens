@@ -30,7 +30,7 @@ It answers: *"What are ALL the policies, settings, conflicts, scripts, remediati
   ```powershell
   Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
   ```
-- Save both download files, `Get-IntuneResultantSettings.ps1` and `report-template.html`, in the same directory.
+- Save both download files, `IntuneLens.ps1` and `IntuneLens.html`, in the same directory.
 - **Read-only operations & smart defaults** (**Delegated** for interactive / `-UseDeviceCode`; **Application** for `-CertificateThumbprint` / `-Identity` / app-only `-AccessToken`):
   - **Intune**: `DeviceManagementConfiguration.Read.All`, `DeviceManagementManagedDevices.Read.All`, `DeviceManagementApps.Read.All`, `DeviceManagementScripts.Read.All`, `DeviceManagementServiceConfig.Read.All`, `DeviceManagementRBAC.Read.All` *(delegated interactive runs also request `DeviceManagementConfiguration.ReadWrite.All` by default so encrypted Custom OMA-URI values decrypt out of the box without needing CLI switches; pass `-RedactSecrets` or toggle Redact in the interactive `[O]` Options menu to keep tokens strictly on `Read.All`)*
   - **Entra ID**: `Group.Read.All`, `GroupMember.Read.All`, `Device.Read.All`, `User.Read.All`, `Organization.Read.All` *(an existing session with `Directory.Read.All` also satisfies all five)*
@@ -44,7 +44,7 @@ It answers: *"What are ALL the policies, settings, conflicts, scripts, remediati
 
 ### Guided Interactive Menu (No CLI Switches Needed)
 ```powershell
-./Get-IntuneResultantSettings.ps1
+./IntuneLens.ps1
 ```
 Everything is available interactively: target by serial, device name, Entra group, assignment filter, or tenant-wide inventory (`[1]`–`[5]`), run **Compare / Baseline / Group & User What-If** (`[6]`), or toggle **Fast mode, RedactSecrets, Anonymize, ExcludeScriptBodies, Conditional Access, Scope Tag filters, MaxDevices, and OMA-URI reconnection** under `[O] Options & settings`.
 
@@ -52,32 +52,32 @@ Everything is available interactively: target by serial, device name, Entra grou
 
 ```powershell
 # Fast assignment-only evaluation (skips per-device reported check-in calls) and auto-open HTML
-./Get-IntuneResultantSettings.ps1 -SerialNumber 5CD1234XYZ -Fast -Open
+./IntuneLens.ps1 -SerialNumber 5CD1234XYZ -Fast -Open
 
 # Multiple devices by name or ID, plus pipeline input
-./Get-IntuneResultantSettings.ps1 -DeviceName LAPTOP-01,LAPTOP-02 -ExportCsv intunelens.csv -ExportJson intunelens.json
-Import-Csv ./targets.csv | ./Get-IntuneResultantSettings.ps1 -Fast -ExportHtml fleet.html
+./IntuneLens.ps1 -DeviceName LAPTOP-01,LAPTOP-02 -ExportCsv intunelens.csv -ExportJson intunelens.json
+Import-Csv ./targets.csv | ./IntuneLens.ps1 -Fast -ExportHtml fleet.html
 
 # User What-If & Group What-If simulations (Live vs Simulated diff without changing Entra/Intune)
-./Get-IntuneResultantSettings.ps1 -DeviceName SHARED-PC-01 -User alex.rivera@contoso.com
-./Get-IntuneResultantSettings.ps1 -SerialNumber 5CD1234XYZ -SimulateAddGroup "Pilot BitLocker" -SimulateRemoveGroup "Legacy Exceptions" -ExportDiffJson whatif.json
+./IntuneLens.ps1 -DeviceName SHARED-PC-01 -User alex.rivera@contoso.com
+./IntuneLens.ps1 -SerialNumber 5CD1234XYZ -SimulateAddGroup "Pilot BitLocker" -SimulateRemoveGroup "Legacy Exceptions" -ExportDiffJson whatif.json
 
 # Fleet drift check against a golden baseline with CI exit-code gates & JSONL audit log
-./Get-IntuneResultantSettings.ps1 -InputFile ./fleet.csv -Baseline ./golden-win11.json -ExportDiffJson ./drift.json -FailOnDrift -FailOnConflict -AuditLog ./intunelens-audit.jsonl
+./IntuneLens.ps1 -InputFile ./fleet.csv -Baseline ./golden-win11.json -ExportDiffJson ./drift.json -FailOnDrift -FailOnConflict -AuditLog ./intunelens-audit.jsonl
 
 # Tenant-wide inventory with Tenant Hygiene analytics (optionally scoped or workload-filtered)
-./Get-IntuneResultantSettings.ps1 -All -IncludeConditionalAccess
-./Get-IntuneResultantSettings.ps1 -All -ScopeGroup "Finance Devices" -ScopeTag "EMEA-Workstations" -ExcludeWorkloads Apps,Updates
+./IntuneLens.ps1 -All -IncludeConditionalAccess
+./IntuneLens.ps1 -All -ScopeGroup "Finance Devices" -ScopeTag "EMEA-Workstations" -ExcludeWorkloads Apps,Updates
 
 # Shareable anonymized & redacted report (live or offline)
-./Get-IntuneResultantSettings.ps1 -Group "Sales Laptops" -RedactSecrets -ExcludeScriptBodies -Anonymize -ExportHtml ./shareable.html
-./Get-IntuneResultantSettings.ps1 -FromJson ./snapshot.json -RedactSecrets -Anonymize -ExportHtml ./shareable.html
+./IntuneLens.ps1 -Group "Sales Laptops" -RedactSecrets -ExcludeScriptBodies -Anonymize -ExportHtml ./shareable.html
+./IntuneLens.ps1 -FromJson ./snapshot.json -RedactSecrets -Anonymize -ExportHtml ./shareable.html
 
 # Offline side-by-side comparison of two saved snapshots with CI drift gate
-./Get-IntuneResultantSettings.ps1 -Compare ./before.json,./after.json -ExportHtml ./diff.html -ExportDiffJson ./diff.json -FailOnDrift
+./IntuneLens.ps1 -Compare ./before.json,./after.json -ExportHtml ./diff.html -ExportDiffJson ./diff.json -FailOnDrift
 
 # Unattended automation (app-only certificate, sovereign cloud)
-./Get-IntuneResultantSettings.ps1 -All -Environment USGov -TenantId contoso.onmicrosoft.us -ClientId <app-id> -CertificateThumbprint <thumbprint> -RedactSecrets -ExportJson ./nightly.json -NoHtml
+./IntuneLens.ps1 -All -Environment USGov -TenantId contoso.onmicrosoft.us -ClientId <app-id> -CertificateThumbprint <thumbprint> -RedactSecrets -ExportJson ./nightly.json -NoHtml
 ```
 
 ---

@@ -226,31 +226,31 @@
     Use device-code sign-in (handy over SSH / in containers).
 
 .EXAMPLE
-    ./Get-IntuneResultantSettings.ps1 -SerialNumber 5CD1234XYZ -Fast -Open
+    ./IntuneLens.ps1 -SerialNumber 5CD1234XYZ -Fast -Open
 
 .EXAMPLE
-    ./Get-IntuneResultantSettings.ps1 -DeviceId aaaaaaaa-1111-2222-3333-444444444441 -User alex.rivera@contoso.com
+    ./IntuneLens.ps1 -DeviceId aaaaaaaa-1111-2222-3333-444444444441 -User alex.rivera@contoso.com
 
 .EXAMPLE
-    ./Get-IntuneResultantSettings.ps1 -SerialNumber 5CD1234XYZ -SimulateAddGroup "Pilot BitLocker" -SimulateRemoveGroup "Legacy Exceptions" -ExportDiffJson whatif.json
+    ./IntuneLens.ps1 -SerialNumber 5CD1234XYZ -SimulateAddGroup "Pilot BitLocker" -SimulateRemoveGroup "Legacy Exceptions" -ExportDiffJson whatif.json
 
 .EXAMPLE
-    ./Get-IntuneResultantSettings.ps1 -InputFile .\fleet.csv -Baseline .\golden-win11.json -ExportDiffJson .\drift.json -FailOnDrift -FailOnConflict -AuditLog .\intunelens-audit.jsonl
+    ./IntuneLens.ps1 -InputFile .\fleet.csv -Baseline .\golden-win11.json -ExportDiffJson .\drift.json -FailOnDrift -FailOnConflict -AuditLog .\intunelens-audit.jsonl
 
 .EXAMPLE
-    ./Get-IntuneResultantSettings.ps1 -Group "Sales Laptops" -ScopeTag "EMEA-Workstations" -ExportJson sales-snap.json -RedactSecrets -Anonymize
+    ./IntuneLens.ps1 -Group "Sales Laptops" -ScopeTag "EMEA-Workstations" -ExportJson sales-snap.json -RedactSecrets -Anonymize
 
 .EXAMPLE
-    ./Get-IntuneResultantSettings.ps1 -All -ScopeGroup "Sales Laptops" -ScopeFilter "Corp Windows 11" -ExcludeWorkloads Apps,Updates
+    ./IntuneLens.ps1 -All -ScopeGroup "Sales Laptops" -ScopeFilter "Corp Windows 11" -ExcludeWorkloads Apps,Updates
 
 .EXAMPLE
-    ./Get-IntuneResultantSettings.ps1 -FromJson .\sales-snap.json -Anonymize -RedactSecrets -ExportHtml .\sales-shareable.html
+    ./IntuneLens.ps1 -FromJson .\sales-snap.json -Anonymize -RedactSecrets -ExportHtml .\sales-shareable.html
 
 .EXAMPLE
-    ./Get-IntuneResultantSettings.ps1 -Compare .\before.json,.\after.json -ExportHtml .\diff.html -ExportDiffJson .\diff.json -FailOnDrift
+    ./IntuneLens.ps1 -Compare .\before.json,.\after.json -ExportHtml .\diff.html -ExportDiffJson .\diff.json -FailOnDrift
 
 .EXAMPLE
-    ./Get-IntuneResultantSettings.ps1 -All -TenantId contoso.onmicrosoft.com -ClientId 00000000-0000-0000-0000-000000000000 -CertificateThumbprint A1B2C3D4E5F6 -RedactSecrets -ExcludeScriptBodies -ExportJson tenant-snap.json -NoHtml
+    ./IntuneLens.ps1 -All -TenantId contoso.onmicrosoft.com -ClientId 00000000-0000-0000-0000-000000000000 -CertificateThumbprint A1B2C3D4E5F6 -RedactSecrets -ExcludeScriptBodies -ExportJson tenant-snap.json -NoHtml
 
 .NOTES
     Title:        Intune Lens — resultant settings for Intune-managed devices
@@ -278,7 +278,7 @@
       - Read-only: performs GET and report POST calls only; never modifies tenant data.
       - Encrypted custom OMA-URI values are decrypted into the report unless -RedactSecrets is specified — treat exports as sensitive.
       - Use -Anonymize (optionally combined with -RedactSecrets and -ExcludeScriptBodies) when sharing reports externally.
-      - report-template.html must sit next to this script; the run stops before sign-in when it is missing or does not match Schema v9.
+      - IntuneLens.html must sit next to this script; the run stops before sign-in when it is missing or does not match Schema v9.
 
     Changelog:
       0.1.0-alpha (2026-12-05) — First public alpha release.
@@ -13451,7 +13451,7 @@ function ConvertTo-ReportDevices {
     # The report's copy of the results, with setting rows as [definition, policy, value, extras]. What a
     # setting shares with every device and policy that carries it (key, name, category, description, link,
     # supported editions) goes into $Definitions once; a row leaves out what its policy entry already says.
-    # report-template.html restores the full rows on load. A row of another shape is passed on whole, and
+    # IntuneLens.html restores the full rows on load. A row of another shape is passed on whole, and
     # $Results itself is not changed.
     param($Results, [System.Collections.Generic.List[object]]$Definitions)
     $defIndex = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::Ordinal)
@@ -14850,7 +14850,7 @@ function ConvertTo-AnonymizedLensEnvelope {
 #region ---------- structured diff & baseline drift ------------------------------------------------------
 
 function Get-LensStructuredDiff {
-    # Computes a structured diff between BaselineDevice and TargetDevice matching report-template.html
+    # Computes a structured diff between BaselineDevice and TargetDevice matching IntuneLens.html
     # computeDiffData() key normalization, #N disambiguation, and equality semantics.
     param(
         [Parameter(Mandatory = $true)]$BaselineDevice,
@@ -15797,7 +15797,7 @@ function Resolve-FromJsonResults {
 
 function Resolve-CompareResults {
     # Offline -Compare loader: loads 2 JSON snapshots, disambiguates names if identical, computes structured
-    # diff aligned with report-template.html computeDiffData(), prints a CLI diff summary, and returns DiffDefault = $true.
+    # diff aligned with IntuneLens.html computeDiffData(), prints a CLI diff summary, and returns DiffDefault = $true.
     param([string[]]$Paths)
     $pathList = @($Paths | Where-Object { $_ })
     if ($pathList.Count -eq 1 -and -not (Test-Path -LiteralPath $pathList[0]) -and $pathList[0].Contains(',')) {
@@ -15982,14 +15982,14 @@ function Get-CsvRows {
 }
 
 function Get-LensReportTemplate {
-    # A missing or mismatched report-template.html stops the run: there is no reduced report.
+    # A missing or mismatched IntuneLens.html stops the run: there is no reduced report.
     $path = $script:HtmlTemplatePath
-    if (-not $path) { $path = Join-Path $PSScriptRoot 'report-template.html' }
-    if (-not (Test-Path -LiteralPath $path)) { throw "report-template.html not found at '$path'. Keep it next to the script, or pass -NoHtml." }
+    if (-not $path) { $path = Join-Path $PSScriptRoot 'IntuneLens.html' }
+    if (-not (Test-Path -LiteralPath $path)) { throw "IntuneLens.html not found at '$path'. Keep it next to the script, or pass -NoHtml." }
     $text = Get-Content -Raw -LiteralPath $path
     $schemaMarker = '<meta name="intunelens-schema" content="{0}">' -f $script:TemplateSchema
     if (-not ($text.Contains($schemaMarker) -and $text.Contains('__DATA__') -and $text.Contains('__TITLE__'))) {
-        throw ("report-template.html at '{0}' does not match template schema {1} ({2}). Use the template released with version {3}." -f $path, $script:TemplateSchema, $schemaMarker, $script:Version)
+        throw ("IntuneLens.html at '{0}' does not match template schema {1} ({2}). Use the template released with version {3}." -f $path, $script:TemplateSchema, $schemaMarker, $script:Version)
     }
     return $text
 }
@@ -17453,11 +17453,11 @@ function Test-ShouldRunLensMain {
 }
 
 # Dot-source guard: allows Pester / PowerShell test scripts to dot-source this script cleanly
-# (`. .\Get-IntuneResultantSettings.ps1`) without running main or authenticating to Graph,
+# (`. .\IntuneLens.ps1`) without running main or authenticating to Graph,
 # while still launching when VS Code's Run button dot-sources it directly at the console prompt.
 if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostName $(if ($Host) { [string]$Host.Name } else { '' }) -ScriptPath $PSCommandPath -CallStack (Get-PSCallStack)) {
     # Capture all piped objects immediately (before any pipeline/enumeration touches $input) so
-    # multi-object pipelines (e.g. Import-Csv devices.csv | ./Get-IntuneResultantSettings.ps1) keep every row.
+    # multi-object pipelines (e.g. Import-Csv devices.csv | ./IntuneLens.ps1) keep every row.
     $pipedObjects = @($input)
     $script:LensExitCode = 0
     $script:FastMode = [bool]$Fast
@@ -17493,6 +17493,9 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
 
         # Fail fast on missing template or input/baseline files before signing in to Microsoft Graph
         if ($PSCmdlet.ParameterSetName -eq 'Interactive' -or $ExportHtml -or -not $NoHtml) { $null = Get-LensReportTemplate }
+        if ($ExportHtml -and ([System.IO.Path]::GetFullPath($ExportHtml, (Get-Location).ProviderPath) -eq [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'IntuneLens.html')))) {
+            throw "-ExportHtml points at the report template (IntuneLens.html). Choose a different output file name."
+        }
         if ($PSCmdlet.ParameterSetName -eq 'ByInputFile' -and -not (Test-Path -LiteralPath $InputFile)) {
             throw "Input file not found: '$InputFile'"
         }
