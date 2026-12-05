@@ -17317,7 +17317,6 @@ function Invoke-InteractiveMenu {
 
         Write-LensConsole ""
         Write-LensConsole ("  🔍 Intune Lens v{0}" -f $script:Version) -ForegroundColor White
-        Write-LensConsole "  ALPHA: not fully tested and likely to contain bugs. Provided as-is; verify results in the Intune admin center." -ForegroundColor Yellow
         Write-LensConsole ("  Tenant {0}  |  signed in as {1}  |  Options: {2}" -f $TenantKey, $acctLabel, $optSummary) -ForegroundColor DarkGray
         Write-LensConsole ("  Policy corpus: {0} policies ({1} assigned), {2} apps, {3} filters, pulled {4}" -f `
             $allCorpusPolicies.Count, $assigned, @($Corpus.apps).Count, @($Corpus.filters).Count, ([datetime]$Corpus.generated).ToString('HH:mm')) -ForegroundColor DarkGray
@@ -17471,9 +17470,6 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
 
     try {
         if (Get-Command Reset-LensTelemetry -ErrorAction SilentlyContinue) { Reset-LensTelemetry }
-        if ($PSCmdlet.ParameterSetName -ne 'Interactive') {
-            Write-LensConsole ("Intune Lens v{0} (alpha): not fully tested and likely to contain bugs. Provided as-is; verify results in the Intune admin center." -f $script:Version) -ForegroundColor Yellow
-        }
 
         # Merge multi-object pipeline values when ValueFromPipelineByPropertyName bound only the final item
         if ($pipedObjects.Count -gt 0) {
