@@ -10,7 +10,7 @@
 <script>
 (function(){
   try{
-    var t=localStorage.getItem("rsopTheme");
+    var t=localStorage.getItem("intuneLensTheme");
     if(t==="dark"||t==="light") document.documentElement.dataset.theme=t;
   }catch(e){}
 })();
@@ -106,6 +106,7 @@ mark{background:var(--mark);color:inherit;border-radius:2px;padding:0 1px}
 .sec-banner.info .sec-banner-title{color:var(--brand)}
 .sec-banner-list{margin:6px 0 0;padding-left:18px;font-size:12px;font-family:var(--mono);overflow-wrap:anywhere;word-break:break-word}
 .sec-banner-list .linkish{font-family:var(--mono);font-size:12px;line-height:18px}
+.alpha-banner{padding:8px 14px;font-size:12px;line-height:17px}
 .sec-banner details{margin-top:6px}.sec-banner summary{cursor:pointer;color:var(--brand);font-size:12px;font-weight:600}
 .sim-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--brand-stroke);border-left:4px solid var(--brand);border-radius:var(--r);background:var(--brand-bg);color:var(--ink);font-size:13px;line-height:18px}
 .sim-banner.warn{border-color:var(--warning-stroke);border-left-color:var(--warning);background:var(--warning-bg)}
@@ -1222,6 +1223,7 @@ body.cmd-open,body.pin-drawer-open{overflow:hidden}
 <div class="nav-backdrop" id="navBackdrop" hidden></div>
 
 <main class="workspace" id="reportContent">
+<div class="sec-banner alpha-banner" id="alphaBanner" role="note"><span class="sec-banner-ico" aria-hidden="true"></span><div class="sec-banner-body"><span class="sec-banner-title">Alpha release.</span> Intune Lens is not fully tested and is likely to contain bugs. Results are provided as-is, without warranty; verify important findings in the Microsoft Intune admin center before acting on them.</div></div>
 <div id="securityBanner" hidden></div>
 <div id="simBanner" hidden></div>
 <div class="topbar">
@@ -2999,7 +3001,7 @@ function applyStateObj(st0) {
 }
 
 /* === Source: js/30-views-overview-tables.js === */
-/* ---------- v5.0.0 shared helpers: compare/conflict guards, portal URLs, rich values -------- */
+/* ---------- Shared helpers: compare/conflict guards, portal URLs, rich values -------- */
 const isCompareReady = () => (typeof hasCompare === "function" ? hasCompare() : (typeof HAS_COMPARE !== "undefined" ? Boolean(HAS_COMPARE) : DATA.devices.length >= 2));
 const hasAnyConflicts = () => (typeof anyConflicts === "function" ? anyConflicts() : (typeof ANY_CONFLICTS !== "undefined" ? Boolean(ANY_CONFLICTS) : DATA.devices.some(dv => (dv.Conflicts || []).length > 0)));
 
@@ -3113,7 +3115,7 @@ let activeTriagePreset = "";
 let activeHygieneFilter = "";
 let confKindFilter = "all";
 let saveViewFormOpen = false;
-const SAVED_VIEWS_KEY = "rsopSavedViews";
+const SAVED_VIEWS_KEY = "intuneLensSavedViews";
 
 const TRIAGE_PRESETS = [
   { id: "errors", label: "Errors & mismatches", sev: "danger", desc: "Policies or apps with reported errors, mismatches, requirement failures, or missing device reports" },
@@ -5761,7 +5763,7 @@ function openConfigInspector(keyPid, isBack) {
 }
 
 /* === Source: js/50-compare-diff.js === */
-/* ---------- Compare, Drag-and-Drop Snapshot Import & Fleet Drift Matrix (v5.0.0) ------------ */
+/* ---------- Compare, Drag-and-Drop Snapshot Import & Fleet Drift Matrix ------------ */
 if (typeof STATUS_TEXT === "object" && STATUS_TEXT && !STATUS_TEXT.RequirementNotMet) {
   STATUS_TEXT.RequirementNotMet = "Requirement not met";
 }
@@ -7595,7 +7597,7 @@ function downloadCompareCsv() {
 }
 
 /* === Source: js/55-palette-pinboard-scale.js === */
-/* ---------- v5.0.0: Command Palette, Investigation Pinboard, Executive Print & Scale Engine --- */
+/* ---------- Command Palette, Investigation Pinboard, Executive Print & Scale Engine --- */
 
 function canCompareSnapshots() {
   return typeof hasCompare === "function" ? hasCompare() : (Array.isArray(DATA.devices) && DATA.devices.length >= 2);
@@ -7871,7 +7873,7 @@ let pinReturnFocus = null;
 let pinDrawerBound = false;
 
 function pinStorageKey() {
-  return "rsopPins:" + (DATA.tenant || "local") + ":" + (DATA.generatedIso || DATA.generated || "");
+  return "intuneLensPins:" + (DATA.tenant || "local") + ":" + (DATA.generatedIso || DATA.generated || "");
 }
 
 function loadPins() {
@@ -9157,8 +9159,8 @@ function toggleTheme() {
   else if ((darkOS && curExplicit === "light") || (!darkOS && curExplicit === "dark")) nxt = curExplicit === "dark" ? "light" : "dark";
   else nxt = "";
   try {
-    if (nxt) { document.documentElement.dataset.theme = nxt; localStorage.setItem("rsopTheme", nxt); }
-    else { delete document.documentElement.dataset.theme; localStorage.removeItem("rsopTheme"); }
+    if (nxt) { document.documentElement.dataset.theme = nxt; localStorage.setItem("intuneLensTheme", nxt); }
+    else { delete document.documentElement.dataset.theme; localStorage.removeItem("intuneLensTheme"); }
   } catch (e) {
     if (nxt) document.documentElement.dataset.theme = nxt;
     else delete document.documentElement.dataset.theme;
@@ -9751,7 +9753,7 @@ function init() {
   const mobileNav = window.matchMedia("(max-width:1023px)");
   if (mobileNav.addEventListener) mobileNav.addEventListener("change", () => { if (!mobileNav.matches) setNavOpen(false); });
 
-  // Masthead power-user buttons (v5.0.0)
+  // Masthead power-user buttons
   const cmdKBtn = document.getElementById("cmdKBtn");
   if (cmdKBtn) cmdKBtn.addEventListener("click", () => { if (typeof openCommandPalette === "function") openCommandPalette(); });
   const pinBtn = document.getElementById("pinBtn");
@@ -9959,12 +9961,12 @@ function init() {
       densityBtn.setAttribute("aria-pressed", on ? "true" : "false");
     };
     let savedDensity = "";
-    try { savedDensity = localStorage.getItem("rsopDensity") || ""; } catch (e) {}
+    try { savedDensity = localStorage.getItem("intuneLensDensity") || ""; } catch (e) {}
     if (savedDensity === "compact") applyDensity(true);
     densityBtn.addEventListener("click", () => {
       const next = !document.body.classList.contains("density-compact");
       applyDensity(next);
-      try { if (next) localStorage.setItem("rsopDensity", "compact"); else localStorage.removeItem("rsopDensity"); } catch (e) {}
+      try { if (next) localStorage.setItem("intuneLensDensity", "compact"); else localStorage.removeItem("intuneLensDensity"); } catch (e) {}
       if (typeof appCopyAnnounce === "function") appCopyAnnounce(next ? "Compact row density enabled" : "Default row density enabled");
     });
   }

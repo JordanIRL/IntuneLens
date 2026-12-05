@@ -1,6 +1,9 @@
-# Intune Lens (RSOP for Microsoft Intune)
+# Intune Lens
 
-**Intune Lens v5.0.0** is a read-only PowerShell 7.4+ engine and self-contained interactive HTML workbench (Schema v9) that computes the **Resultant Set of Policy (RSOP)** for Microsoft Intune-managed devices and tenant inventories.
+> [!WARNING]
+> **Alpha software.** Intune Lens is in early alpha (`0.1.0-alpha`). It has not been fully tested and is likely to contain bugs, incomplete coverage, and inaccurate results. It is provided as-is, without warranty of any kind (see [LICENSE](LICENSE)). Verify important findings in the Microsoft Intune admin center before acting on them, and expect behaviour, parameters, and output formats to change between releases. Bug reports and feedback are welcome via GitHub Issues.
+
+**Intune Lens** is a read-only PowerShell 7.4+ engine and self-contained interactive HTML workbench (Schema v9) that computes the **resultant settings** for Microsoft Intune-managed devices and tenant inventories: every policy, setting, and app that applies, why it applies, and where it conflicts.
 
 It answers: *"What are ALL the policies, settings, conflicts, scripts, remediations, updates, compliance rules, Conditional Access controls, and apps that apply to this device — why do they apply, what drifted from baseline, and what did the device actually report?"*
 
@@ -48,11 +51,11 @@ Everything is available interactively: target by serial, device name, Entra grou
 ### Common CLI Examples
 
 ```powershell
-# Fast assignment-only RSOP (skips per-device reported check-in calls) and auto-open HTML
+# Fast assignment-only evaluation (skips per-device reported check-in calls) and auto-open HTML
 ./Get-IntuneResultantSettings.ps1 -SerialNumber 5CD1234XYZ -Fast -Open
 
 # Multiple devices by name or ID, plus pipeline input
-./Get-IntuneResultantSettings.ps1 -DeviceName LAPTOP-01,LAPTOP-02 -ExportCsv rsop.csv -ExportJson rsop.json
+./Get-IntuneResultantSettings.ps1 -DeviceName LAPTOP-01,LAPTOP-02 -ExportCsv intunelens.csv -ExportJson intunelens.json
 Import-Csv ./targets.csv | ./Get-IntuneResultantSettings.ps1 -Fast -ExportHtml fleet.html
 
 # User What-If & Group What-If simulations (Live vs Simulated diff without changing Entra/Intune)
@@ -60,7 +63,7 @@ Import-Csv ./targets.csv | ./Get-IntuneResultantSettings.ps1 -Fast -ExportHtml f
 ./Get-IntuneResultantSettings.ps1 -SerialNumber 5CD1234XYZ -SimulateAddGroup "Pilot BitLocker" -SimulateRemoveGroup "Legacy Exceptions" -ExportDiffJson whatif.json
 
 # Fleet drift check against a golden baseline with CI exit-code gates & JSONL audit log
-./Get-IntuneResultantSettings.ps1 -InputFile ./fleet.csv -Baseline ./golden-win11.json -ExportDiffJson ./drift.json -FailOnDrift -FailOnConflict -AuditLog ./rsop-audit.jsonl
+./Get-IntuneResultantSettings.ps1 -InputFile ./fleet.csv -Baseline ./golden-win11.json -ExportDiffJson ./drift.json -FailOnDrift -FailOnConflict -AuditLog ./intunelens-audit.jsonl
 
 # Tenant-wide inventory with Tenant Hygiene analytics (optionally scoped or workload-filtered)
 ./Get-IntuneResultantSettings.ps1 -All -IncludeConditionalAccess
@@ -106,7 +109,7 @@ Import-Csv ./targets.csv | ./Get-IntuneResultantSettings.ps1 -Fast -ExportHtml f
 | `-SimulateAddGroup <string[]>` | Temporarily add one or more Entra group names/IDs during evaluation for side-by-side `(Live)` vs `(Simulated)` What-If comparison. |
 | `-SimulateRemoveGroup <string[]>` | Temporarily remove one or more Entra group names/IDs during evaluation for side-by-side `(Live)` vs `(Simulated)` What-If comparison. |
 | `-SimulateGroupTarget <string>` | Whether `-SimulateAddGroup` / `-SimulateRemoveGroup` modify `Device` (default) or `User` group membership. |
-| `-Fast` | Skip per-device reported status, script runs, `exportJobs`, certificates, failing-setting drilldowns, and reported app states for fast assignment-only RSOP (alias `-SkipReported`). |
+| `-Fast` | Skip per-device reported status, script runs, `exportJobs`, certificates, failing-setting drilldowns, and reported app states for fast assignment-only evaluation (alias `-SkipReported`). |
 | `-ExcludeWorkloads <string[]>` | Skip selected corpus workload families: `Apps`, `Scripts`, `Updates`, `TenantItems`, `AppProtection`, `AppConfig`, `Compliance`, `Enrollment`. |
 | `-ExcludeScriptBodies` | Omit decoded script bodies from outputs and emit a deterministic diffable metadata stub (filename, line/byte counts, SHA-256 prefix) instead. |
 | `-IncludeConditionalAccess` | Fetch Entra Conditional Access policies (`Policy.Read.All`; degrades cleanly if absent) and evaluate device/app grant controls (`compliantDevice`, `domainJoinedDevice`, `approvedApplication`, `compliantApplication`). |
@@ -159,5 +162,5 @@ Import-Csv ./targets.csv | ./Get-IntuneResultantSettings.ps1 -Fast -ExportHtml f
 
 - **Read-only**: Intune Lens performs only `GET` and read-only report `POST` calls; it never modifies tenant state.
 - **Encrypted Custom OMA-URI values**: Decrypted values are never written to the on-disk corpus cache (`omaSecrets` references are cached instead so `-RedactSecrets` never poisons subsequent unredacted runs). Delegated runs include `DeviceManagementConfiguration.ReadWrite.All` by default so `getOmaSettingPlainTextValue` decrypts without extra CLI flags; pass `-RedactSecrets` (or toggle Redact under interactive `[O] Options`) to skip decryption and stay strictly on `Read.All`. Any decrypted values surface a console warning and a clickable `#securityBanner` in the HTML report.
-- **Script body, command-line & device stdout scrubbing**: `Protect-RsopScriptBody` and `Protect-RsopCommandLine` scrub hardcoded credentials, PEM keys, Bearer tokens, and nested `ConvertTo-SecureString` literals across platform scripts, remediations, Win32 rules, AND device-reported script stdout (`preRemediationDetectionScriptOutput`, `resultMessage`, `errorDescription`) while keeping `$var` references intact.
+- **Script body, command-line & device stdout scrubbing**: `Protect-LensScriptBody` and `Protect-LensCommandLine` scrub hardcoded credentials, PEM keys, Bearer tokens, and nested `ConvertTo-SecureString` literals across platform scripts, remediations, Win32 rules, AND device-reported script stdout (`preRemediationDetectionScriptOutput`, `resultMessage`, `errorDescription`) while keeping `$var` references intact.
 - **Private permissions & report hardening**: Cache files, temp downloads, audit logs, and HTML/CSV/JSON exports are created with owner-only permissions (`0600` on macOS/Linux; protected NTFS ACL restricted to current user / `SYSTEM` / `Administrators` on Windows). Generated HTML enforces strict CSP (`default-src 'none'`), zero inline event handlers or `style=` attributes, trusted HTTPS portal URL validation, and CSV formula neutralization.
