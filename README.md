@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="128" height="128" alt="Intune Lens logo"></p>
+
 # Intune Lens
 
 > [!WARNING]
