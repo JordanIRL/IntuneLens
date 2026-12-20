@@ -37,7 +37,7 @@
     Entra ID group, assignment filter, whole tenant (with optional group, filter, or scope tag narrowing
     and hygiene analytics), or offline JSON snapshots (-FromJson / -Compare / -Baseline).
     Output: a self-contained interactive Schema v9 HTML report, plus optional CSV, JSON, structured diff
-    JSON (-ExportDiffJson), JSONL audit log (-AuditLog), deterministic anonymization (-Anonymize), and
+    JSON (-ExportDiffJson), JSONL audit log (-AuditLog), and
     CI exit-code gates (-FailOnDrift, -FailOnConflict, -FailOnReportedError).
     Requires only the Microsoft.Graph.Authentication module; required Graph permissions are listed in .NOTES.
 
@@ -166,15 +166,9 @@
     -RedactSecrets takes precedence and skips the request even if both switches are used.
     Alias: -DecryptOmaSecrets.
 
-.PARAMETER Anonymize
-    Deterministically pseudonymize tenant identifiers, operator account, device names (Device-01),
-    serial numbers (SN-0001), Intune/Entra GUIDs, UPNs (user-01@example.invalid), and group names
-    (Group-001) using a per-run salted SHA-256 mapping while preserving all cross-links. Works
-    both live and offline (-FromJson -Anonymize, -Compare -Anonymize).
-
 .PARAMETER AuditLog
     Optional path to a JSONL audit log file. Appends one private-permissioned JSON line per run
-    recording timestamp, operator, tenant, mode, targetCount, redaction/anonymization flags,
+    recording timestamp, operator, tenant, mode, targetCount, redaction status,
     decrypted secret count, and SHA-256 hashes of all written output files.
 
 .PARAMETER FailOnDrift
@@ -237,13 +231,13 @@
     ./IntuneLens.ps1 -InputFile .\fleet.csv -Baseline .\golden-win11.json -ExportDiffJson .\drift.json -FailOnDrift -FailOnConflict -AuditLog .\intunelens-audit.jsonl
 
 .EXAMPLE
-    ./IntuneLens.ps1 -Group "Sales Laptops" -ScopeTag "EMEA-Workstations" -ExportJson sales-snap.json -RedactSecrets -Anonymize
+    ./IntuneLens.ps1 -Group "Sales Laptops" -ScopeTag "EMEA-Workstations" -ExportJson sales-snap.json -RedactSecrets -ExcludeScriptBodies
 
 .EXAMPLE
     ./IntuneLens.ps1 -All -ScopeGroup "Sales Laptops" -ScopeFilter "Corp Windows 11" -ExcludeWorkloads Apps,Updates
 
 .EXAMPLE
-    ./IntuneLens.ps1 -FromJson .\sales-snap.json -Anonymize -RedactSecrets -ExportHtml .\sales-shareable.html
+    ./IntuneLens.ps1 -FromJson .\sales-snap.json -ExcludeScriptBodies -RedactSecrets -ExportHtml .\sales-redacted.html
 
 .EXAMPLE
     ./IntuneLens.ps1 -Compare .\before.json,.\after.json -ExportHtml .\diff.html -ExportDiffJson .\diff.json -FailOnDrift
@@ -276,7 +270,7 @@
     Operational & Security Notes:
       - Read-only: performs GET and report POST calls only; never modifies tenant data.
       - Encrypted custom OMA-URI values are decrypted into the report unless -RedactSecrets is specified — treat exports as sensitive.
-    - Use -Anonymize -RedactSecrets -ExcludeScriptBodies and review the report before sharing.
+      - Reports retain user, device, group and tenant identifiers even with -RedactSecrets and -ExcludeScriptBodies.
       - IntuneLens.html must sit next to this script; the run stops before sign-in when it is missing or does not match Schema v9.
 
     Changelog:
@@ -287,7 +281,7 @@
       - Intune targeting and conflict engine: transitive group resolution, assignment filter precedence,
         priority winners, Windows SKU/version support checks, and cross-type CSP conflict detection.
       - What-If simulation, golden baseline drift, structured diff JSON, and CI exit-code gates.
-      - Safe sharing: -RedactSecrets, -Anonymize, -ExcludeScriptBodies, and private JSONL -AuditLog.
+      - Export controls include -RedactSecrets, -ExcludeScriptBodies, and private JSONL -AuditLog.
       - Interactive HTML report (template schema 9), JSON snapshots, CSV export, and offline -FromJson / -Compare.
 #>
 #Requires -Version 7.4
@@ -392,7 +386,6 @@ param(
     [switch]$RedactSecrets,
     [Alias('DecryptOmaSecrets')]
     [switch]$AllowOmaReadWriteScope,
-    [switch]$Anonymize,
     [string]$AuditLog,
 
     [switch]$FailOnDrift,
@@ -431,7 +424,6 @@ $script:ExcludeScriptBodies = [bool]$ExcludeScriptBodies
 $script:IncludeConditionalAccess = [bool]$IncludeConditionalAccess
 $script:IncludeCloudPc = [bool]$IncludeCloudPc
 $script:ScopeTag = [string]$ScopeTag
-$script:Anonymize = [bool]$Anonymize
 $script:LensExitCode = 0
 $script:EmptyGuid = '00000000-0000-0000-0000-000000000000'
 $script:HtmlTemplatePath = $null
@@ -13191,7 +13183,7 @@ function Get-TenantInventoryResultant {
 #endregion
 
 # --- Source: 80-OfflineCompareAndDiff.ps1 ---
-#region ---------- snapshot envelope, compression, offline redaction, anonymizer & diff ----------------
+#region ---------- snapshot envelope, compression, offline redaction & diff ----------------
 
 function ConvertTo-ReportDevices {
     # The report's copy of the results, with setting rows as [definition, policy, value, extras]. What a
@@ -13615,1034 +13607,6 @@ function Get-LensDefaultPortalBase {
         'China'    { return 'https://endpoint.microsoft.cn' }
         default    { return 'https://intune.microsoft.com' }
     }
-}
-
-#endregion
-
-#region ---------- deterministic salted SHA-256 anonymizer -----------------------------------------------
-
-$script:AnonEmailRegex = [regex]::new('(?<![A-Za-z0-9._%+\-])([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})(?![A-Za-z0-9._%+\-])', [System.Text.RegularExpressions.RegexOptions]::Compiled)
-$script:AnonGuidRegex  = [regex]::new('[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', [System.Text.RegularExpressions.RegexOptions]::Compiled)
-
-function New-LensAnonymizerContext {
-    param([string]$Salt = '')
-    if (-not $Salt) {
-        $bytes = [byte[]]::new(16)
-        [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-        $Salt = [System.Convert]::ToHexString($bytes).ToLowerInvariant()
-    }
-    return [pscustomobject]@{
-        Salt                    = $Salt
-        GuidMap                 = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
-        DeviceNameMap           = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
-        SerialMap               = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
-        EmailMap                = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
-        GroupNameMap            = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
-        TenantLiteralMap        = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
-        OperatorAccount         = ''
-        DeviceSeq               = 0
-        SerialSeq               = 0
-        UserSeq                 = 0
-        GroupSeq                = 0
-        TenantSeq               = 0
-        CompiledStamp           = ''
-        CompiledLiteralRegex    = $null
-        CompiledLiteralMap      = $null
-        CompiledShortGroupRegex = $null
-        CompiledShortGroupMap   = $null
-        TextCache               = [Dictionary[string, string]]::new([StringComparer]::Ordinal)
-        WorkSb                  = [System.Text.StringBuilder]::new(256)
-    }
-}
-
-function Get-LensAnonGuid {
-    param($Context, [string]$Value)
-    if (-not $Value) { return $Value }
-    $trim = $Value.Trim()
-    if ($trim -ieq $script:EmptyGuid) { return $script:EmptyGuid }
-    $g = [guid]::Empty
-    if (-not [guid]::TryParse($trim, [ref]$g)) { return $Value }
-    $canon = $g.ToString('D').ToLowerInvariant()
-    $existing = ''
-    if ($Context.GuidMap.TryGetValue($canon, [ref]$existing)) { return $existing }
-    $inputBytes = [System.Text.Encoding]::UTF8.GetBytes(("{0}|guid|{1}" -f $Context.Salt, $canon))
-    $hash = [System.Security.Cryptography.SHA256]::HashData($inputBytes)
-    $gb = [byte[]]::new(16)
-    [Array]::Copy($hash, 0, $gb, 0, 16)
-    # Stamp deterministic RFC 4122 version 4 & variant bits so output is always a valid canonical GUID
-    $gb[7] = [byte](($gb[7] -band 0x0F) -bor 0x40)
-    $gb[8] = [byte](($gb[8] -band 0x3F) -bor 0x80)
-    $mapped = ([guid]::new($gb)).ToString('D').ToLowerInvariant()
-    $Context.GuidMap[$canon] = $mapped
-    return $mapped
-}
-
-function Get-LensAnonEmail {
-    param($Context, [string]$Value, [switch]$IsOperator)
-    if (-not $Value) { return $Value }
-    $trim = $Value.Trim()
-    if (-not $trim) { return $Value }
-    $existing = ''
-    if ($Context.EmailMap.TryGetValue($trim, [ref]$existing)) { return $existing }
-    if ($IsOperator) {
-        $mapped = 'operator@example.invalid'
-        $Context.OperatorAccount = $trim
-    }
-    elseif ($trim -match '^user-\d+@example\.invalid$' -or $trim -ieq 'operator@example.invalid') {
-        $mapped = $trim.ToLowerInvariant()
-    }
-    else {
-        $Context.UserSeq++
-        $mapped = ("user-{0:D2}@example.invalid" -f $Context.UserSeq)
-    }
-    $Context.EmailMap[$trim] = $mapped
-    return $mapped
-}
-
-function Split-LensDeviceNameSuffix {
-    param([string]$Name)
-    $s = [string]$Name
-    if ($s -match '^(?<base>.+?)\s+(?<suf>\((?:Live|Simulated|Baseline|A|B|\d{4}-\d{2}-\d{2}[^)]*)\))$') {
-        return [pscustomobject]@{ Base = $Matches['base'].Trim(); Suffix = ' ' + $Matches['suf'] }
-    }
-    return [pscustomobject]@{ Base = $s.Trim(); Suffix = '' }
-}
-
-function Get-LensAnonDeviceName {
-    param($Context, [string]$Value, [string]$Scope = 'device')
-    if (-not $Value) { return $Value }
-    if ($Scope -ieq 'tenant' -or $Value -match '^TENANT(?:-WIDE)?\s+INVENTORY') { return $Value }
-    $parts = Split-LensDeviceNameSuffix -Name $Value
-    $base = $parts.Base
-    if (-not $base) { return $Value }
-    $existing = ''
-    if (-not $Context.DeviceNameMap.TryGetValue($base, [ref]$existing)) {
-        if ($base -match '^Device-\d{2,}$') { $existing = $base }
-        else {
-            $Context.DeviceSeq++
-            $existing = ("Device-{0:D2}" -f $Context.DeviceSeq)
-        }
-        $Context.DeviceNameMap[$base] = $existing
-    }
-    $cleanSuffix = $parts.Suffix
-    if ($cleanSuffix) { $cleanSuffix = Protect-LensAnonText -Context $Context -Text $cleanSuffix }
-    return ($existing + $cleanSuffix)
-}
-
-function Get-LensAnonSerial {
-    param($Context, [string]$Value)
-    if (-not $Value) { return $Value }
-    $trim = $Value.Trim()
-    if (-not $trim) { return $Value }
-    $existing = ''
-    if ($Context.SerialMap.TryGetValue($trim, [ref]$existing)) { return $existing }
-    if ($trim -match '^SN-\d{4,}$') { $mapped = $trim }
-    else {
-        $Context.SerialSeq++
-        $mapped = ("SN-{0:D4}" -f $Context.SerialSeq)
-    }
-    $Context.SerialMap[$trim] = $mapped
-    return $mapped
-}
-
-function Get-LensAnonGroupName {
-    param($Context, [string]$Value)
-    if (-not $Value) { return $Value }
-    $trim = $Value.Trim()
-    if (-not $trim) { return $Value }
-    # Preserve virtual targets and deleted-group markers (while pseudonymizing the deleted group GUID)
-    if ($trim -in @('All devices', 'All users', 'Default', 'Not assigned')) { return $trim }
-    if ($trim -match '^(?<gid>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?<rest>\s*\(deleted group\?\).*)$') {
-        return ((Get-LensAnonGuid -Context $Context -Value $Matches['gid']) + $Matches['rest'])
-    }
-    $g = [guid]::Empty
-    if ([guid]::TryParse($trim, [ref]$g)) { return (Get-LensAnonGuid -Context $Context -Value $trim) }
-    $existing = ''
-    if ($Context.GroupNameMap.TryGetValue($trim, [ref]$existing)) { return $existing }
-    if ($trim -match '^Group-\d{3,}$') { $mapped = $trim }
-    else {
-        $Context.GroupSeq++
-        $mapped = ("Group-{0:D3}" -f $Context.GroupSeq)
-    }
-    $Context.GroupNameMap[$trim] = $mapped
-    return $mapped
-}
-
-function Protect-LensAnonKeyString {
-    # Replaces any known tenant/policy/app/group/device GUID embedded inside a synthetic Key / ConflictKey / omaSecretKey.
-    param($Context, [string]$Text)
-    if (-not $Text -or $Context.GuidMap.Count -eq 0 -or $Text.Length -lt 36 -or $Text.IndexOf('-') -lt 0) { return $Text }
-    $ms = $script:AnonGuidRegex.Matches($Text)
-    if ($ms.Count -eq 0) { return $Text }
-    $gmap = $Context.GuidMap
-    $sb = $Context.WorkSb
-    [void]$sb.Clear()
-    $pos = 0
-    $changed = $false
-    foreach ($m in $ms) {
-        $mapped = ''
-        if ($gmap.TryGetValue($m.Value, [ref]$mapped)) {
-            if ($m.Index -gt $pos) { [void]$sb.Append($Text, $pos, $m.Index - $pos) }
-            [void]$sb.Append($mapped)
-            $pos = $m.Index + $m.Length
-            $changed = $true
-        }
-    }
-    if (-not $changed) { return $Text }
-    if ($pos -lt $Text.Length) { [void]$sb.Append($Text, $pos, $Text.Length - $pos) }
-    return $sb.ToString()
-}
-
-function Update-LensAnonRegexCache {
-    # Compiles and caches a single longest-first alternation regex across all registered groups, devices,
-    # serials, and tenant literals; invalidated only when any entity map grows.
-    param($Context)
-    $stamp = "{0}|{1}|{2}|{3}|{4}" -f $Context.GroupNameMap.Count, $Context.DeviceNameMap.Count, $Context.SerialMap.Count, $Context.TenantLiteralMap.Count, $Context.GuidMap.Count
-    if ($Context.CompiledStamp -ceq $stamp) { return }
-
-    $Context.CompiledStamp = $stamp
-    $Context.TextCache.Clear()
-
-    $litMap = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
-    $shortMap = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
-
-    foreach ($kv in $Context.GroupNameMap.GetEnumerator()) {
-        if (-not $kv.Key -or $kv.Key -ceq $kv.Value) { continue }
-        if ($kv.Key.Length -ge 3) {
-            if (-not $litMap.ContainsKey($kv.Key)) { $litMap[$kv.Key] = $kv.Value }
-        }
-        else {
-            if (-not $shortMap.ContainsKey($kv.Key)) { $shortMap[$kv.Key] = $kv.Value }
-        }
-    }
-    foreach ($kv in $Context.DeviceNameMap.GetEnumerator()) {
-        if ($kv.Key -and $kv.Key.Length -ge 2 -and $kv.Key -cne $kv.Value -and -not $litMap.ContainsKey($kv.Key)) {
-            $litMap[$kv.Key] = $kv.Value
-        }
-    }
-    foreach ($kv in $Context.SerialMap.GetEnumerator()) {
-        if ($kv.Key -and $kv.Key.Length -ge 3 -and $kv.Key -cne $kv.Value -and -not $litMap.ContainsKey($kv.Key)) {
-            $litMap[$kv.Key] = $kv.Value
-        }
-    }
-    foreach ($kv in $Context.TenantLiteralMap.GetEnumerator()) {
-        if ($kv.Key -and $kv.Key.Length -ge 3 -and $kv.Key -cne $kv.Value -and -not $litMap.ContainsKey($kv.Key)) {
-            $litMap[$kv.Key] = $kv.Value
-        }
-    }
-
-    $opts = [System.Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [System.Text.RegularExpressions.RegexOptions]::Compiled
-    if ($litMap.Count -gt 0) {
-        $escaped = @($litMap.Keys | Sort-Object Length -Descending | ForEach-Object { [regex]::Escape($_) })
-        $pattern = '(?<![A-Za-z0-9])(?:' + ($escaped -join '|') + ')(?![A-Za-z0-9])'
-        $Context.CompiledLiteralRegex = [regex]::new($pattern, $opts)
-        $Context.CompiledLiteralMap = $litMap
-    }
-    else {
-        $Context.CompiledLiteralRegex = $null
-        $Context.CompiledLiteralMap = $null
-    }
-
-    if ($shortMap.Count -gt 0) {
-        $escapedShort = @($shortMap.Keys | Sort-Object Length -Descending | ForEach-Object { [regex]::Escape($_) })
-        $shortPattern = "(Group:\s*|')(" + ($escapedShort -join '|') + ")(?=$|[\s|;,)\]'`"])"
-        $Context.CompiledShortGroupRegex = [regex]::new($shortPattern, $opts)
-        $Context.CompiledShortGroupMap = $shortMap
-    }
-    else {
-        $Context.CompiledShortGroupRegex = $null
-        $Context.CompiledShortGroupMap = $null
-    }
-}
-
-function Protect-LensAnonText {
-    # Scrubs emails/UPNs, known tenant/device/group/policy/app GUIDs, group names, device names,
-    # serial numbers, and tenant names/domains from free-text fields using cached compiled regexes + memoization.
-    param($Context, [string]$Text)
-    if (-not $Text) { return $Text }
-    $stamp = "{0}|{1}|{2}|{3}|{4}" -f $Context.GroupNameMap.Count, $Context.DeviceNameMap.Count, $Context.SerialMap.Count, $Context.TenantLiteralMap.Count, $Context.GuidMap.Count
-    if ($Context.CompiledStamp -cne $stamp) { Update-LensAnonRegexCache -Context $Context }
-
-    $cached = ''
-    $useMemo = ($Text.Length -le 512)
-    if ($useMemo -and $Context.TextCache.TryGetValue($Text, [ref]$cached)) { return $cached }
-
-    $out = $Text
-    $sb = $Context.WorkSb
-
-    # 1. Replace any email / UPN addresses deterministically (fast-path: skip when no '@')
-    if ($out.IndexOf('@') -ge 0) {
-        $ms = $script:AnonEmailRegex.Matches($out)
-        if ($ms.Count -gt 0) {
-            [void]$sb.Clear()
-            $pos = 0
-            foreach ($m in $ms) {
-                if ($m.Index -gt $pos) { [void]$sb.Append($out, $pos, $m.Index - $pos) }
-                [void]$sb.Append((Get-LensAnonEmail -Context $Context -Value $m.Groups[1].Value))
-                $pos = $m.Index + $m.Length
-            }
-            if ($pos -lt $out.Length) { [void]$sb.Append($out, $pos, $out.Length - $pos) }
-            $out = $sb.ToString()
-        }
-    }
-
-    # 2. Replace any known tenant/policy/app/group/device GUIDs (fast-path: length >= 36 & contains '-')
-    if ($Context.GuidMap.Count -gt 0 -and $out.Length -ge 36 -and $out.IndexOf('-') -ge 0) {
-        $ms = $script:AnonGuidRegex.Matches($out)
-        if ($ms.Count -gt 0) {
-            $gmap = $Context.GuidMap
-            [void]$sb.Clear()
-            $pos = 0
-            $changed = $false
-            foreach ($m in $ms) {
-                $mapped = ''
-                if ($gmap.TryGetValue($m.Value, [ref]$mapped)) {
-                    if ($m.Index -gt $pos) { [void]$sb.Append($out, $pos, $m.Index - $pos) }
-                    [void]$sb.Append($mapped)
-                    $pos = $m.Index + $m.Length
-                    $changed = $true
-                }
-            }
-            if ($changed) {
-                if ($pos -lt $out.Length) { [void]$sb.Append($out, $pos, $out.Length - $pos) }
-                $out = $sb.ToString()
-            }
-        }
-    }
-
-    # 3. Single compiled alternation pass for all group names (>=3 chars), devices, serials, and tenant literals
-    if ($null -ne $Context.CompiledLiteralRegex) {
-        $ms = $Context.CompiledLiteralRegex.Matches($out)
-        if ($ms.Count -gt 0) {
-            $lmap = $Context.CompiledLiteralMap
-            [void]$sb.Clear()
-            $pos = 0
-            foreach ($m in $ms) {
-                if ($m.Index -gt $pos) { [void]$sb.Append($out, $pos, $m.Index - $pos) }
-                $rep = ''
-                if ($lmap.TryGetValue($m.Value, [ref]$rep)) { [void]$sb.Append($rep) } else { [void]$sb.Append($m.Value) }
-                $pos = $m.Index + $m.Length
-            }
-            if ($pos -lt $out.Length) { [void]$sb.Append($out, $pos, $out.Length - $pos) }
-            $out = $sb.ToString()
-        }
-    }
-
-    # 4. Short group names (<3 chars) only inside explicit "Group: <name>" or "'<name>'" tokens
-    if ($null -ne $Context.CompiledShortGroupRegex) {
-        $ms = $Context.CompiledShortGroupRegex.Matches($out)
-        if ($ms.Count -gt 0) {
-            $smap = $Context.CompiledShortGroupMap
-            [void]$sb.Clear()
-            $pos = 0
-            foreach ($m in $ms) {
-                if ($m.Index -gt $pos) { [void]$sb.Append($out, $pos, $m.Index - $pos) }
-                $rep = ''
-                if ($smap.TryGetValue($m.Groups[2].Value, [ref]$rep)) {
-                    [void]$sb.Append($m.Groups[1].Value)
-                    [void]$sb.Append($rep)
-                }
-                else { [void]$sb.Append($m.Value) }
-                $pos = $m.Index + $m.Length
-            }
-            if ($pos -lt $out.Length) { [void]$sb.Append($out, $pos, $out.Length - $pos) }
-            $out = $sb.ToString()
-        }
-    }
-
-    if ($useMemo -and $Context.TextCache.Count -lt 25000) {
-        $Context.TextCache[$Text] = $out
-    }
-    return $out
-}
-
-function Register-LensAnonDevices {
-    # Pass 1: register all device/user/group/policy/app identifiers into $Context before text scrubbing.
-    param($Context, $Devices)
-    foreach ($d in @($Devices | Where-Object { $null -ne $_ })) {
-        $dev = Get-Prop $d 'Device'
-        if ($null -ne $dev) {
-            $scope = [string](Get-Prop $dev 'Scope')
-            $dn = [string](Get-Prop $dev 'DeviceName')
-            if ($dn -and $scope -ine 'tenant') { [void](Get-LensAnonDeviceName -Context $Context -Value $dn -Scope $scope) }
-            $sn = [string](Get-Prop $dev 'SerialNumber')
-            if ($sn) { [void](Get-LensAnonSerial -Context $Context -Value $sn) }
-            foreach ($gidProp in @('IntuneDeviceId', 'EntraDeviceId')) {
-                $gv = [string](Get-Prop $dev $gidProp)
-                if ($gv) { [void](Get-LensAnonGuid -Context $Context -Value $gv) }
-            }
-            foreach ($uProp in @('PrimaryUser', 'EvaluatedUser')) {
-                $uv = [string](Get-Prop $dev $uProp)
-                if ($uv) { [void](Get-LensAnonEmail -Context $Context -Value $uv) }
-            }
-            foreach ($gListProp in @('DeviceGroups', 'UserGroups')) {
-                foreach ($gn in @(Get-PropList $dev $gListProp)) {
-                    if ($gn) { [void](Get-LensAnonGroupName -Context $Context -Value ([string]$gn)) }
-                }
-            }
-        }
-        foreach ($p in @(Get-PropList $d 'Policies')) {
-            if ($null -eq $p) { continue }
-            $pid0 = [string](Get-Prop $p 'PolicyId')
-            if ($pid0) { [void](Get-LensAnonGuid -Context $Context -Value $pid0) }
-            foreach ($ad in @(Get-PropList $p 'AssignmentDetail')) {
-                if ($null -eq $ad) { continue }
-                $gid0 = [string](Get-Prop $ad 'GroupId')
-                if ($gid0) { [void](Get-LensAnonGuid -Context $Context -Value $gid0) }
-                $tgt = [string](Get-Prop $ad 'Target')
-                if ($tgt -match '^Group:\s*(.+)$') { [void](Get-LensAnonGroupName -Context $Context -Value $Matches[1].Trim()) }
-            }
-            $asgSummary = [string](Get-Prop $p 'Assignment')
-            if ($asgSummary -and $asgSummary -ine 'Not assigned') {
-                foreach ($seg in ($asgSummary -split '\|')) {
-                    $cleanSeg = ($seg -replace '^\s*(?i:Include|Exclude):\s*', '').Trim()
-                    if (-not $cleanSeg) { continue }
-                    foreach ($tok in ($cleanSeg -split ';')) {
-                        $gn = ($tok -replace '\s*\((?:exclude\s+)?filter:.*$', '').Trim()
-                        if ($gn -and $gn -notin @('All devices', 'All users', 'Not assigned') -and $gn -notlike 'ConfigMgr collection*' -and $gn -notlike 'Assignments could not*') {
-                            [void](Get-LensAnonGroupName -Context $Context -Value $gn)
-                        }
-                    }
-                }
-            }
-            foreach ($ta in @(Get-PropList $p 'TargetApps')) {
-                $aid0 = [string](Get-Prop $ta 'AppId')
-                if ($aid0) { [void](Get-LensAnonGuid -Context $Context -Value $aid0) }
-            }
-        }
-        foreach ($part in @('Settings', 'Shadow')) {
-            foreach ($s in @(Get-PropList $d $part)) {
-                if ($null -eq $s) { continue }
-                $pid0 = [string](Get-Prop $s 'PolicyId')
-                if ($pid0) { [void](Get-LensAnonGuid -Context $Context -Value $pid0) }
-            }
-        }
-        foreach ($c in @(Get-PropList $d 'Conflicts')) {
-            if ($null -eq $c) { continue }
-            foreach ($src in @(Get-PropList $c 'Sources')) {
-                $pid0 = [string](Get-Prop $src 'PolicyId')
-                if ($pid0) { [void](Get-LensAnonGuid -Context $Context -Value $pid0) }
-            }
-        }
-        foreach ($a in @(Get-PropList $d 'Apps')) {
-            if ($null -eq $a) { continue }
-            $aid0 = [string](Get-Prop $a 'AppId')
-            if ($aid0) { [void](Get-LensAnonGuid -Context $Context -Value $aid0) }
-            foreach ($int0 in @(Get-PropList $a 'Intents')) {
-                foreach ($t0 in @(Get-PropList $int0 'Targets')) {
-                    $gid0 = [string](Get-Prop $t0 'GroupId')
-                    if ($gid0) { [void](Get-LensAnonGuid -Context $Context -Value $gid0) }
-                    $tn = [string](Get-Prop $t0 'Target')
-                    if ($tn -match '^Group:\s*(.+)$') { [void](Get-LensAnonGroupName -Context $Context -Value $Matches[1].Trim()) }
-                    elseif ($tn -and $tn -notin @('All devices', 'All users') -and $tn -notlike 'ConfigMgr*') {
-                        [void](Get-LensAnonGroupName -Context $Context -Value $tn)
-                    }
-                }
-            }
-            foreach ($cp in @(Get-PropList $a 'ConfigPolicies')) {
-                $pid0 = [string](Get-Prop $cp 'PolicyId')
-                if ($pid0) { [void](Get-LensAnonGuid -Context $Context -Value $pid0) }
-            }
-        }
-        foreach ($ca in @(Get-PropList $d 'ConditionalAccess')) {
-            $pid0 = [string](Get-Prop $ca 'PolicyId')
-            if ($pid0) { [void](Get-LensAnonGuid -Context $Context -Value $pid0) }
-        }
-        $hyg = Get-Prop $d 'Hygiene'
-        if ($null -ne $hyg) {
-            foreach ($dg in @(Get-PropList $hyg 'DeletedGroupRefs')) {
-                $gid0 = [string](Get-Prop $dg 'GroupId')
-                if (-not $gid0) { $gid0 = [string](Get-Prop $dg 'Id') }
-                if ($gid0) { [void](Get-LensAnonGuid -Context $Context -Value $gid0) }
-            }
-        }
-    }
-}
-
-function ConvertTo-AnonHygieneObject {
-    param($Context, $Hygiene)
-    if ($null -eq $Hygiene) { return $null }
-    $out = [ordered]@{}
-    $keys = if ($Hygiene -is [System.Collections.IDictionary]) { @($Hygiene.Keys) } else { @($Hygiene.PSObject.Properties | ForEach-Object { $_.Name }) }
-    foreach ($k in $keys) {
-        $val = Get-Prop $Hygiene $k
-        if ($val -is [System.Collections.IList]) {
-            $arr = [List[object]]::new()
-            foreach ($item in @($val)) {
-                if ($item -is [string]) {
-                    [void]$arr.Add((Protect-LensAnonText -Context $Context -Text $item))
-                }
-                elseif ($item -is [System.Collections.IDictionary] -or $item -is [pscustomobject]) {
-                    $ic = [ordered]@{}
-                    $ipNames = if ($item -is [System.Collections.IDictionary]) { @($item.Keys) } else { @($item.PSObject.Properties | ForEach-Object { $_.Name }) }
-                    foreach ($ip in $ipNames) {
-                        $iv = Get-Prop $item $ip
-                        if ($iv -is [string]) {
-                            if ($ip -in @('Id', 'PolicyId', 'AppId', 'GroupId', 'FilterId')) {
-                                $ic[$ip] = Get-LensAnonGuid -Context $Context -Value $iv
-                            }
-                            else {
-                                $ic[$ip] = Protect-LensAnonText -Context $Context -Text $iv
-                            }
-                        }
-                        elseif ($iv -is [System.Collections.IList]) {
-                            $ic[$ip] = @($iv | ForEach-Object { if ($_ -is [string]) { Protect-LensAnonText -Context $Context -Text $_ } else { $_ } })
-                        }
-                        else {
-                            $ic[$ip] = $iv
-                        }
-                    }
-                    [void]$arr.Add([pscustomobject]$ic)
-                }
-                else { [void]$arr.Add($item) }
-            }
-            $out[$k] = $arr.ToArray()
-        }
-        elseif ($val -is [string]) { $out[$k] = Protect-LensAnonText -Context $Context -Text $val }
-        else { $out[$k] = $val }
-    }
-    return [pscustomobject]$out
-}
-
-function ConvertTo-AnonymizedLensResults {
-    # Deterministically pseudonymizes per-device resultant-settings result objects using a per-run salted SHA-256 context
-    # while preserving 100% of PolicyId / AppId / GroupId / conflict / compare cross-links.
-    param(
-        $Results,
-        $Context = $null,
-        [string]$Salt = ''
-    )
-    if ($null -eq $Context) { $Context = New-LensAnonymizerContext -Salt $Salt }
-    $resArr = @($Results | Where-Object { $null -ne $_ })
-    Register-LensAnonDevices -Context $Context -Devices $resArr
-    Update-LensAnonRegexCache -Context $Context
-    $guidMap = $Context.GuidMap
-    $textCache = $Context.TextCache
-
-    $outDevices = [List[object]]::new()
-    foreach ($d in $resArr) {
-        $copy = [ordered]@{}
-        if ($d -is [System.Collections.IDictionary]) { foreach ($de in $d.GetEnumerator()) { $copy[[string]$de.Key] = $de.Value } }
-        else { foreach ($pp in $d.PSObject.Properties) { $copy[$pp.Name] = $pp.Value } }
-
-        # 1. Device metadata
-        $dev = $copy['Device']
-        if ($null -ne $dev) {
-            $dc = [ordered]@{}
-            if ($dev -is [System.Collections.IDictionary]) { foreach ($de in $dev.GetEnumerator()) { $dc[[string]$de.Key] = $de.Value } }
-            else { foreach ($pp in $dev.PSObject.Properties) { $dc[$pp.Name] = $pp.Value } }
-            $scope = [string]$dc['Scope']
-            if ($dc.Contains('DeviceName') -and $dc['DeviceName']) { $dc['DeviceName'] = Get-LensAnonDeviceName -Context $Context -Value ([string]$dc['DeviceName']) -Scope $scope }
-            if ($dc.Contains('SerialNumber') -and $dc['SerialNumber']) { $dc['SerialNumber'] = Get-LensAnonSerial -Context $Context -Value ([string]$dc['SerialNumber']) }
-            if ($dc.Contains('IntuneDeviceId') -and $dc['IntuneDeviceId']) { $dc['IntuneDeviceId'] = Get-LensAnonGuid -Context $Context -Value ([string]$dc['IntuneDeviceId']) }
-            if ($dc.Contains('EntraDeviceId') -and $dc['EntraDeviceId']) { $dc['EntraDeviceId'] = Get-LensAnonGuid -Context $Context -Value ([string]$dc['EntraDeviceId']) }
-            if ($dc.Contains('PrimaryUser') -and $dc['PrimaryUser']) { $dc['PrimaryUser'] = Get-LensAnonEmail -Context $Context -Value ([string]$dc['PrimaryUser']) }
-            if ($dc.Contains('EvaluatedUser') -and $dc['EvaluatedUser']) { $dc['EvaluatedUser'] = Get-LensAnonEmail -Context $Context -Value ([string]$dc['EvaluatedUser']) }
-            if ($dc.Contains('DeviceGroups')) { $dc['DeviceGroups'] = @(@($dc['DeviceGroups']) | ForEach-Object { Get-LensAnonGroupName -Context $Context -Value ([string]$_) } | Sort-Object) }
-            if ($dc.Contains('UserGroups')) { $dc['UserGroups'] = @(@($dc['UserGroups']) | ForEach-Object { Get-LensAnonGroupName -Context $Context -Value ([string]$_) } | Sort-Object) }
-            foreach ($tp in @('Autopilot', 'AppleAde', 'CloudPc', 'AppProtection', 'CoManagement', 'OS', 'EnrollmentProfile', 'DeviceCategory')) {
-                if ($dc.Contains($tp) -and $dc[$tp] -is [string] -and $dc[$tp]) {
-                    $dc[$tp] = Protect-LensAnonText -Context $Context -Text ([string]$dc[$tp])
-                }
-            }
-            if ($dc.Contains('ScopeTags') -and $null -ne $dc['ScopeTags']) {
-                if ($dc['ScopeTags'] -is [string]) {
-                    $dc['ScopeTags'] = Protect-LensAnonText -Context $Context -Text ([string]$dc['ScopeTags'])
-                }
-                else {
-                    $dc['ScopeTags'] = @(foreach ($st in @($dc['ScopeTags'])) { Protect-LensAnonText -Context $Context -Text ([string]$st) })
-                }
-            }
-            $copy['Device'] = [pscustomobject]$dc
-        }
-
-        # 2. Policies
-        $polOut = [List[object]]::new()
-        foreach ($p in @($copy['Policies'])) {
-            if ($null -eq $p) { continue }
-            $pc = [ordered]@{}
-            if ($p -is [System.Collections.IDictionary]) { foreach ($de in $p.GetEnumerator()) { $pc[[string]$de.Key] = $de.Value } }
-            else { foreach ($pp in $p.PSObject.Properties) { $pc[$pp.Name] = $pp.Value } }
-            if ($pc.Contains('PolicyId') -and $pc['PolicyId']) {
-                $pv = [string]$pc['PolicyId']; $gm = ''
-                $pc['PolicyId'] = $(if ($guidMap.TryGetValue($pv, [ref]$gm)) { $gm } else { Get-LensAnonGuid -Context $Context -Value $pv })
-            }
-            foreach ($tp in @('Name', 'Assignment', 'Via', 'Reported', 'ReportedDetail', 'Detail', 'Desc')) {
-                if ($pc.Contains($tp) -and $pc[$tp] -is [string] -and $pc[$tp]) {
-                    $sv = [string]$pc[$tp]; $hit = ''
-                    $pc[$tp] = $(if ($textCache.TryGetValue($sv, [ref]$hit)) { $hit } else { Protect-LensAnonText -Context $Context -Text $sv })
-                }
-            }
-            if ($pc.Contains('ScopeTags') -and $null -ne $pc['ScopeTags']) {
-                if ($pc['ScopeTags'] -is [string]) {
-                    $pc['ScopeTags'] = Protect-LensAnonText -Context $Context -Text ([string]$pc['ScopeTags'])
-                }
-                else {
-                    $pc['ScopeTags'] = @(foreach ($st in @($pc['ScopeTags'])) { Protect-LensAnonText -Context $Context -Text ([string]$st) })
-                }
-            }
-            if ($pc.Contains('AssignmentDetail')) {
-                $adOut = [List[object]]::new()
-                foreach ($ad in @($pc['AssignmentDetail'])) {
-                    if ($null -eq $ad) { continue }
-                    $adc = [ordered]@{}
-                    if ($ad -is [System.Collections.IDictionary]) { foreach ($de in $ad.GetEnumerator()) { $adc[[string]$de.Key] = $de.Value } }
-                    else { foreach ($pp in $ad.PSObject.Properties) { $adc[$pp.Name] = $pp.Value } }
-                    if ($adc.Contains('GroupId') -and $adc['GroupId']) {
-                        $gv = [string]$adc['GroupId']; $gm = ''
-                        $adc['GroupId'] = $(if ($guidMap.TryGetValue($gv, [ref]$gm)) { $gm } else { Get-LensAnonGuid -Context $Context -Value $gv })
-                    }
-                    if ($adc.Contains('Target') -and $adc['Target']) {
-                        $tStr = [string]$adc['Target']
-                        if ($tStr -match '^Group:\s*(.+)$') { $adc['Target'] = 'Group: ' + (Get-LensAnonGroupName -Context $Context -Value $Matches[1].Trim()) }
-                        else { $adc['Target'] = Protect-LensAnonText -Context $Context -Text $tStr }
-                    }
-                    if ($adc.Contains('Filter') -and $adc['Filter']) { $adc['Filter'] = Protect-LensAnonText -Context $Context -Text ([string]$adc['Filter']) }
-                    if ($adc.Contains('HitNote') -and $adc['HitNote']) { $adc['HitNote'] = Protect-LensAnonText -Context $Context -Text ([string]$adc['HitNote']) }
-                    if ($adc.Contains('Options') -and $adc['Options']) { $adc['Options'] = Protect-LensAnonText -Context $Context -Text ([string]$adc['Options']) }
-                    [void]$adOut.Add([pscustomobject]$adc)
-                }
-                $pc['AssignmentDetail'] = $adOut.ToArray()
-            }
-            if ($pc.Contains('TargetApps')) {
-                $taOut = [List[object]]::new()
-                foreach ($ta in @($pc['TargetApps'])) {
-                    if ($null -eq $ta) { continue }
-                    $tac = [ordered]@{}
-                    if ($ta -is [System.Collections.IDictionary]) { foreach ($de in $ta.GetEnumerator()) { $tac[[string]$de.Key] = $de.Value } }
-                    else { foreach ($pp in $ta.PSObject.Properties) { $tac[$pp.Name] = $pp.Value } }
-                    if ($tac.Contains('AppId') -and $tac['AppId']) { $tac['AppId'] = Get-LensAnonGuid -Context $Context -Value ([string]$tac['AppId']) }
-                    if ($tac.Contains('Name') -and $tac['Name']) { $tac['Name'] = Protect-LensAnonText -Context $Context -Text ([string]$tac['Name']) }
-                    [void]$taOut.Add([pscustomobject]$tac)
-                }
-                $pc['TargetApps'] = $taOut.ToArray()
-            }
-            [void]$polOut.Add([pscustomobject]$pc)
-        }
-        $copy['Policies'] = $polOut.ToArray()
-
-        # 3. Settings & Shadow (hot path: direct property copy + O(1) memo/GUID lookups)
-        foreach ($part in @('Settings', 'Shadow')) {
-            $sOut = [List[object]]::new()
-            foreach ($s in @($copy[$part])) {
-                if ($null -eq $s) { continue }
-                $sc = [ordered]@{}
-                if ($s -is [System.Collections.IDictionary]) { foreach ($de in $s.GetEnumerator()) { $sc[[string]$de.Key] = $de.Value } }
-                else { foreach ($pp in $s.PSObject.Properties) { $sc[$pp.Name] = $pp.Value } }
-                if ($sc.Contains('PolicyId') -and $sc['PolicyId']) {
-                    $pv = [string]$sc['PolicyId']; $gm = ''
-                    $sc['PolicyId'] = $(if ($guidMap.TryGetValue($pv, [ref]$gm)) { $gm } else { Get-LensAnonGuid -Context $Context -Value $pv })
-                }
-                if ($sc.Contains('Key') -and $sc['Key']) {
-                    $kv0 = [string]$sc['Key']
-                    if ($kv0.Length -ge 36 -and $kv0.IndexOf('-') -ge 0) { $sc['Key'] = Protect-LensAnonKeyString -Context $Context -Text $kv0 }
-                }
-                if ($sc.Contains('ConflictKeys') -and $null -ne $sc['ConflictKeys']) {
-                    $cks = @($sc['ConflictKeys'])
-                    $needCkRewrite = $false
-                    foreach ($ck0 in $cks) { $s0 = [string]$ck0; if ($s0.Length -ge 36 -and $s0.IndexOf('-') -ge 0) { $needCkRewrite = $true; break } }
-                    if ($needCkRewrite) {
-                        $sc['ConflictKeys'] = @(foreach ($ck0 in $cks) { Protect-LensAnonKeyString -Context $Context -Text ([string]$ck0) })
-                    }
-                }
-                foreach ($sp in @('PolicyName', 'Setting', 'Info', 'Via', 'Value', 'CompareValue')) {
-                    if ($sc.Contains($sp) -and $sc[$sp] -is [string] -and $sc[$sp]) {
-                        $sv = [string]$sc[$sp]; $hit = ''
-                        if ($textCache.TryGetValue($sv, [ref]$hit)) { $sc[$sp] = $hit }
-                        else { $sc[$sp] = Protect-LensAnonText -Context $Context -Text $sv }
-                    }
-                }
-                [void]$sOut.Add([pscustomobject]$sc)
-            }
-            $copy[$part] = $sOut.ToArray()
-        }
-
-        # 4. Conflicts
-        $cOut = [List[object]]::new()
-        foreach ($c in @($copy['Conflicts'])) {
-            if ($null -eq $c) { continue }
-            $cc = [ordered]@{}
-            if ($c -is [System.Collections.IDictionary]) { foreach ($de in $c.GetEnumerator()) { $cc[[string]$de.Key] = $de.Value } }
-            else { foreach ($pp in $c.PSObject.Properties) { $cc[$pp.Name] = $pp.Value } }
-            if ($cc.Contains('Key') -and $cc['Key']) { $cc['Key'] = Protect-LensAnonKeyString -Context $Context -Text ([string]$cc['Key']) }
-            if ($cc.Contains('Setting') -and $cc['Setting']) { $cc['Setting'] = Protect-LensAnonText -Context $Context -Text ([string]$cc['Setting']) }
-            if ($cc.Contains('Sources')) {
-                $srcOut = [List[object]]::new()
-                foreach ($src in @($cc['Sources'])) {
-                    if ($null -eq $src) { continue }
-                    $srcC = [ordered]@{}
-                    if ($src -is [System.Collections.IDictionary]) { foreach ($de in $src.GetEnumerator()) { $srcC[[string]$de.Key] = $de.Value } }
-                    else { foreach ($pp in $src.PSObject.Properties) { $srcC[$pp.Name] = $pp.Value } }
-                    if ($srcC.Contains('PolicyId') -and $srcC['PolicyId']) {
-                        $pv = [string]$srcC['PolicyId']; $gm = ''
-                        $srcC['PolicyId'] = $(if ($guidMap.TryGetValue($pv, [ref]$gm)) { $gm } else { Get-LensAnonGuid -Context $Context -Value $pv })
-                    }
-                    if ($srcC.Contains('Policy') -and $srcC['Policy']) { $srcC['Policy'] = Protect-LensAnonText -Context $Context -Text ([string]$srcC['Policy']) }
-                    if ($srcC.Contains('Value') -and $srcC['Value'] -is [string] -and $srcC['Value']) { $srcC['Value'] = Protect-LensAnonText -Context $Context -Text ([string]$srcC['Value']) }
-                    [void]$srcOut.Add([pscustomobject]$srcC)
-                }
-                $cc['Sources'] = $srcOut.ToArray()
-            }
-            [void]$cOut.Add([pscustomobject]$cc)
-        }
-        $copy['Conflicts'] = $cOut.ToArray()
-
-        # 5. Apps
-        $aOut = [List[object]]::new()
-        foreach ($a in @($copy['Apps'])) {
-            if ($null -eq $a) { continue }
-            $ac = [ordered]@{}
-            if ($a -is [System.Collections.IDictionary]) { foreach ($de in $a.GetEnumerator()) { $ac[[string]$de.Key] = $de.Value } }
-            else { foreach ($pp in $a.PSObject.Properties) { $ac[$pp.Name] = $pp.Value } }
-            if ($ac.Contains('AppId') -and $ac['AppId']) {
-                $av = [string]$ac['AppId']; $gm = ''
-                $ac['AppId'] = $(if ($guidMap.TryGetValue($av, [ref]$gm)) { $gm } else { Get-LensAnonGuid -Context $Context -Value $av })
-            }
-            foreach ($tp in @('Name', 'Publisher', 'Desc', 'Description', 'Notes', 'Resolution', 'RequirementDetail')) {
-                if ($ac.Contains($tp) -and $ac[$tp] -is [string] -and $ac[$tp]) { $ac[$tp] = Protect-LensAnonText -Context $Context -Text ([string]$ac[$tp]) }
-            }
-            if ($ac.Contains('ScopeTags') -and $null -ne $ac['ScopeTags']) {
-                if ($ac['ScopeTags'] -is [string]) {
-                    $ac['ScopeTags'] = Protect-LensAnonText -Context $Context -Text ([string]$ac['ScopeTags'])
-                }
-                else {
-                    $ac['ScopeTags'] = @(foreach ($st in @($ac['ScopeTags'])) { Protect-LensAnonText -Context $Context -Text ([string]$st) })
-                }
-            }
-            if ($ac.Contains('Intents')) {
-                $iOut = [List[object]]::new()
-                foreach ($int0 in @($ac['Intents'])) {
-                    if ($null -eq $int0) { continue }
-                    $ic = [ordered]@{}
-                    if ($int0 -is [System.Collections.IDictionary]) { foreach ($de in $int0.GetEnumerator()) { $ic[[string]$de.Key] = $de.Value } }
-                    else { foreach ($pp in $int0.PSObject.Properties) { $ic[$pp.Name] = $pp.Value } }
-                    foreach ($itp in @('Via', 'Reason')) {
-                        if ($ic.Contains($itp) -and $ic[$itp] -is [string] -and $ic[$itp]) {
-                            $sv = [string]$ic[$itp]; $hit = ''
-                            $ic[$itp] = $(if ($textCache.TryGetValue($sv, [ref]$hit)) { $hit } else { Protect-LensAnonText -Context $Context -Text $sv })
-                        }
-                    }
-                    if ($ic.Contains('Targets')) {
-                        $tOut = [List[object]]::new()
-                        foreach ($t0 in @($ic['Targets'])) {
-                            if ($null -eq $t0) { continue }
-                            $tc = [ordered]@{}
-                            if ($t0 -is [System.Collections.IDictionary]) { foreach ($de in $t0.GetEnumerator()) { $tc[[string]$de.Key] = $de.Value } }
-                            else { foreach ($pp in $t0.PSObject.Properties) { $tc[$pp.Name] = $pp.Value } }
-                            if ($tc.Contains('GroupId') -and $tc['GroupId']) {
-                                $gv = [string]$tc['GroupId']; $gm = ''
-                                $tc['GroupId'] = $(if ($guidMap.TryGetValue($gv, [ref]$gm)) { $gm } else { Get-LensAnonGuid -Context $Context -Value $gv })
-                            }
-                            if ($tc.Contains('Target') -and $tc['Target']) {
-                                $tStr = [string]$tc['Target']
-                                if ($tStr -match '^Group:\s*(.+)$') { $tc['Target'] = 'Group: ' + (Get-LensAnonGroupName -Context $Context -Value $Matches[1].Trim()) }
-                                elseif ($tStr -notin @('All devices', 'All users') -and $tStr -notlike 'ConfigMgr*') { $tc['Target'] = Get-LensAnonGroupName -Context $Context -Value $tStr }
-                                else { $tc['Target'] = Protect-LensAnonText -Context $Context -Text $tStr }
-                            }
-                            if ($tc.Contains('Filter') -and $tc['Filter']) { $tc['Filter'] = Protect-LensAnonText -Context $Context -Text ([string]$tc['Filter']) }
-                            if ($tc.Contains('HitNote') -and $tc['HitNote']) { $tc['HitNote'] = Protect-LensAnonText -Context $Context -Text ([string]$tc['HitNote']) }
-                            if ($tc.Contains('Options') -and $tc['Options']) { $tc['Options'] = Protect-LensAnonText -Context $Context -Text ([string]$tc['Options']) }
-                            [void]$tOut.Add([pscustomobject]$tc)
-                        }
-                        $ic['Targets'] = $tOut.ToArray()
-                    }
-                    [void]$iOut.Add([pscustomobject]$ic)
-                }
-                $ac['Intents'] = $iOut.ToArray()
-            }
-            if ($ac.Contains('ConfigPolicies')) {
-                $cpOut = [List[object]]::new()
-                foreach ($cp in @($ac['ConfigPolicies'])) {
-                    if ($null -eq $cp) { continue }
-                    $cpc = [ordered]@{}
-                    if ($cp -is [System.Collections.IDictionary]) { foreach ($de in $cp.GetEnumerator()) { $cpc[[string]$de.Key] = $de.Value } }
-                    else { foreach ($pp in $cp.PSObject.Properties) { $cpc[$pp.Name] = $pp.Value } }
-                    if ($cpc.Contains('PolicyId') -and $cpc['PolicyId']) { $cpc['PolicyId'] = Get-LensAnonGuid -Context $Context -Value ([string]$cpc['PolicyId']) }
-                    if ($cpc.Contains('Name') -and $cpc['Name']) { $cpc['Name'] = Protect-LensAnonText -Context $Context -Text ([string]$cpc['Name']) }
-                    [void]$cpOut.Add([pscustomobject]$cpc)
-                }
-                $ac['ConfigPolicies'] = $cpOut.ToArray()
-            }
-            if ($ac.Contains('Reported') -and $null -ne $ac['Reported']) {
-                $rep = $ac['Reported']
-                $rc = [ordered]@{}
-                $rProps = if ($rep -is [System.Collections.IDictionary]) { @($rep.Keys) } else { @($rep.PSObject.Properties | ForEach-Object { $_.Name }) }
-                foreach ($pn in $rProps) {
-                    $rv = Get-Prop $rep $pn
-                    $rc[$pn] = $(if ($rv -is [string] -and $rv) { Protect-LensAnonText -Context $Context -Text $rv } else { $rv })
-                }
-                $ac['Reported'] = [pscustomobject]$rc
-            }
-            if ($ac.Contains('Info')) {
-                $infOut = [List[object]]::new()
-                foreach ($ir in @($ac['Info'])) {
-                    if ($null -eq $ir) { continue }
-                    $irc = [ordered]@{}
-                    $irProps = if ($ir -is [System.Collections.IDictionary]) { @($ir.Keys) } else { @($ir.PSObject.Properties | ForEach-Object { $_.Name }) }
-                    foreach ($pn in $irProps) {
-                        $iv = Get-Prop $ir $pn
-                        $irc[$pn] = $(if ($iv -is [string] -and $iv) { Protect-LensAnonText -Context $Context -Text $iv } else { $iv })
-                    }
-                    [void]$infOut.Add([pscustomobject]$irc)
-                }
-                $ac['Info'] = $infOut.ToArray()
-            }
-            [void]$aOut.Add([pscustomobject]$ac)
-        }
-        $copy['Apps'] = $aOut.ToArray()
-
-        # 6. ConditionalAccess / DefaultCompliance / Hygiene (Schema v9 device fields)
-        if ($copy.Contains('ConditionalAccess') -and $null -ne $copy['ConditionalAccess']) {
-            $caOut = [List[object]]::new()
-            foreach ($ca in @($copy['ConditionalAccess'])) {
-                if ($null -eq $ca) { continue }
-                $cac = [ordered]@{}
-                $caProps = if ($ca -is [System.Collections.IDictionary]) { @($ca.Keys) } else { @($ca.PSObject.Properties | ForEach-Object { $_.Name }) }
-                foreach ($pn in $caProps) { $cac[$pn] = Get-Prop $ca $pn }
-                if ($cac.Contains('PolicyId') -and $cac['PolicyId']) { $cac['PolicyId'] = Get-LensAnonGuid -Context $Context -Value ([string]$cac['PolicyId']) }
-                if ($cac.Contains('Name') -and $cac['Name']) { $cac['Name'] = Protect-LensAnonText -Context $Context -Text ([string]$cac['Name']) }
-                if ($cac.Contains('Reason') -and $cac['Reason']) { $cac['Reason'] = Protect-LensAnonText -Context $Context -Text ([string]$cac['Reason']) }
-                [void]$caOut.Add([pscustomobject]$cac)
-            }
-            $copy['ConditionalAccess'] = $caOut.ToArray()
-        }
-        if ($copy.Contains('DefaultCompliance') -and $null -ne $copy['DefaultCompliance']) {
-            $dc0 = $copy['DefaultCompliance']
-            $dcc = [ordered]@{}
-            $dcProps = if ($dc0 -is [System.Collections.IDictionary]) { @($dc0.Keys) } else { @($dc0.PSObject.Properties | ForEach-Object { $_.Name }) }
-            foreach ($pn in $dcProps) {
-                $dv = Get-Prop $dc0 $pn
-                $dcc[$pn] = $(if ($dv -is [string] -and $dv) { Protect-LensAnonText -Context $Context -Text $dv } else { $dv })
-            }
-            $copy['DefaultCompliance'] = [pscustomobject]$dcc
-        }
-        if ($copy.Contains('Hygiene') -and $null -ne $copy['Hygiene']) {
-            $copy['Hygiene'] = ConvertTo-AnonHygieneObject -Context $Context -Hygiene $copy['Hygiene']
-        }
-
-        [void]$outDevices.Add([pscustomobject]$copy)
-    }
-
-    return $outDevices.ToArray()
-}
-
-function ConvertTo-AnonymizedLensDiff {
-    param($DiffReport, $Context = $null, [string]$Salt = '')
-    if ($null -eq $DiffReport) { return $null }
-    if ($null -eq $Context) { $Context = New-LensAnonymizerContext -Salt $Salt }
-
-    $scrubValue = $null
-    $scrubValue = {
-        param($Obj)
-        if ($null -eq $Obj) { return $null }
-        if ($Obj -is [string]) { return (Protect-LensAnonText -Context $Context -Text $Obj) }
-        if ($Obj -is [System.Collections.IList]) {
-            return , @(foreach ($it in $Obj) { & $scrubValue $it })
-        }
-        if ($Obj -is [System.Collections.IDictionary] -or $Obj -is [pscustomobject]) {
-            $o = [ordered]@{}
-            $names = if ($Obj -is [System.Collections.IDictionary]) { @($Obj.Keys) } else { @($Obj.PSObject.Properties | ForEach-Object { $_.Name }) }
-            foreach ($n in $names) {
-                $v = Get-Prop $Obj $n
-                if ($v -is [string]) {
-                    if ($n -in @('DeviceName', 'deviceName', 'baselineDevice')) { $o[$n] = Get-LensAnonDeviceName -Context $Context -Value $v }
-                    elseif ($n -in @('SerialNumber', 'serialNumber')) { $o[$n] = Get-LensAnonSerial -Context $Context -Value $v }
-                    elseif ($n -in @('PolicyId', 'policyId', 'AppId', 'appId', 'GroupId', 'groupId')) { $o[$n] = Get-LensAnonGuid -Context $Context -Value $v }
-                    elseif ($n -in @('key', 'Key')) { $o[$n] = Protect-LensAnonKeyString -Context $Context -Text $v }
-                    elseif ($n -ieq 'baselinePath') { $o[$n] = [IO.Path]::GetFileName((Protect-LensAnonText -Context $Context -Text $v)) }
-                    else { $o[$n] = Protect-LensAnonText -Context $Context -Text $v }
-                }
-                else {
-                    $o[$n] = & $scrubValue $v
-                }
-            }
-            if ($Obj -is [System.Collections.IDictionary]) { return $o }
-            return [pscustomobject]$o
-        }
-        return $Obj
-    }
-    return (& $scrubValue $DiffReport)
-}
-
-function ConvertTo-AnonymizedLensEnvelope {
-    # Deterministically pseudonymizes an entire Schema v8/v9 envelope (hashtable or PSCustomObject,
-    # compressed or uncompressed) using a per-run salted SHA-256 mapping without mutating the caller's object.
-    param(
-        [Parameter(Mandatory = $true)]$Envelope,
-        $Context = $null,
-        [string]$Salt = ''
-    )
-    if ($null -eq $Context) { $Context = New-LensAnonymizerContext -Salt $Salt }
-    $wasDict = ($Envelope -is [System.Collections.IDictionary])
-
-    $out = [ordered]@{}
-    $keys = if ($wasDict) { @($Envelope.Keys) } else { @($Envelope.PSObject.Properties | ForEach-Object { $_.Name }) }
-    foreach ($k in $keys) { $out[$k] = Get-Prop $Envelope $k }
-
-    # Register tenant & account literals first so they are scrubbed from query/warnings/Via/etc.
-    $rawTenant = [string]$out['tenant']
-    $rawTenantName = [string]$out['tenantName']
-    $rawTenantDomain = [string]$out['tenantDomain']
-    $rawAccount = [string]$out['account']
-
-    $anonTenant = ''
-    if ($rawTenant) {
-        $tg = [guid]::Empty
-        if ([guid]::TryParse($rawTenant, [ref]$tg)) {
-            $anonTenant = Get-LensAnonGuid -Context $Context -Value $rawTenant
-        }
-        else {
-            $anonTenant = 'tenant-01'
-            $Context.TenantLiteralMap[$rawTenant] = $anonTenant
-        }
-    }
-    if ($rawTenantName) {
-        $Context.TenantLiteralMap[$rawTenantName] = 'Tenant-01'
-    }
-    if ($rawTenantDomain) {
-        $Context.TenantLiteralMap[$rawTenantDomain] = 'example.invalid'
-        $slugDom = ($rawTenantDomain -replace '[^a-zA-Z0-9]+', '-').Trim('-')
-        if ($slugDom -and $slugDom -ine $rawTenantDomain) { $Context.TenantLiteralMap[$slugDom] = 'example-invalid' }
-        $firstLabel = ($rawTenantDomain.Split('.')[0]).Trim()
-        if ($firstLabel.Length -ge 4 -and $firstLabel -notin @('example', 'onmicrosoft', 'microsoft', 'localhost')) {
-            if (-not $Context.TenantLiteralMap.ContainsKey($firstLabel)) { $Context.TenantLiteralMap[$firstLabel] = 'Tenant-01' }
-        }
-    }
-    $anonAccount = $(if ($rawAccount) { Get-LensAnonEmail -Context $Context -Value $rawAccount -IsOperator } else { '' })
-    if ($rawAccount -and $rawAccount -match '@([A-Za-z0-9.\-]+\.[A-Za-z]{2,})$') {
-        $acctDom = $Matches[1]
-        if ($acctDom -and $acctDom -ine 'example.invalid' -and $acctDom -notmatch '(?i)(?:^|\.)(?:microsoft|outlook|gmail|hotmail|live|yahoo|icloud)\.com$') {
-            if (-not $Context.TenantLiteralMap.ContainsKey($acctDom)) { $Context.TenantLiteralMap[$acctDom] = 'example.invalid' }
-        }
-    }
-
-    # Register simulation groups before scrubbing
-    $sim = $out['simulation']
-    if ($null -ne $sim) {
-        foreach ($gk in @('addGroups', 'removeGroups')) {
-            foreach ($gItem in @(Get-PropList $sim $gk)) {
-                $gid0 = [string](Get-Prop $gItem 'id')
-                $gn0 = [string](Get-Prop $gItem 'name')
-                if ($gid0) { [void](Get-LensAnonGuid -Context $Context -Value $gid0) }
-                if ($gn0) { [void](Get-LensAnonGroupName -Context $Context -Value $gn0) }
-            }
-        }
-        $uOv = [string](Get-Prop $sim 'userOverride')
-        if ($uOv) { [void](Get-LensAnonEmail -Context $Context -Value $uOv) }
-    }
-
-    # Expand compressed setting rows if present so anonymizer sees full objects, then re-compress at end
-    $rawDefs = @(Get-PropList $Envelope 'settingDefs')
-    $rawDevices = @(Get-PropList $Envelope 'devices')
-    $wasCompressed = ($rawDefs.Count -gt 0)
-    $expandedDevices = [List[object]]::new()
-    foreach ($rd in $rawDevices) {
-        if ($null -eq $rd) { continue }
-        $dc = [ordered]@{}
-        $rdProps = if ($rd -is [System.Collections.IDictionary]) { @($rd.Keys) } else { @($rd.PSObject.Properties | ForEach-Object { $_.Name }) }
-        foreach ($pn in $rdProps) { $dc[$pn] = Get-Prop $rd $pn }
-        $pols = @($dc['Policies'])
-        if ($wasCompressed) {
-            $dc['Settings'] = @(Expand-LensCompressedRows -Rows $dc['Settings'] -Policies $pols -SettingDefs $rawDefs)
-            $dc['Shadow'] = @(Expand-LensCompressedRows -Rows $dc['Shadow'] -Policies $pols -SettingDefs $rawDefs)
-        }
-        [void]$expandedDevices.Add([pscustomobject]$dc)
-    }
-
-    $anonDevices = @(ConvertTo-AnonymizedLensResults -Results $expandedDevices.ToArray() -Context $Context)
-
-    if ($wasCompressed) {
-        $newDefs = [List[object]]::new()
-        $out['devices'] = @(ConvertTo-ReportDevices -Results $anonDevices -Definitions $newDefs)
-        $out['settingDefs'] = @($newDefs.ToArray())
-    }
-    else {
-        $out['devices'] = $anonDevices
-    }
-
-    if ($out.Contains('tenant')) { $out['tenant'] = $anonTenant }
-    if ($out.Contains('tenantName')) { $out['tenantName'] = $(if ($rawTenantName) { 'Tenant-01' } else { '' }) }
-    if ($out.Contains('tenantDomain')) { $out['tenantDomain'] = $(if ($rawTenantDomain) { 'example.invalid' } else { '' }) }
-    if ($out.Contains('account')) { $out['account'] = $anonAccount }
-    if ($out.Contains('query') -and $out['query']) { $out['query'] = Protect-LensAnonText -Context $Context -Text ([string]$out['query']) }
-
-    # Rewrite omaSecretKeys & decryptedOmaSettings preserving PolicyId cross-links
-    if ($out.Contains('omaSecretKeys')) {
-        $out['omaSecretKeys'] = [string[]]@(@($out['omaSecretKeys']) | Where-Object { $_ } | ForEach-Object { Protect-LensAnonKeyString -Context $Context -Text ([string]$_) })
-    }
-    if ($out.Contains('decryptedOmaSettings')) {
-        $out['decryptedOmaSettings'] = [string[]]@(@($out['decryptedOmaSettings']) | Where-Object { $_ } | ForEach-Object { Protect-LensAnonText -Context $Context -Text ([string]$_) })
-    }
-
-    # Scrub warnings
-    if ($out.Contains('warnings')) {
-        $wOut = [List[object]]::new()
-        foreach ($w in @($out['warnings'])) {
-            if ($w -is [string]) { [void]$wOut.Add((Protect-LensAnonText -Context $Context -Text $w)) }
-            elseif ($null -ne $w) {
-                $wc = [ordered]@{}
-                $wProps = if ($w -is [System.Collections.IDictionary]) { @($w.Keys) } else { @($w.PSObject.Properties | ForEach-Object { $_.Name }) }
-                foreach ($pn in $wProps) {
-                    $wv = Get-Prop $w $pn
-                    $wc[$pn] = $(if ($wv -is [string] -and $wv) { Protect-LensAnonText -Context $Context -Text $wv } else { $wv })
-                }
-                [void]$wOut.Add([pscustomobject]$wc)
-            }
-        }
-        $out['warnings'] = $wOut.ToArray()
-    }
-
-    # Scrub v9 metadata blocks
-    if ($out.Contains('hygiene') -and $null -ne $out['hygiene']) {
-        $out['hygiene'] = ConvertTo-AnonHygieneObject -Context $Context -Hygiene $out['hygiene']
-    }
-    if ($out.Contains('driftSummary') -and $null -ne $out['driftSummary']) {
-        $out['driftSummary'] = ConvertTo-AnonymizedLensDiff -DiffReport $out['driftSummary'] -Context $Context
-    }
-    if ($out.Contains('simulation') -and $null -ne $out['simulation']) {
-        $sc = [ordered]@{}
-        $sProps = if ($sim -is [System.Collections.IDictionary]) { @($sim.Keys) } else { @($sim.PSObject.Properties | ForEach-Object { $_.Name }) }
-        foreach ($pn in $sProps) { $sc[$pn] = Get-Prop $sim $pn }
-        foreach ($gk in @('addGroups', 'removeGroups')) {
-            if ($sc.Contains($gk)) {
-                $sc[$gk] = @(foreach ($gItem in @($sc[$gk])) {
-                    [ordered]@{
-                        id   = Get-LensAnonGuid -Context $Context -Value ([string](Get-Prop $gItem 'id'))
-                        name = Get-LensAnonGroupName -Context $Context -Value ([string](Get-Prop $gItem 'name'))
-                    }
-                })
-            }
-        }
-        if ($sc.Contains('userOverride') -and $sc['userOverride']) {
-            $sc['userOverride'] = Get-LensAnonEmail -Context $Context -Value ([string]$sc['userOverride'])
-        }
-        $out['simulation'] = [pscustomobject]$sc
-    }
-
-    # Recompute exportNames using anonymized tenant/devices so downloaded CSV/JSON names never leak PII
-    $savedDomain = $script:TenantDomain; $savedName = $script:TenantName
-    try {
-        $script:TenantDomain = $(if ($rawTenantDomain) { 'example.invalid' } else { '' })
-        $script:TenantName = $(if ($rawTenantName) { 'Tenant-01' } else { '' })
-        $ts = Get-Date
-        $dto = [datetimeoffset]::MinValue
-        if ($out['generatedIso'] -and [datetimeoffset]::TryParse([string]$out['generatedIso'], [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$dto)) {
-            $ts = $dto.LocalDateTime
-        }
-        $anonLabel = [string]$out['query']
-        $out['exportNames'] = @{
-            report  = Get-LensExportBaseName -Label $anonLabel -Results $anonDevices -Tenant $anonTenant -Timestamp $ts
-            devices = @($anonDevices | ForEach-Object { Get-LensExportBaseName -Label $anonLabel -Results @($_) -Tenant $anonTenant -Timestamp $ts })
-        }
-    }
-    finally {
-        $script:TenantDomain = $savedDomain
-        $script:TenantName = $savedName
-    }
-
-    $out['anonymized'] = $true
-    if ($wasDict) { return $out }
-    return [pscustomobject]$out
 }
 
 #endregion
@@ -15377,7 +14341,6 @@ function New-LensDataEnvelope {
         [bool]$RedactedSecrets = [bool]$script:RedactSecrets,
         [string]$Environment = $(if ($script:Environment) { [string]$script:Environment } else { 'Global' }),
         [string]$PortalBase = '',
-        [bool]$Anonymize = [bool]$script:Anonymize,
         [bool]$ExcludeScriptBodies = [bool]$script:ExcludeScriptBodies,
         [bool]$FastMode = [bool]$script:FastMode,
         $Telemetry = $null,
@@ -15428,7 +14391,6 @@ function New-LensDataEnvelope {
         omaSecretKeys        = [string[]]@($secretMeta.OmaSecretKeys | Where-Object { $_ })
         decryptedOmaSettings = [string[]]@($secretMeta.DecryptedOmaSettings | Where-Object { $_ })
         redactedSecrets      = $RedactedSecrets
-        anonymized           = [bool]$Anonymize
         excludedScriptBodies = [bool]$ExcludeScriptBodies
         fastMode             = [bool]$FastMode
         telemetry            = $resolvedTelemetry
@@ -15504,7 +14466,6 @@ function Import-LensJsonSnapshot {
         OmaSecretKeys        = @(Get-PropList $obj 'omaSecretKeys' | ForEach-Object { [string]$_ } | Where-Object { $_ })
         DecryptedOmaSettings = @(Get-PropList $obj 'decryptedOmaSettings' | ForEach-Object { [string]$_ } | Where-Object { $_ })
         RedactedSecrets      = [bool](Get-Prop $obj 'redactedSecrets')
-        Anonymized           = [bool](Get-Prop $obj 'anonymized')
         ExcludedScriptBodies = $excluded
         FastMode             = [bool](Get-Prop $obj 'fastMode')
         Telemetry            = Get-Prop $obj 'telemetry'
@@ -15525,7 +14486,7 @@ function Resolve-FromJsonResults {
     $allDevices = [List[object]]::new()
     $tenant = ''; $account = ''; $labels = [List[string]]::new()
     $envVal = ''; $portalVal = ''; $hygiene = $null; $driftSummary = $null; $simulation = $null; $telemetry = $null
-    $allAnonymized = $true; $allExcludedScripts = $true; $anyFastMode = $false
+    $allExcludedScripts = $true; $anyFastMode = $false
     $script:TenantName = ''
     $script:TenantDomain = ''
     $script:RunLog.Clear()
@@ -15549,7 +14510,6 @@ function Resolve-FromJsonResults {
         if ($null -eq $driftSummary -and $null -ne $snap.DriftSummary) { $driftSummary = $snap.DriftSummary }
         if ($null -eq $simulation -and $null -ne $snap.Simulation) { $simulation = $snap.Simulation }
         if ($null -eq $telemetry -and $null -ne $snap.Telemetry) { $telemetry = $snap.Telemetry }
-        if (-not $snap.Anonymized) { $allAnonymized = $false }
         if (-not $snap.ExcludedScriptBodies) { $allExcludedScripts = $false }
         if ($snap.FastMode) { $anyFastMode = $true }
         if ($snap.Generated) { [void]$genTexts.Add($snap.Generated) }
@@ -15593,7 +14553,6 @@ function Resolve-FromJsonResults {
         OmaSecretKeys        = [string[]]@($omaKeySet)
         DiffDefault          = [bool]($null -ne $driftSummary -or $null -ne $simulation)
         RedactedSecrets      = ([bool]$script:RedactSecrets -or ($allRedacted -and $pathList.Count -gt 0))
-        Anonymized           = ([bool]$script:Anonymize -or ($allAnonymized -and $pathList.Count -gt 0))
         ExcludedScriptBodies = $allExcludedScripts
         FastMode             = ([bool]$script:FastMode -or $anyFastMode)
         Telemetry            = $telemetry
@@ -15698,7 +14657,6 @@ function Resolve-CompareResults {
         OmaSecretKeys        = [string[]]@($omaKeySet)
         DiffDefault          = $true
         RedactedSecrets      = ([bool]$script:RedactSecrets -or ($sA.RedactedSecrets -and $sB.RedactedSecrets))
-        Anonymized           = ([bool]$script:Anonymize -or ($sA.Anonymized -and $sB.Anonymized))
         ExcludedScriptBodies = ($sA.ExcludedScriptBodies -and $sB.ExcludedScriptBodies)
         FastMode             = ([bool]$script:FastMode -or $sA.FastMode -or $sB.FastMode)
         Telemetry            = $(if ($null -ne $sB.Telemetry) { $sB.Telemetry } else { $sA.Telemetry })
@@ -15829,7 +14787,6 @@ function Export-HtmlReport {
         [bool]$RedactedSecrets = [bool]$script:RedactSecrets,
         [string]$Environment = $(if ($script:Environment) { [string]$script:Environment } else { 'Global' }),
         [string]$PortalBase = '',
-        [bool]$Anonymize = [bool]$script:Anonymize,
         [bool]$ExcludeScriptBodies = [bool]$script:ExcludeScriptBodies,
         [bool]$FastMode = [bool]$script:FastMode,
         $Telemetry = $null,
@@ -15846,11 +14803,8 @@ function Export-HtmlReport {
         $payload = New-LensDataEnvelope -Results $Results -QueryLabel $QueryLabel -Tenant $Tenant -Account $Account `
             -Mode $Mode -Scope $Scope -CaptureTime $CaptureTime -GeneratedText $GeneratedText -GeneratedIso $GeneratedIso -UtcOffset $UtcOffset `
             -OmaSecretKeys $OmaSecretKeys -CompressSettings -DiffDefault $DiffDefault -RedactedSecrets $RedactedSecrets `
-            -Environment $Environment -PortalBase $PortalBase -Anonymize $Anonymize -ExcludeScriptBodies $ExcludeScriptBodies `
+            -Environment $Environment -PortalBase $PortalBase -ExcludeScriptBodies $ExcludeScriptBodies `
             -FastMode $FastMode -Telemetry $Telemetry -Hygiene $Hygiene -DriftSummary $DriftSummary -Simulation $Simulation
-        if ($Anonymize) {
-            $payload = ConvertTo-AnonymizedLensEnvelope -Envelope $payload
-        }
     }
 
     # Tenant text lands inside <script id="reportData" type="application/json">: EscapeHtml writes
@@ -15862,7 +14816,7 @@ function Export-HtmlReport {
     $dataToken = '__INTUNE_DATA_' + [guid]::NewGuid().ToString('N') + '__'
     $html = $html.Replace('__DATA__', $dataToken)
     $titleQuery = $(if ($payload.query) { [string]$payload.query } else { $QueryLabel })
-    $titleTenant = $(if ($payload.tenantName) { [string]$payload.tenantName } elseif (-not $Anonymize -and $script:TenantName) { [string]$script:TenantName } else { '' })
+    $titleTenant = $(if ($payload.tenantName) { [string]$payload.tenantName } elseif ($script:TenantName) { [string]$script:TenantName } else { '' })
     $titleText = "Intune Lens - $titleQuery"
     if ($titleTenant) { $titleText += " - $titleTenant" }   # tells reports of several tenants apart
     $html = $html.Replace('__TITLE__', [System.Net.WebUtility]::HtmlEncode($titleText))
@@ -15893,7 +14847,6 @@ function Export-LensCsv {
 }
 
 $script:LastExportOutputs = [ordered]@{}
-$script:LastExportDevices = $null
 
 function Export-LensResults {
     param(
@@ -15916,38 +14869,24 @@ function Export-LensResults {
         [bool]$RedactedSecrets = [bool]$script:RedactSecrets,
         [string]$Environment = $(if ($script:Environment) { [string]$script:Environment } else { 'Global' }),
         [string]$PortalBase = '',
-        [bool]$Anonymize = [bool]$script:Anonymize,
-        [bool]$AlreadyAnonymized = $false,
         [bool]$ExcludeScriptBodies = [bool]$script:ExcludeScriptBodies,
         [bool]$FastMode = [bool]$script:FastMode,
         $Telemetry = $null,
         $Hygiene = $null,
         $DriftSummary = $null,
         $Simulation = $null,
-        $DiffReport = $null,
-        [object]$AnonymizerContext = $null
+        $DiffReport = $null
     )
     $script:LastExportOutputs = [ordered]@{}
-    $script:LastExportDevices = $null
     $secretMeta = Get-ScopedOmaSecretMetadata -Results $Results -CandidateKeys $OmaSecretKeys -RedactedSecrets $RedactedSecrets
 
-    # Build one shared anonymizer context per export batch so HTML, CSV, JSON, and Diff JSON share
-    # identical pseudonyms (Device-01, SN-0001, Group-001, GUIDs, UPNs).
-    $anonCtx = $(if ($Anonymize) { if ($null -ne $AnonymizerContext) { $AnonymizerContext } else { New-LensAnonymizerContext } } else { $null })
-    $isAnonFlag = ([bool]$Anonymize -or [bool]$AlreadyAnonymized)
     $fullEnvelope = New-LensDataEnvelope -Results @($Results) -QueryLabel $Label -Tenant $Tenant -Account $Account `
         -Mode $Mode -Scope $Scope -CaptureTime $CaptureTime -GeneratedText $GeneratedText -GeneratedIso $GeneratedIso -UtcOffset $UtcOffset `
         -OmaSecretKeys $secretMeta.OmaSecretKeys -DiffDefault $DiffDefault -RedactedSecrets $RedactedSecrets `
-        -Environment $Environment -PortalBase $PortalBase -Anonymize $isAnonFlag -ExcludeScriptBodies $ExcludeScriptBodies `
+        -Environment $Environment -PortalBase $PortalBase -ExcludeScriptBodies $ExcludeScriptBodies `
         -FastMode $FastMode -Telemetry $Telemetry -Hygiene $Hygiene -DriftSummary $DriftSummary -Simulation $Simulation
 
-    if ($Anonymize) {
-        $fullEnvelope = ConvertTo-AnonymizedLensEnvelope -Envelope $fullEnvelope -Context $anonCtx
-    }
-    $script:LastExportDevices = @($fullEnvelope.devices)
-
     if ($HtmlPath) {
-        $htmlEnvelope = $fullEnvelope
         $settingDefs = [List[object]]::new()
         $compressedDevices = @(ConvertTo-ReportDevices -Results @($fullEnvelope.devices) -Definitions $settingDefs)
         $htmlEnvOrdered = [ordered]@{}
@@ -15960,7 +14899,7 @@ function Export-LensResults {
             -Tenant ([string]$fullEnvelope.tenant) -Account ([string]$fullEnvelope.account) `
             -Mode $Mode -Scope $Scope -CaptureTime $CaptureTime -GeneratedText $GeneratedText -GeneratedIso $GeneratedIso -UtcOffset $UtcOffset `
             -OmaSecretKeys $fullEnvelope.omaSecretKeys -DiffDefault $DiffDefault -RedactedSecrets $RedactedSecrets `
-            -Environment $Environment -PortalBase $PortalBase -Anonymize $Anonymize -ExcludeScriptBodies $ExcludeScriptBodies `
+            -Environment $Environment -PortalBase $PortalBase -ExcludeScriptBodies $ExcludeScriptBodies `
             -FastMode $FastMode -Telemetry $Telemetry -Hygiene $Hygiene -DriftSummary $DriftSummary -Simulation $Simulation `
             -PrebuiltEnvelope $htmlEnvelope -QuietSecretsWarning
         $script:LastExportOutputs['html'] = Resolve-LensWritablePath -Path $HtmlPath
@@ -15976,8 +14915,7 @@ function Export-LensResults {
         $script:LastExportOutputs['json'] = $written
     }
     if ($DiffJsonPath -and $null -ne $DiffReport) {
-        $diffToWrite = $(if ($Anonymize) { ConvertTo-AnonymizedLensDiff -DiffReport $DiffReport -Context $anonCtx } else { $DiffReport })
-        $diffJson = $diffToWrite | ConvertTo-Json -Depth 100
+        $diffJson = $DiffReport | ConvertTo-Json -Depth 100
         $writtenDiff = Write-LensPrivateFile -Path $DiffJsonPath -Content $diffJson
         Write-Good ("Diff JSON export: {0}" -f $writtenDiff)
         $script:LastExportOutputs['diffJson'] = $writtenDiff
@@ -16041,7 +14979,6 @@ function Write-LensAuditLog {
         mode                 = [string](& $getMeta 'mode' '')
         targetCount          = [int](& $getMeta 'targetCount' 0)
         redactedSecrets      = [bool](& $getMeta 'redactedSecrets' $false)
-        anonymized           = [bool](& $getMeta 'anonymized' $false)
         decryptedSecretCount = [int](& $getMeta 'decryptedSecretCount' 0)
         exitCode             = [int](& $getMeta 'exitCode' $script:LensExitCode)
         outputs              = $outputsOut.ToArray()
@@ -16880,12 +15817,11 @@ function Invoke-InteractiveOptionsMenu {
         Write-LensConsole "  Interactive Options & Settings" -ForegroundColor Cyan
         Write-LensConsole ("   [1] Fast mode (skip reported check-ins) : {0}" -f $(if ($script:FastMode) { 'On' } else { 'Off' }))
         Write-LensConsole ("   [2] Redact OMA-URI secrets              : {0}" -f $(if ($script:RedactSecrets) { 'On' } else { 'Off' }))
-        Write-LensConsole ("   [3] Anonymize exports                   : {0}" -f $(if ($script:Anonymize) { 'On' } else { 'Off' }))
-        Write-LensConsole ("   [4] Exclude script bodies               : {0}" -f $(if ($script:ExcludeScriptBodies) { 'On' } else { 'Off' }))
-        Write-LensConsole ("   [5] Include Conditional Access          : {0}" -f $(if ($script:IncludeConditionalAccess) { 'On' } else { 'Off' }))
-        Write-LensConsole ("   [6] Scope tag filter                    : {0}" -f $tagLbl)
-        Write-LensConsole ("   [7] MaxDevices cap                      : {0}" -f $capLbl)
-        Write-LensConsole "   [8] Reconnect & decrypt OMA-URI secrets (DeviceManagementConfiguration.ReadWrite.All)"
+        Write-LensConsole ("   [3] Exclude script bodies               : {0}" -f $(if ($script:ExcludeScriptBodies) { 'On' } else { 'Off' }))
+        Write-LensConsole ("   [4] Include Conditional Access          : {0}" -f $(if ($script:IncludeConditionalAccess) { 'On' } else { 'Off' }))
+        Write-LensConsole ("   [5] Scope tag filter                    : {0}" -f $tagLbl)
+        Write-LensConsole ("   [6] MaxDevices cap                      : {0}" -f $capLbl)
+        Write-LensConsole "   [D] Reconnect & decrypt OMA-URI secrets (DeviceManagementConfiguration.ReadWrite.All)"
         Write-LensConsole "   [B] Back to main menu"
         $opt = (Read-Host "  Option").Trim().ToUpper()
         if (-not $opt -or $opt -eq 'B' -or $opt -eq 'Q') { break }
@@ -16910,17 +15846,13 @@ function Invoke-InteractiveOptionsMenu {
                 }
             }
             '3' {
-                $script:Anonymize = -not [bool]$script:Anonymize
-                Write-Good ("Anonymize set to {0}" -f $(if ($script:Anonymize) { 'On' } else { 'Off' }))
-            }
-            '4' {
                 $script:ExcludeScriptBodies = -not [bool]$script:ExcludeScriptBodies
                 Write-Info ("ExcludeScriptBodies set to {0}." -f $(if ($script:ExcludeScriptBodies) { 'On' } else { 'Off' }))
                 if (-not $script:ExcludeScriptBodies -and $Corpus.excludedScriptBodies) {
                     Write-Info 'Press [R] in the main menu to fetch missing script bodies.'
                 }
             }
-            '5' {
+            '4' {
                 $script:IncludeConditionalAccess = -not [bool]$script:IncludeConditionalAccess
                 Write-Good ("IncludeConditionalAccess set to {0}" -f $(if ($script:IncludeConditionalAccess) { 'On' } else { 'Off' }))
                 if ($script:IncludeConditionalAccess -and -not [bool](Get-Prop $Corpus 'conditionalAccessCaptured')) {
@@ -16950,7 +15882,7 @@ function Invoke-InteractiveOptionsMenu {
                     }
                 }
             }
-            '6' {
+            '5' {
                 $tags = @()
                 if ($Corpus.scopeTags) {
                     $tags = @($Corpus.scopeTags.PSObject.Properties | ForEach-Object { [pscustomobject]@{ Id = $_.Name; Name = [string]$_.Value } } | Sort-Object Name)
@@ -16973,7 +15905,7 @@ function Invoke-InteractiveOptionsMenu {
                 }
                 Write-Good ("ScopeTag filter: {0}" -f $(if ($script:ScopeTag) { $script:ScopeTag } else { 'All' }))
             }
-            '7' {
+            '6' {
                 $mc = (Read-Host "  New MaxDevices cap (0 = unlimited, current = $($script:MaxDevices))").Trim()
                 $mi = 0
                 if ([int]::TryParse($mc, [ref]$mi) -and $mi -ge 0) {
@@ -16981,7 +15913,7 @@ function Invoke-InteractiveOptionsMenu {
                     Write-Good ("MaxDevices set to {0}" -f $(if ($mi -eq 0) { 'unlimited' } else { $mi }))
                 }
             }
-            '8' {
+            'D' {
                 $GraphCtx = Invoke-InteractiveOmaReconnect -Corpus $Corpus -GraphCtx $GraphCtx
             }
         }
@@ -17129,7 +16061,6 @@ function Invoke-InteractiveMenu {
         $optFlags = @(
             $(if ($script:FastMode) { 'Fast' }),
             $(if ($script:RedactSecrets) { 'Redact' }),
-            $(if ($script:Anonymize) { 'Anon' }),
             $(if ($script:ExcludeScriptBodies) { 'NoScripts' }),
             $(if ($script:IncludeConditionalAccess) { 'CA' }),
             $(if ($script:ScopeTag) { "Tag:$($script:ScopeTag)" })
@@ -17142,7 +16073,7 @@ function Invoke-InteractiveMenu {
         Write-LensConsole ("  Policy corpus: {0} policies ({1} assigned), {2} apps, {3} filters, pulled {4}" -f `
             $allCorpusPolicies.Count, $assigned, @($Corpus.apps).Count, @($Corpus.filters).Count, ([datetime]$Corpus.generated).ToString('HH:mm')) -ForegroundColor DarkGray
         if ($lockedOmaCount -gt 0 -and -not $script:RedactSecrets) {
-            Write-Warn2 ("{0} encrypted OMA-URI value(s) could not be decrypted — open [O] Options -> [8] to reconnect with ReadWrite scope or toggle Redact." -f $lockedOmaCount)
+            Write-Warn2 ("{0} encrypted OMA-URI value(s) could not be decrypted — open [O] Options -> [D] to reconnect with ReadWrite scope or toggle Redact." -f $lockedOmaCount)
         }
         Write-LensConsole ""
         Write-LensConsole "  What do you want to look up?" -ForegroundColor Cyan
@@ -17233,14 +16164,13 @@ function Invoke-InteractiveMenu {
         $csvPath  = New-LensOutputFile -Path (Join-Path $runDir ($baseName + '.csv'))
         $jsonPath = New-LensOutputFile -Path (Join-Path $runDir ($baseName + '.json'))
         $diffPath = $(if ($null -ne $outDiffReport) { New-LensOutputFile -Path (Join-Path $runDir ($baseName + '.diff.json')) } else { '' })
-        $interactiveAnonCtx = $(if ($script:Anonymize) { New-LensAnonymizerContext } else { $null })
         try {
             Export-LensResults -Results $q.Results -Label $q.Label -Tenant $outTenant -Account $outAccount -Mode $q.Mode -Scope $q.Scope `
                 -HtmlPath $htmlPath -CsvPath $csvPath -JsonPath $jsonPath -DiffJsonPath $diffPath `
                 -CaptureTime $captureTime -OmaSecretKeys $outOmaKeys -Hygiene $q.Hygiene -DriftSummary $outDrift -Simulation $q.Simulation -DiffDefault $q.DiffDefault `
-                -DiffReport $outDiffReport -Anonymize ([bool]$script:Anonymize) -AlreadyAnonymized ([bool]$q.Anonymized) `
+                -DiffReport $outDiffReport `
                 -ExcludeScriptBodies ($script:ExcludeScriptBodies -or $q.ExcludedScriptBodies) `
-                -FastMode ([bool]$script:FastMode) -RedactedSecrets ($script:RedactSecrets -or $q.RedactedSecrets) -AnonymizerContext $interactiveAnonCtx
+                -FastMode ([bool]$script:FastMode) -RedactedSecrets ($script:RedactSecrets -or $q.RedactedSecrets)
             Write-Good ("Export folder: {0}" -f $runDir)
         }
         catch {
@@ -17287,7 +16217,6 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
     $script:IncludeConditionalAccess = [bool]$IncludeConditionalAccess
     $script:IncludeCloudPc = [bool]$IncludeCloudPc
     $script:ScopeTag = [string]$ScopeTag
-    $script:Anonymize = [bool]$Anonymize
 
     try {
         if (Get-Command Reset-LensTelemetry -ErrorAction SilentlyContinue) { Reset-LensTelemetry }
@@ -17345,7 +16274,6 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
                 $drift = Resolve-BaselineDrift -BaselinePath $Baseline -Devices $outResults
                 $q.ExcludedScriptBodies = $q.ExcludedScriptBodies -and $drift.BaselineSnapshot.ExcludedScriptBodies
                 $q.RedactedSecrets = $q.RedactedSecrets -and ($RedactSecrets -or $drift.BaselineSnapshot.RedactedSecrets)
-                $q.Anonymized = $q.Anonymized -and ($Anonymize -or $drift.BaselineSnapshot.Anonymized)
                 $outResults = @($drift.CombinedResults)
                 $outDriftSummary = $drift.DriftSummary
                 $outDiffReport = $drift.DiffReport
@@ -17381,7 +16309,6 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
                 -OmaSecretKeys $outOmaKeys -DiffDefault $outDiffDefault `
                 -RedactedSecrets ([bool]$q.RedactedSecrets -or [bool]$RedactSecrets) `
                 -Environment ([string]$q.Environment) -PortalBase ([string]$q.PortalBase) `
-                -Anonymize ([bool]$Anonymize) -AlreadyAnonymized ([bool]$q.Anonymized) `
                 -ExcludeScriptBodies ([bool]$q.ExcludedScriptBodies -or [bool]$ExcludeScriptBodies) `
                 -FastMode ([bool]$q.FastMode -or [bool]$Fast) `
                 -Telemetry $q.Telemetry -Hygiene $q.Hygiene -DriftSummary $outDriftSummary -Simulation $q.Simulation -DiffReport $outDiffReport
@@ -17405,7 +16332,6 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
                     mode                 = [string]$q.Mode
                     targetCount          = $outResults.Count
                     redactedSecrets      = ([bool]$q.RedactedSecrets -or [bool]$RedactSecrets)
-                    anonymized           = ([bool]$q.Anonymized -or [bool]$Anonymize)
                     decryptedSecretCount = @($auditSecretMeta.DecryptedOmaSettings).Count
                     exitCode             = $script:LensExitCode
                     outputs              = $script:LastExportOutputs
@@ -17416,9 +16342,7 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
             $elapsed = (Get-Date) - $script:StartTime
             Write-LensConsole ""
             Write-LensConsole ("Done in {0:n0}s." -f $elapsed.TotalSeconds) -ForegroundColor Cyan
-            if ($PassThru) {
-                if ($Anonymize -and $null -ne $script:LastExportDevices) { @($script:LastExportDevices) } else { @($outResults) }
-            }
+            if ($PassThru) { @($outResults) }
         }
         else {
             $ctx = Connect-LensGraph
@@ -17569,7 +16493,7 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
             Export-LensResults -Results $outResults -Label $outLabel -Tenant $tenantKey -Account $ctx.Account -Mode $q.Mode -Scope $outScope `
                 -HtmlPath $ExportHtml -CsvPath $ExportCsv -JsonPath $ExportJson -DiffJsonPath $ExportDiffJson -CaptureTime $captureTime `
                 -OmaSecretKeys $outOmaKeys -DiffDefault $outDiffDefault -Environment $Environment `
-                -Anonymize ([bool]$Anonymize) -ExcludeScriptBodies ([bool]$ExcludeScriptBodies) -FastMode ([bool]$Fast) `
+                -ExcludeScriptBodies ([bool]$ExcludeScriptBodies) -FastMode ([bool]$Fast) `
                 -Hygiene $q.Hygiene -DriftSummary $outDriftSummary -Simulation $q.Simulation -DiffReport $outDiffReport
 
             if ($FailOnDrift -or $FailOnConflict -or $FailOnReportedError) {
@@ -17591,7 +16515,6 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
                     mode                 = [string]$q.Mode
                     targetCount          = $outResults.Count
                     redactedSecrets      = [bool]$RedactSecrets
-                    anonymized           = [bool]$Anonymize
                     decryptedSecretCount = @($auditSecretMeta.DecryptedOmaSettings).Count
                     exitCode             = $script:LensExitCode
                     outputs              = $script:LastExportOutputs
@@ -17605,9 +16528,7 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
             Write-LensConsole ""
             Write-LensConsole ("Done in {0:n0}s." -f $elapsed.TotalSeconds) -ForegroundColor Cyan
 
-            if ($PassThru) {
-                if ($Anonymize -and $null -ne $script:LastExportDevices) { @($script:LastExportDevices) } else { @($outResults) }
-            }
+            if ($PassThru) { @($outResults) }
         }
     }
     finally {
