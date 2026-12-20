@@ -82,7 +82,7 @@ html[data-theme="dark"]{
 *{box-sizing:border-box}
 html{scrollbar-gutter:stable;scroll-padding-top:calc(var(--mast-h) + var(--stickytop,0px) + 12px)}
 body{margin:0;font:14px/20px var(--font);background:var(--page);color:var(--ink);-webkit-font-smoothing:antialiased}
-body.drawer-open,body.filter-drawer-open,body.nav-open,body.cmd-open,body.pin-open{overflow:hidden}
+body.drawer-open,body.filter-drawer-open,body.nav-open{overflow:hidden}
 button,select,input,textarea{font:inherit;color:inherit}
 button{touch-action:manipulation}
 [hidden]{display:none!important}
@@ -127,8 +127,6 @@ mark{background:var(--mark);color:inherit;border-radius:2px;padding:0 1px}
 .mast-btn{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:var(--r);background:transparent;color:var(--mast-ink);cursor:pointer}
 .mast-btn:hover{background:var(--mast-hover)}.mast-btn svg{width:20px;height:20px}
 .mast-btn:focus-visible{outline:2px solid #fff;outline-offset:-2px}
-.mast-pin{position:relative}
-.pin-badge{position:absolute;top:4px;right:4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--brand-fill);color:var(--on-brand);font-size:10px;font-weight:700;line-height:16px;text-align:center;font-variant-numeric:tabular-nums;pointer-events:none}
 .nav-toggle{display:none;margin-right:4px}
 
 /* ---------- left navigation ---------- */
@@ -299,8 +297,8 @@ select:focus-visible,input[type=text]:focus-visible{outline:2px solid var(--focu
 .facet-foot{display:flex;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--divider)}
 .facet-foot button,.fd-clear{border:0;background:none;color:var(--brand);font-size:14px;padding:4px;cursor:pointer;border-radius:var(--r)}.facet-foot button:hover,.fd-clear:hover{background:var(--hover)}
 .facet-empty{padding:8px;font-size:13px;color:var(--muted)}.fp-count-note{padding:8px 4px 0}
-.filter-drawer,.pin-drawer{position:fixed;inset:var(--mast-h) 0 0 auto;width:min(420px,100vw);height:calc(100dvh - var(--mast-h));max-height:none;max-width:none;margin:0;padding:0;border:0;border-left:1px solid var(--divider);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-28);overflow:hidden}
-.filter-drawer:not([open]),.pin-drawer:not([open]){display:none}.filter-drawer[open],.pin-drawer[open]{display:flex;flex-direction:column}.filter-drawer::backdrop,.pin-drawer::backdrop{background:var(--scrim)}
+.filter-drawer{position:fixed;inset:var(--mast-h) 0 0 auto;width:min(420px,100vw);height:calc(100dvh - var(--mast-h));max-height:none;max-width:none;margin:0;padding:0;border:0;border-left:1px solid var(--divider);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-28);overflow:hidden}
+.filter-drawer:not([open]){display:none}.filter-drawer[open]{display:flex;flex-direction:column}.filter-drawer::backdrop{background:var(--scrim)}
 .fd-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 20px 12px;background:var(--surface-2);border-bottom:1px solid var(--divider)}
 .fd-head h2{font-size:18px;line-height:24px}.fd-head p{margin:3px 0 0;font-size:13px;color:var(--muted)}
 .fd-close,.xbtn{display:grid;place-items:center;flex:0 0 32px;width:32px;height:32px;border:0;border-radius:var(--r);background:transparent;color:var(--ink-2);font-size:18px;cursor:pointer}.fd-close:hover,.xbtn:hover{background:var(--hover);color:var(--ink)}
@@ -315,43 +313,6 @@ select:focus-visible,input[type=text]:focus-visible{outline:2px solid var(--focu
 .fd-search{position:relative;margin-bottom:6px}.fd-search>span{display:none}
 .fd-foot{padding:12px 20px 16px;background:var(--surface-2);border-top:1px solid var(--divider)}.fd-foot .small{margin-bottom:10px}
 .fd-foot-actions{display:flex;justify-content:flex-end;gap:8px}
-
-/* ---------- command palette (Ctrl+K) ---------- */
-.cmd-palette{width:min(640px,calc(100vw - 28px));max-height:min(76dvh,580px);margin:min(11vh,84px) auto auto;padding:0;border:1px solid var(--divider);border-radius:var(--r-panel);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-28);overflow:hidden}
-.cmd-palette:not([open]){display:none}.cmd-palette[open]{display:flex;flex-direction:column}.cmd-palette::backdrop{background:var(--scrim)}
-.cmd-head{display:flex;align-items:center;gap:8px;padding:10px 12px 10px 14px;background:var(--surface-2);border-bottom:1px solid var(--divider)}
-.cmd-search-ico{display:grid;place-items:center;flex:0 0 18px;width:18px;height:18px;color:var(--muted)}
-.cmd-search-ico svg{width:18px;height:18px}
-.cmd-head input[type=text]{flex:1;height:32px;padding:4px 6px;border:0;background:transparent;font-size:15px}
-.cmd-head input[type=text]:focus{border:0;padding-bottom:4px;outline:none}
-.cmd-kbd{padding:2px 6px;border:1px solid var(--divider);border-radius:3px;background:var(--canvas);color:var(--muted);font:11px/14px var(--mono)}
-.cmd-results{flex:1;min-height:120px;overflow-y:auto;padding:8px}
-.cmd-group{padding:8px 8px 4px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-.cmd-item{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:8px 10px;border:0;border-radius:var(--r);background:transparent;color:var(--ink);text-align:left;cursor:pointer}
-.cmd-item:hover,.cmd-item.active,.cmd-item[aria-selected="true"]{background:var(--brand-bg);color:var(--ink)}
-.cmd-item.active .cmd-item-title,.cmd-item[aria-selected="true"] .cmd-item-title{color:var(--brand)}
-.cmd-item-main{min-width:0;flex:1}
-.cmd-item-title{display:block;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cmd-item-sub{display:block;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cmd-item-kind{flex:0 0 auto;padding:1px 6px;border:1px solid var(--divider);border-radius:var(--r);background:var(--canvas);color:var(--muted);font-size:11px;white-space:nowrap}
-.cmd-empty{padding:24px 12px;text-align:center;color:var(--muted);font-size:13px}
-.cmd-foot{display:flex;flex-wrap:wrap;gap:14px;padding:8px 14px;border-top:1px solid var(--divider);background:var(--canvas)}
-.cmd-foot kbd{padding:1px 5px;border:1px solid var(--divider);border-radius:3px;background:var(--surface);font:11px/14px var(--mono)}
-
-/* ---------- investigation pinboard ---------- */
-.pin-body{flex:1;min-height:0;overflow-y:auto;padding:8px 20px 16px;display:flex;flex-direction:column;gap:10px}
-.pin-card{padding:12px;border:1px solid var(--divider);border-radius:var(--r);background:var(--canvas);display:flex;flex-direction:column;gap:8px}
-.pin-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-.pin-card-main{min-width:0;flex:1}
-.pin-card-title{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere}
-.pin-card-sub{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
-.pin-card-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto}
-.pin-note{width:100%;min-height:54px;padding:6px 8px;border:1px solid var(--stroke);border-radius:var(--r);background:var(--surface);color:var(--ink);font-size:12px;line-height:17px;resize:vertical}
-.pin-note:focus{outline:2px solid var(--focus);outline-offset:1px}
-.pin-empty{padding:28px 12px;text-align:center;color:var(--muted);font-size:13px}
-.pin-btn{display:inline-flex;align-items:center;gap:5px}
-.pin-btn svg{width:14px;height:14px}
-.pin-btn.is-pinned,.pin-btn[aria-pressed="true"]{background:var(--brand-bg);border-color:var(--brand);color:var(--brand)}
 
 /* === Source: styles/20-tables-badges.css === */
 /* ---------- data grids ---------- */
@@ -856,7 +817,7 @@ body.density-compact #tblApps .app-table-row>td{padding-top:6px;padding-bottom:6
 .conf-tbl td.conf-setting{width:32%;background:var(--surface)!important}
 .conf-tbl tr.conf-first.conf-kind-hard td.conf-setting{box-shadow:inset 3px 0 0 var(--danger)}
 .conf-tbl tr.conf-first.conf-kind-union td.conf-setting,.conf-tbl tr.conf-first.conf-kind-additive td.conf-setting{box-shadow:inset 3px 0 0 var(--brand)}
-.conf-setting-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
+.conf-setting-head{display:flex;align-items:flex-start}
 .conf-setting-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .conf-setting-tags .mt{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}
 .conf-tbl .b-conflict,.conf-tbl .b-union,.conf-tbl .b-additive{white-space:normal}.conf-tbl .b-conflict>span,.conf-tbl .b-union>span,.conf-tbl .b-additive>span{min-width:0;overflow-wrap:break-word}.conf-tbl .b-conflict::before,.conf-tbl .b-union::before,.conf-tbl .b-additive::before{align-self:flex-start;margin-top:2px}
@@ -984,19 +945,6 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
 /* ---------- print-only & scale utility defaults ---------- */
 #execPrintBrief,.print-trunc-note{display:none}
 .render-progress{color:var(--brand);font-weight:600}
-.cmd-group{padding:8px 12px 4px;font-size:11px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-.cmd-item-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;text-align:left}
-.cmd-item-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cmd-item-sub{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cmd-item-kind{flex:0 0 auto;font-size:11px;color:var(--muted);white-space:nowrap}
-.cmd-empty{padding:24px 16px;text-align:center;font-size:13px;color:var(--muted)}
-.pin-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
-.pin-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
-.pin-jump{font-weight:600;font-size:14px;line-height:20px;overflow-wrap:anywhere}
-.pin-sub{margin-top:2px;overflow-wrap:anywhere}
-.pin-links{margin-top:4px}
-.pin-note{width:100%;margin-top:8px;padding:6px 8px;border:1px solid var(--stroke);border-radius:var(--r);background:var(--canvas);color:var(--ink);font-size:12px;line-height:17px;resize:vertical}
-body.cmd-open,body.pin-drawer-open{overflow:hidden}
 
 /* ---------- smaller screens ---------- */
 @media(max-width:1279px){.tiles{grid-template-columns:minmax(0,1fr)}.ess-grid{gap:0 32px}}
@@ -1015,8 +963,6 @@ body.cmd-open,body.pin-drawer-open{overflow:hidden}
   .fleet-matrix .fm-leader,.fleet-matrix .fm-grid-wrap{min-width:0;max-width:100%}
   .fleet-matrix .fm-grid-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
   .fleet-matrix .fm-grid .fm-sticky,.fleet-matrix .fm-grid .fm-item{max-width:210px}
-  .cmd-palette{width:min(620px,calc(100vw - 24px))}
-  .pin-drawer{width:min(420px,100vw)}
   .waterfall{flex-wrap:wrap;gap:8px}
   .wf-step{flex:1 1 calc(50% - 8px);min-width:160px}
 }
@@ -1056,10 +1002,6 @@ body.cmd-open,body.pin-drawer-open{overflow:hidden}
   .fleet-matrix .fm-grid .fm-sticky,.fleet-matrix .fm-grid .fm-item{min-width:130px;max-width:165px}
   .fleet-matrix .fm-grid th,.fleet-matrix .fm-grid td{padding:5px 6px}
   .fleet-matrix .fm-cell{padding:4px 6px;font-size:12px}
-  .cmd-palette{width:calc(100vw - 16px);max-width:none;max-height:84dvh;margin-top:12px}
-  .cmd-item{min-height:44px;padding:8px 12px}
-  .cmd-item-kind{display:none}
-  .pin-drawer{width:100vw;max-width:100vw}
   .cmp-pickers{flex:1 1 100%;flex-direction:column;align-items:stretch;gap:8px}
   .cmp-pick{flex:1 1 auto;width:100%}.cmp-pick label{min-width:78px}
   .cmp-swap{align-self:center;width:40px}
@@ -1121,8 +1063,8 @@ body.cmd-open,body.pin-drawer-open{overflow:hidden}
     --brand:#0f6cbd;--brand-fill:#0f6cbd;--brand-bg:#ebf3fc;--brand-stroke:#b4d6fa;--on-brand:#fff;--success:#107c10;--success-ink:#0e700e;--success-bg:#f1faf1;--success-stroke:#9fd89f;
     --danger:#c50f1f;--danger-ink:#b10e1c;--danger-bg:#fdf3f4;--danger-stroke:#eeacb2;--warning:#bc4b09;--warning-ink:#8a3707;--warning-bg:#fff9f5;--warning-stroke:#fdcfb4;
     --info-bg:#f5f5f5;--info-stroke:#e0e0e0;--neutral-fill:#d1d1d1;--neutral-fill-2:#8a8a8a;--mark:#fff4ce}
-  body,body.drawer-open,body.filter-drawer-open,body.nav-open,body.cmd-open,body.pin-drawer-open{overflow:visible!important;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .masthead,.side-nav,.nav-backdrop,.card.controls,#toTop,.skip-link,#insp,#inspBackdrop,.filter-drawer,.table-footer .btn,.card-link,.qhelp,.app-copy-toast,.app-copy-dialog,.cp,.app-copy-btn,.app-row-tools,.crumbs,.pivots,.cmp-bar,.cmp-tabs,.cmp-summary,.cmp-inspect-links,.empty-state .btn,.triage-bar,.conf-kind-bar,.cmd-palette,.pin-drawer,.drop-overlay,.cmp-dropzone,.cmp-mode-switch,.pin-btn,[data-copy-md],#cmpCopyMd,#cmpLoadBtn,[data-diff-toggle],.render-progress{display:none!important}
+  body,body.drawer-open,body.filter-drawer-open,body.nav-open{overflow:visible!important;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .masthead,.side-nav,.nav-backdrop,.card.controls,#toTop,.skip-link,#insp,#inspBackdrop,.filter-drawer,.table-footer .btn,.card-link,.qhelp,.app-copy-toast,.app-copy-dialog,.cp,.app-copy-btn,.app-row-tools,.crumbs,.pivots,.cmp-bar,.cmp-tabs,.cmp-summary,.cmp-inspect-links,.empty-state .btn,.triage-bar,.conf-kind-bar,.drop-overlay,.cmp-dropzone,.cmp-mode-switch,[data-copy-md],#cmpCopyMd,#cmpLoadBtn,[data-diff-toggle],.render-progress{display:none!important}
   .cmp-print-sub{display:block!important}
   .print-trunc-note{display:block!important;margin:0 0 12px;padding:8px 12px;border:1px solid var(--warning-stroke);border-left:4px solid var(--warning);border-radius:var(--r);background:var(--warning-bg);color:var(--warning-ink);font-size:12px;line-height:17px}
   .app-name{color:var(--ink);min-height:0}
@@ -1131,7 +1073,7 @@ body.cmd-open,body.pin-drawer-open{overflow:hidden}
   #tblSettings,#tblPolicies,#tblApps,#tblAppConfigs,#tblCompare,#tblConflicts{min-width:0!important}
   .ess-grid dd,.metric-sub,.stg-path,.stg-leaf,.app-name,.app-sub,.app-reported-state,.app-result-cell .mismatch,.config-app-target,.cmp-item-title,#tblCompare .cell-sub,.cmp-delta-line,.asg-line,.asg-tgt,.asg-flt,.app-target-line,.app-target-name,.app-target-line .app-target-filter,#tblPolicies td .cell-body,#tblPolicies td:nth-child(2) .linkish,#tblSettings td .cell-body,#tblSettings .val-cell-main.cell-body,.val-state{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:none!important}
   .asg-line,.app-target-line{flex-wrap:wrap!important}
-  thead th{position:static!important}tr,.tile,.exec-kpi,.exec-pin{break-inside:avoid}
+  thead th{position:static!important}tr,.tile,.exec-kpi{break-inside:avoid}
   h1,h2,h3{break-after:avoid}
   .tblwrap{overflow:visible!important}.vwrap{max-height:none;padding-bottom:0}.vwrap.expandable::after{content:none}
   .tiles{grid-template-columns:1fr 1fr}
@@ -1148,8 +1090,8 @@ body.cmd-open,body.pin-drawer-open{overflow:hidden}
   #execPrintBrief .exec-sec{margin:0 0 14px}
   #execPrintBrief .exec-sec h2{font-size:14px;line-height:20px;margin:0 0 6px;padding-bottom:3px;border-bottom:1px solid var(--divider);color:var(--ink)}
   #execPrintBrief .exec-sec h3{font-size:12px;line-height:17px;margin:8px 0 4px;color:var(--ink-2)}
-  #execPrintBrief .exec-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-  #execPrintBrief .exec-kpi{padding:8px 10px;border:1px solid var(--divider);border-radius:var(--r);background:var(--canvas)}
+  #execPrintBrief .exec-kpis{display:flex;flex-wrap:wrap;gap:8px}
+  #execPrintBrief .exec-kpi{flex:1 1 30%;min-width:0;padding:8px 10px;border:1px solid var(--divider);border-radius:var(--r);background:var(--canvas)}
   #execPrintBrief .exec-kpi.exec-warn{border-color:var(--warning-stroke);background:var(--warning-bg)}
   #execPrintBrief .exec-kpi-v{font-size:18px;line-height:22px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
   #execPrintBrief .exec-kpi.exec-warn .exec-kpi-v{color:var(--warning-ink)}
@@ -1165,9 +1107,6 @@ body.cmd-open,body.pin-drawer-open{overflow:hidden}
   #execPrintBrief .exec-tbl code{font-size:10px}
   #execPrintBrief .exec-list{margin:4px 0 0;padding-left:18px;font-size:11px}
   #execPrintBrief .exec-list li{margin:2px 0}
-  #execPrintBrief .exec-pin{margin:0 0 8px;padding:7px 10px;border:1px solid var(--divider);border-left:3px solid var(--brand);border-radius:var(--r);background:var(--surface)}
-  #execPrintBrief .exec-pin-head{font-size:12px}
-  #execPrintBrief .exec-note{margin-top:4px;padding:4px 8px;background:var(--canvas);border-radius:var(--r);font-size:11px;white-space:pre-wrap}
   #execPrintBrief .exec-foot{margin-top:16px;padding-top:8px;border-top:1px solid var(--divider);font-size:10px;color:var(--muted)}
 }
 </style>
@@ -1180,8 +1119,6 @@ body.cmd-open,body.pin-drawer-open{overflow:hidden}
   <span class="mast-tenant" id="tenantMeta" hidden></span>
   <span class="mast-fill"></span>
   <span class="mast-snap" id="snapshotMeta"></span>
-  <button type="button" class="mast-btn" id="cmdKBtn" title="Command palette (Ctrl+K)" aria-label="Command palette (Ctrl+K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/><path d="M8.5 10.5h4M10.5 8.5v4"/></svg></button>
-  <button type="button" class="mast-btn mast-pin" id="pinBtn" title="Investigation pinboard" aria-label="Investigation pinboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16v5M8.5 4h7l1 5.5 2.5 2v1.5H5v-1.5l2.5-2 1-5.5Z"/></svg><span id="pinBadge" class="pin-badge" hidden>0</span></button>
   <button type="button" class="mast-btn" id="printExecBtn" title="Print executive brief" aria-label="Print executive brief"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8V4h10v4M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="6" rx="1"/></svg></button>
   <button type="button" class="mast-btn" id="themeBtn" title="Colour theme" aria-label="Colour theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none"/></svg></button>
 </header>
@@ -1258,7 +1195,7 @@ body.cmd-open,body.pin-drawer-open{overflow:hidden}
             <button type="button" class="qex-btn" data-ex="value:block -type:admx"><code>value:block -type:admx</code></button>
             <button type="button" class="qex-btn" data-ex='group:"pilot"'><code>group:"pilot"</code></button>
             <button type="button" class="qex-btn" data-ex="intent:uninstall"><code>intent:uninstall</code></button>
-            <span>· press <code>/</code> to focus search · <code>Ctrl+K</code> palette</span>
+            <span>· press <code>/</code> to focus search</span>
           </div>
         </div>
       </div>
@@ -1440,32 +1377,6 @@ body.cmd-open,body.pin-drawer-open{overflow:hidden}
   <div class="fd-head"><div><h2 id="filterDrawerTitle">More filters</h2><p id="filterDrawerDescription">Combine filters to narrow this section.</p></div><button type="button" class="fd-close" id="filterDrawerClose" aria-label="Close filters" title="Close (Esc)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
   <div class="fd-body" id="filterDrawerBody"></div>
   <div class="fd-foot"><div class="small" id="filterDrawerMatches" aria-live="polite"></div><div class="fd-foot-actions"><button type="button" class="btn ghost" id="filterDrawerClear">Clear all</button><button type="button" class="btn" id="filterDrawerDone">Done</button></div></div>
-</dialog>
-
-<dialog id="cmdPalette" class="cmd-palette" aria-labelledby="cmdPaletteTitle">
-  <div class="cmd-head">
-    <span class="sr-only" id="cmdPaletteTitle">Command palette</span>
-    <span class="cmd-search-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg></span>
-    <input type="text" id="cmdInput" placeholder="Jump to device, policy, setting, app, triage preset, or action…" autocomplete="off" spellcheck="false" aria-label="Command palette search">
-    <kbd class="cmd-kbd">Esc</kbd>
-    <button type="button" class="xbtn" id="cmdClose" aria-label="Close command palette" title="Close (Esc)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
-  </div>
-  <div class="cmd-results" id="cmdResults" role="listbox" aria-label="Command palette results"></div>
-  <div class="cmd-foot small"><span><kbd>↑</kbd> <kbd>↓</kbd> navigate</span><span><kbd>Enter</kbd> select</span><span><kbd>Esc</kbd> close</span></div>
-</dialog>
-
-<dialog id="pinDrawer" class="pin-drawer" aria-labelledby="pinDrawerTitle">
-  <div class="fd-head">
-    <div><h2 id="pinDrawerTitle">Investigation pinboard</h2><p class="small">Pin findings with notes and copy a Markdown incident brief.</p></div>
-    <button type="button" class="fd-close" id="pinClose" aria-label="Close pinboard" title="Close (Esc)"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
-  </div>
-  <div class="pin-body" id="pinList"></div>
-  <div class="fd-foot">
-    <div class="fd-foot-actions">
-      <button type="button" class="btn ghost" id="pinClear">Clear all</button>
-      <button type="button" class="btn" id="pinCopyMd">Copy Markdown</button>
-    </div>
-  </div>
 </dialog>
 
 <script id="reportData" type="application/json">__DATA__</script>
@@ -4685,7 +4596,7 @@ function renderApps(preFiltered, st, appendOnly) {
   }
 }
 
-/* ---------- conflicts table (kind filter bar, inline diff, pin & rich values) --------------- */
+/* ---------- conflicts table (kind filter bar, inline diff & rich values) --------------- */
 function conflictRows(preFiltered, st) {
   st = st || filterState();
   return preFiltered ? [...preFiltered] : D().Conflicts.filter(c => inScope("conflict", c, st, "conflicts") && matchesConflictKind(c, confKindFilter));
@@ -4720,13 +4631,11 @@ function buildConflictRowsHtml(c, groups) {
   const isUnion = c.Kind === "compliance-union";
   const isAdditive = c.Kind === "additive-merge";
   const badgeCls = isUnion ? "b-union" : isAdditive ? "b-additive" : "b-conflict";
-  const kindLabel = isUnion ? "Union / Most Restrictive" : isAdditive ? "Merged additively" : c.Kind === "app" ? "App intent" : "Conflict";
   const kindTag = isUnion ? '<span class="mt info">Union / Most Restrictive</span>'
     : isAdditive ? '<span class="mt info">Merged additively</span>'
     : c.Kind === "app" ? '<span class="mt">App intent</span>' : '';
   const inlineDiff = srcs.length >= 2 ? safeInlineDiffHtml(srcs[0].Value, srcs[1].Value, { compact: true, labelA: srcs[0].Policy, labelB: srcs[1].Policy }) : "";
   const diffBlock = inlineDiff ? '<div class="conf-inline-diff">' + inlineDiff + '</div>' : conflictDiffHint(c);
-  const pinHtml = pinButtonHtml("conflict", c.Key || c.Setting || "", c.Setting || c.Key || "Conflict", kindLabel + " · " + srcs.length + " sources", true);
   return srcs.map((s, i) => {
     const fmt = formatDisplayValue(s.Value);
     const baseInner = (fmt.mono ? '<span class="mono">' : '') + hl(fmt.text, groups, "value") + (fmt.mono ? '</span>' : '');
@@ -4741,7 +4650,7 @@ function buildConflictRowsHtml(c, groups) {
       : hl(s.Policy, groups, "policy");
     const rowCls = (i === 0 ? "conf-first" : "conf-more") + (i === srcs.length - 1 ? " conf-last" : "") + (isUnion ? " conf-kind-union" : isAdditive ? " conf-kind-additive" : " conf-kind-hard");
     return '<tr class="' + rowCls + '">' +
-      (i === 0 ? '<td rowspan="' + srcs.length + '" data-label="Setting" class="conf-setting"><div class="conf-setting-head">' + badgeHtml(badgeCls, wbrify(hl(c.Setting, groups, "setting"))) + pinHtml + '</div>' + (kindTag || c.Across ? '<div class="conf-setting-tags">' + kindTag + (c.Across ? '<span class="mt" title="Set through more than one policy type">' + esc(c.Across) + '</span>' : '') + '</div>' : '') + diffBlock + '</td>' : '') +
+      (i === 0 ? '<td rowspan="' + srcs.length + '" data-label="Setting" class="conf-setting"><div class="conf-setting-head">' + badgeHtml(badgeCls, wbrify(hl(c.Setting, groups, "setting"))) + '</div>' + (kindTag || c.Across ? '<div class="conf-setting-tags">' + kindTag + (c.Across ? '<span class="mt" title="Set through more than one policy type">' + esc(c.Across) + '</span>' : '') + '</div>' : '') + diffBlock + '</td>' : '') +
       '<td data-label="Source"><div class="cell-body">' + srcCell + '</div></td>' +
       '<td data-label="Value" class="conf-val"><div class="conf-val-wrap"><div class="conf-val-body">' + valBox + '</div>' + copyIcon(s.Value == null ? "" : String(s.Value), "value") + '</div></td></tr>';
   }).join("");
@@ -4784,7 +4693,6 @@ function renderConflicts(preFiltered, st, appendOnly, baseRows) {
     updatePager("loadMoreConflicts", "showAllConflicts", rows.length - end);
     byId("confCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching entries.";
   }
-  updatePinButtons();
 }
 
 /* ---------- app configuration policies (with pagination) ------------------------------------ */
@@ -4938,7 +4846,6 @@ function appIcon(name) {
     chevronRight: '<path d="m9 5 7 7-7 7"/>',
     chevronDown: '<path d="m5 9 7 7 7-7"/>',
     alert: '<path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 3v.1"/>',
-    pin: '<path d="M12 16v5M8.5 4h7l1 5.5 2.5 2v1.5H5v-1.5l2.5-2 1-5.5Z"/>',
     markdown: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M6.5 15V9l2.5 3 2.5-3v6M16.5 9v6m-2-2 2 2 2-2"/>'
   };
   return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (shapes[name] || shapes.copy) + '</svg>';
@@ -5060,17 +4967,7 @@ function showAppCopyFallback(value, trigger, label) {
   if (!dialog.open) dialog.showModal(); area.focus(); area.select(); area.setSelectionRange(0, area.value.length);
 }
 
-/* ---------- pin & Markdown summary helpers -------------------------------------------------- */
-function settingPinId(s) {
-  return normId((s && s.PolicyId) || "") + "|" + normId((s && (s.Key || s.Setting)) || "");
-}
-
-function pinButtonHtml(kind, id, title, sub, compact) {
-  const pinned = isPinned(kind, id, cur);
-  const label = pinned ? "Pinned" : "Pin";
-  return '<button type="button" class="btn ghost sm pin-btn' + (pinned ? ' is-pinned' : '') + '" data-pin-kind="' + esc(kind) + '" data-pin-id="' + esc(id) + '" data-pin-title="' + esc(title) + '" data-pin-sub="' + esc(sub || "") + '" aria-pressed="' + (pinned ? "true" : "false") + '" aria-label="' + esc((pinned ? "Unpin " : "Pin ") + title) + '" title="' + esc(pinned ? "Pinned to investigation pinboard" : "Pin to investigation pinboard") + '">' + appIcon("pin") + (compact ? '' : '<span>' + label + '</span>') + '</button>';
-}
-
+/* ---------- Markdown summary helpers -------------------------------------------------- */
 function copyMdButtonHtml(kind, id) {
   return '<button type="button" class="btn ghost sm" data-copy-md="1" data-md-kind="' + esc(kind) + '" data-md-id="' + esc(id) + '" title="Copy Markdown summary for tickets">' + appIcon("markdown") + '<span>Copy Markdown</span></button>';
 }
@@ -5416,7 +5313,6 @@ function openInspector(head, body, historyEntry, isBack) {
   setInspectorBackgroundInert(true);
   insp.setAttribute("aria-hidden", "false");
   byId("inspBody").scrollTop = 0;
-  updatePinButtons();
   Promise.all(insp.getAnimations().map(a => a.finished.catch(() => {}))).then(() => {
     if (insp.classList.contains("open") && !insp.contains(document.activeElement)) (title || byId("inspClose")).focus({ preventScroll: true });
   });
@@ -5540,8 +5436,7 @@ function openPolicyInspector(pid, isBack) {
     (p.ApplicabilityUnknown ? '<span class="mt warn">Applicability unknown</span>' : '') +
     (p.ManagedByConfigMgr ? '<span class="mt info">Managed by ConfigMgr</span>' : '');
   const pUrl = intunePortalUrl("policy", p);
-  const actions = pinButtonHtml("policy", realId, p.Name || "Policy", [p.FamilyLabel, statusText(p.Status)].filter(Boolean).join(" · ")) +
-    copyMdButtonHtml("policy", realId) +
+  const actions = copyMdButtonHtml("policy", realId) +
     (pUrl ? portalLinkHtml(pUrl, "Open in Intune") : "");
   const cmpSub = activeTab() === "compare" ? esc("Scope: " + scopeLabel(D().Device)) : "";
   const head = paneHead("Policy", esc(p.Name), meta, cmpSub, actions);
@@ -5634,8 +5529,7 @@ function openAppInspector(aid, isBack) {
   if (activeTab() === "compare") subParts.push("Scope: " + scopeLabel(D().Device));
   const sub = subParts.filter(Boolean).join(" · ");
   const aUrl = intunePortalUrl("app", a);
-  const actions = pinButtonHtml("app", realId, a.Name || "App", [a.Type, a.EffectiveLabel || statusText(a.Status)].filter(Boolean).join(" · ")) +
-    copyMdButtonHtml("app", realId) +
+  const actions = copyMdButtonHtml("app", realId) +
     (aUrl ? portalLinkHtml(aUrl, "Open in Intune") : "");
   const head = paneHead("App", esc(a.Name), intentBadge(a), esc(sub), actions);
   let b = renderDecisionWaterfall("app", a);
@@ -5689,9 +5583,7 @@ function openSettingInspector(s, isBack) {
   else if (s.Status) meta += badgeHtml("b-" + cssSlug(s.Status), esc(statusText(s.Status)));
   if (s.Category) meta += '<span class="mt">' + esc(s.Category) + '</span>';
   const pUrl = p ? intunePortalUrl("policy", p) : "";
-  const pinId = settingPinId(s);
-  const actions = pinButtonHtml("setting", pinId, leaf || s.Setting || "Setting", [s.PolicyName, fmt.text.slice(0, 60)].filter(Boolean).join(" · ")) +
-    copyMdButtonHtml("setting", "current") +
+  const actions = copyMdButtonHtml("setting", "current") +
     (pUrl ? portalLinkHtml(pUrl, "Open policy in Intune") : "");
   const subParts = [path, activeTab() === "compare" ? "Scope: " + scopeLabel(D().Device) : ""].filter(Boolean);
   const head = paneHead("Setting", escPath(leaf), meta, subParts.length ? esc(subParts.join(" · ")) : "", actions);
@@ -5734,8 +5626,7 @@ function openConfigInspector(keyPid, isBack) {
   const devIdx = cur;
   const realId = String(p.PolicyId || keyPid);
   const pUrl = intunePortalUrl("policy", p);
-  const actions = pinButtonHtml("appconfig", realId, p.Name || "App configuration", [p.FamilyLabel, statusText(p.Status)].filter(Boolean).join(" · ")) +
-    copyMdButtonHtml("appconfig", realId) +
+  const actions = copyMdButtonHtml("appconfig", realId) +
     (pUrl ? portalLinkHtml(pUrl, "Open in Intune") : "");
   const head = paneHead("App configuration policy", esc(p.Name), stBadge(p), esc(p.FamilyLabel), actions);
   const apps = dedupeTargetApps(p.TargetApps);
@@ -7578,10 +7469,8 @@ function downloadCompareCsv() {
   saveCsvRecords(headers, out, base + "-diff-" + cmpTab + ".csv");
 }
 
-/* === Source: js/55-palette-pinboard-scale.js === */
-/* ---------- Command Palette, Investigation Pinboard, Executive Print & Scale Engine --- */
-
-/* ---------- 1. Enterprise Scale Engine (Idle Search Index Warmup + Chunked RAF Render) ------ */
+/* === Source: js/55-scale-print.js === */
+/* ---------- Search index warmup and chunked rendering ------ */
 let searchWarmupGen = 0;
 let searchWarmupHandle = 0;
 let searchWarmupIsIdle = false;
@@ -7750,896 +7639,7 @@ function installSettingsAutoLoad() {
   settingsAutoLoadObs.observe(sentinel);
 }
 
-/* ---------- 2. Investigation Pinboard (#pinDrawer) ------------------------------------------ */
-let pinItems = [];
-let pinReturnFocus = null;
-let pinDrawerBound = false;
-
-function pinStorageKey() {
-  return "intuneLensPins:" + (DATA.tenant || "local") + ":" + (DATA.generatedIso || DATA.generated || "");
-}
-
-function loadPins() {
-  try {
-    const raw = localStorage.getItem(pinStorageKey());
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(p => p && typeof p === "object" && p.kind && (p.id || p.title)).map(p => ({
-      kind: String(p.kind),
-      id: String(p.id || ""),
-      devIdx: Number.isInteger(p.devIdx) && p.devIdx >= 0 ? p.devIdx : 0,
-      title: String(p.title || p.id || ""),
-      subtitle: String(p.subtitle || ""),
-      note: String(p.note || ""),
-      pinnedAt: String(p.pinnedAt || "")
-    }));
-  } catch (e) {
-    return [];
-  }
-}
-
-function savePins() {
-  try {
-    localStorage.setItem(pinStorageKey(), JSON.stringify(pinItems));
-  } catch (e) {}
-}
-
-function pinMatches(p, kind, id, devIdx) {
-  const idx = Number.isInteger(devIdx) ? devIdx : cur;
-  return lc(p.kind) === lc(kind) && normId(p.id) === normId(id) && p.devIdx === idx;
-}
-
-function isPinned(kind, id, devIdx) {
-  const idx = devIdx == null || devIdx === "" ? cur : Number(devIdx);
-  return pinItems.some(p => pinMatches(p, kind, id, idx));
-}
-
-function updatePinBadge() {
-  const badge = byId("pinBadge");
-  const btn = byId("pinBtn");
-  const n = pinItems.length;
-  if (badge) {
-    badge.textContent = String(n);
-    badge.hidden = n === 0;
-  }
-  if (btn) {
-    btn.classList.toggle("has-pins", n > 0);
-    btn.setAttribute("aria-label", "Investigation pinboard" + (n ? " (" + n + " pinned)" : ""));
-  }
-}
-
-function updatePinButtons() {
-  document.querySelectorAll("[data-pin-kind]").forEach(btn => {
-    const kind = btn.dataset.pinKind || "";
-    const id = btn.dataset.pinId || "";
-    const devIdx = btn.dataset.pinDevIdx != null && btn.dataset.pinDevIdx !== "" ? Number(btn.dataset.pinDevIdx) : cur;
-    const pinned = isPinned(kind, id, devIdx);
-    const nextPressed = pinned ? "true" : "false";
-    if (btn.getAttribute("aria-pressed") !== nextPressed) btn.setAttribute("aria-pressed", nextPressed);
-    if (btn.classList.contains("pinned") !== pinned) btn.classList.toggle("pinned", pinned);
-    if (btn.classList.contains("is-pinned") !== pinned) btn.classList.toggle("is-pinned", pinned);
-    const lbl = btn.querySelector("span");
-    if (lbl && !lbl.classList.contains("sr-only")) {
-      const nextLbl = pinned ? "Pinned" : "Pin";
-      if (lbl.textContent !== nextLbl) lbl.textContent = nextLbl;
-    }
-    const titleBase = btn.dataset.pinTitle || kind || "item";
-    const tip = (pinned ? "Unpin " : "Pin ") + titleBase + (pinned ? " from investigation pinboard" : " to investigation pinboard");
-    if (btn.title !== tip) btn.title = tip;
-    if (btn.getAttribute("aria-label") !== tip) btn.setAttribute("aria-label", tip);
-  });
-}
-
-function togglePin(item) {
-  if (!item || !item.kind) return false;
-  const kind = String(item.kind);
-  const id = String(item.id || item.title || "");
-  const devIdx = Number.isInteger(item.devIdx) ? item.devIdx : (item.devIdx != null && item.devIdx !== "" ? Number(item.devIdx) : cur);
-  const existingIdx = pinItems.findIndex(p => pinMatches(p, kind, id, devIdx));
-  let nowPinned = false;
-  if (existingIdx >= 0) {
-    const removed = pinItems.splice(existingIdx, 1)[0];
-    appCopyAnnounce("Unpinned " + (removed.title || kind));
-  } else {
-    pinItems.unshift({
-      kind,
-      id,
-      devIdx: Number.isInteger(devIdx) && devIdx >= 0 && devIdx < DATA.devices.length ? devIdx : cur,
-      title: String(item.title || id || kind),
-      subtitle: String(item.subtitle || item.sub || ""),
-      note: String(item.note || ""),
-      pinnedAt: new Date().toISOString()
-    });
-    nowPinned = true;
-    appCopyAnnounce("Pinned " + (item.title || id || kind));
-  }
-  savePins();
-  updatePinBadge();
-  updatePinButtons();
-  renderPinboard();
-  return nowPinned;
-}
-
-function removePinAt(idx) {
-  if (!Number.isInteger(idx) || idx < 0 || idx >= pinItems.length) return;
-  const removed = pinItems.splice(idx, 1)[0];
-  savePins();
-  updatePinBadge();
-  updatePinButtons();
-  renderPinboard();
-  appCopyAnnounce("Removed " + (removed.title || "pin"));
-}
-
-function clearPinboard() {
-  if (!pinItems.length) return;
-  pinItems = [];
-  savePins();
-  updatePinBadge();
-  updatePinButtons();
-  renderPinboard();
-  appCopyAnnounce("Investigation pinboard cleared");
-}
-
-function updatePinNote(idx, noteText) {
-  if (!Number.isInteger(idx) || idx < 0 || idx >= pinItems.length) return;
-  pinItems[idx].note = String(noteText == null ? "" : noteText);
-  savePins();
-}
-
-function resolveSettingByPinId(dev, id, title) {
-  const all = (dev.Settings || []).concat(dev.Shadow || []);
-  const nid = normId(id);
-  const ntitle = lc(title);
-  return all.find(s => {
-    const comp = normId(s.PolicyId || "") + "|" + normId(s.Key || s.Setting || "");
-    const compRev = normId(s.Key || s.Setting || "") + "|" + normId(s.PolicyId || "");
-    return comp === nid || compRev === nid;
-  }) || all.find(s => normId(s.Key) === nid) || all.find(s => lc(s.Setting) === ntitle || lc(s.Setting) === nid) || null;
-}
-
-function resolvePinTarget(pin) {
-  const dv = DATA.devices[pin.devIdx] || D();
-  const kind = lc(pin.kind);
-  if (kind === "policy" || kind === "appconfig") {
-    const p = (dv.Policies || []).find(x => normId(x.PolicyId) === normId(pin.id));
-    return { kind, obj: p || null, dv };
-  }
-  if (kind === "app") {
-    const a = (dv.Apps || []).find(x => normId(x.AppId) === normId(pin.id));
-    return { kind, obj: a || null, dv };
-  }
-  if (kind === "setting") {
-    const s = resolveSettingByPinId(dv, pin.id, pin.title);
-    return { kind, obj: s, dv };
-  }
-  if (kind === "conflict") {
-    const c = (dv.Conflicts || []).find(x => normId(x.Key) === normId(pin.id) || lc(x.Setting) === lc(pin.title) || lc(x.Setting) === lc(pin.id));
-    return { kind, obj: c || null, dv };
-  }
-  return { kind, obj: null, dv };
-}
-
-function pinPortalLinkFor(pin) {
-  const { kind, obj, dv } = resolvePinTarget(pin);
-  if (!obj) return "";
-  if (kind === "policy" || kind === "appconfig") return intunePortalUrl("policy", obj) || "";
-  if (kind === "app") return intunePortalUrl("app", obj) || "";
-  if (kind === "setting" && obj.PolicyId) {
-    const p = (dv.Policies || []).find(x => normId(x.PolicyId) === normId(obj.PolicyId));
-    return p ? (intunePortalUrl("policy", p) || "") : "";
-  }
-  if (kind === "conflict" && obj.Sources && obj.Sources.length) {
-    const src = obj.Sources[0];
-    if (obj.Kind === "app") {
-      const aid = String(obj.Key || "").replace(/^app:/i, "");
-      const a = (dv.Apps || []).find(x => normId(x.AppId) === normId(aid));
-      return a ? (intunePortalUrl("app", a) || "") : "";
-    }
-    const p = (dv.Policies || []).find(x => normId(x.PolicyId) === normId(src.PolicyId));
-    return p ? (intunePortalUrl("policy", p) || "") : "";
-  }
-  return "";
-}
-
-function jumpToItemInspector(kind, id, devIdx, preserveCompareReturn) {
-  const targetIdx = Number.isInteger(devIdx) && devIdx >= 0 && devIdx < DATA.devices.length ? devIdx : cur;
-  if (preserveCompareReturn && activeTab() === "compare" && cmpPriorCur === null) cmpPriorCur = cur;
-  if (targetIdx !== cur) {
-    switchDeviceContext(targetIdx, Boolean(preserveCompareReturn));
-    if (!preserveCompareReturn) renderAll(false);
-  }
-  const k = lc(kind);
-  if (k === "policy") {
-    const p = getPol(id);
-    if (p) { openPolicyInspector(p.PolicyId); return true; }
-  } else if (k === "appconfig") {
-    const p = getPol(id);
-    if (p) { openConfigInspector(p.PolicyId); return true; }
-  } else if (k === "app") {
-    const a = getApp(id);
-    if (a) { openAppInspector(a.AppId); return true; }
-  } else if (k === "setting") {
-    const s = resolveSettingByPinId(D(), id, id);
-    if (s) { openSettingInspector(s); return true; }
-  } else if (k === "conflict") {
-    const c = D().Conflicts.find(x => normId(x.Key) === normId(id) || lc(x.Setting) === lc(id));
-    if (c) {
-      if (c.Kind === "app") {
-        const aid = String(c.Key || "").replace(/^app:/i, "");
-        if (getApp(aid)) { openAppInspector(aid); return true; }
-      }
-      const matchSetting = D().Settings.find(s => settingConflictKeys(s).some(ck => normId(ck) === normId(c.Key)));
-      if (matchSetting) { openSettingInspector(matchSetting); return true; }
-      const src = (c.Sources || []).find(x => x && x.PolicyId);
-      if (src) { openAnyInspector(src.PolicyId); return true; }
-    }
-    clearNonPlatformFilters();
-    const qEl = byId("q");
-    if (qEl) qEl.value = String(id || "");
-    showTab("conflicts", false, true);
-    return true;
-  }
-  return false;
-}
-
-function jumpToPinnedItem(pinOrIdx) {
-  const pin = typeof pinOrIdx === "number" ? pinItems[pinOrIdx] : pinOrIdx;
-  if (!pin) return;
-  closePinDrawer(false);
-  const targetIdx = Number.isInteger(pin.devIdx) && pin.devIdx >= 0 && pin.devIdx < DATA.devices.length ? pin.devIdx : cur;
-  if (typeof cmpPriorCur !== "undefined") cmpPriorCur = null;
-  if (targetIdx !== cur) {
-    switchDeviceContext(targetIdx, false);
-    renderAll(false);
-  }
-  const k = lc(pin.kind);
-  if (k === "setting") {
-    const s = resolveSettingByPinId(D(), pin.id, pin.title);
-    if (s) { openSettingInspector(s); return; }
-  }
-  if (jumpToItemInspector(k, pin.id || pin.title, targetIdx, false)) return;
-  appCopyAnnounce("Item not found in current snapshot scope");
-}
-
-function pinKindLabel(kind) {
-  return { policy: "Policy", setting: "Setting", app: "App", appconfig: "App config", conflict: "Conflict" }[lc(kind)] || String(kind || "Item");
-}
-
-function renderPinboard() {
-  const list = byId("pinList");
-  const copyBtn = byId("pinCopyMd");
-  const clearBtn = byId("pinClear");
-  updatePinBadge();
-  if (copyBtn) copyBtn.disabled = pinItems.length === 0;
-  if (clearBtn) clearBtn.disabled = pinItems.length === 0;
-  if (!list) return;
-  if (!pinItems.length) {
-    list.innerHTML = '<div class="empty-state pin-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M8 4h8l-1 6 3 3v2H6v-2l3-3-1-6Z"/></svg><strong>No pinned findings yet</strong><p>Pin policies, settings, apps, or conflicts from any Inspector or the Conflicts table to collect evidence, add investigation notes, and export a Markdown report.</p></div>';
-    return;
-  }
-  const multiScope = DATA.devices.length > 1;
-  list.innerHTML = pinItems.map((p, idx) => {
-    const dv = DATA.devices[p.devIdx];
-    const scopeTxt = multiScope && dv ? scopeLabel(dv.Device) : "";
-    const portalUrl = pinPortalLinkFor(p);
-    const portalHtml = portalUrl && /^https:\/\//i.test(portalUrl)
-      ? '<a class="portal-link pin-portal" href="' + esc(portalUrl) + '" target="_blank" rel="noopener noreferrer">Intune admin center' + EXT_ICON + '</a>'
-      : "";
-    return '<article class="pin-card" data-pin-idx="' + idx + '">' +
-      '<div class="pin-card-head">' +
-        '<div class="pin-card-meta">' +
-          '<span class="mt info">' + esc(pinKindLabel(p.kind)) + '</span>' +
-          (scopeTxt ? '<span class="mt">' + esc(scopeTxt) + '</span>' : '') +
-        '</div>' +
-        '<button type="button" class="xbtn pin-remove" data-pin-remove="' + idx + '" aria-label="Remove pin ' + esc(p.title) + '" title="Remove pin">' + CLOSE_X_SVG + '</button>' +
-      '</div>' +
-      '<button type="button" class="linkish pin-jump" data-pin-jump="' + idx + '">' + esc(p.title) + '</button>' +
-      (p.subtitle ? '<div class="small pin-sub">' + esc(p.subtitle) + '</div>' : '') +
-      (portalHtml ? '<div class="pin-links">' + portalHtml + '</div>' : '') +
-      '<textarea class="pin-note" data-pin-note="' + idx + '" rows="2" placeholder="Add investigation note…" aria-label="Investigation note for ' + esc(p.title) + '">' + esc(p.note || "") + '</textarea>' +
-    '</article>';
-  }).join("");
-}
-
-function copyPinboardMarkdown(trigger) {
-  if (!pinItems.length) {
-    appCopyAnnounce("Pinboard is empty");
-    return "";
-  }
-  const lines = [
-    "# Intune Lens Investigation Report",
-    "",
-    "| Field | Value |",
-    "| --- | --- |",
-    "| **Tenant** | " + [DATA.tenantName, DATA.tenantDomain].filter(Boolean).join(" · ") + (DATA.tenant ? " (`" + DATA.tenant + "`)" : "") + " |",
-    "| **Scope / Query** | " + (REPORT_QUERY || scopeLabel(D().Device)) + " |",
-    "| **Snapshot** | " + (GEN_STAMP || DATA.generatedIso || "Unknown") + " |",
-    (DATA.account ? "| **Operator** | " + DATA.account + " |" : ""),
-    "| **Pinned Findings** | " + pinItems.length + " |",
-    "",
-    "---",
-    ""
-  ].filter(l => l !== "" || true);
-
-  pinItems.forEach((p, idx) => {
-    const dv = DATA.devices[p.devIdx] || D();
-    const { kind, obj } = resolvePinTarget(p);
-    const portalUrl = pinPortalLinkFor(p);
-    lines.push("## " + (idx + 1) + ". [" + pinKindLabel(p.kind) + "] " + p.title);
-    lines.push("");
-    lines.push("- **Scope:** " + scopeLabel(dv.Device));
-    if (p.subtitle) lines.push("- **Context:** " + p.subtitle);
-    if (obj) {
-      if (kind === "policy" || kind === "appconfig") {
-        lines.push("- **Status:** " + statusText(obj.Status) + (obj.Reported ? " · Reported: " + obj.Reported : ""));
-        if (obj.Via) lines.push("- **Applies via:** " + obj.Via);
-        if (obj.PolicyId) lines.push("- **Policy ID:** `" + obj.PolicyId + "`");
-      } else if (kind === "setting") {
-        const val = String(obj.Value == null ? "" : obj.Value).replace(/\r?\n/g, " ").slice(0, 240);
-        lines.push("- **Value:** `" + val.replace(/`/g, "'") + "`");
-        if (obj.PolicyName) lines.push("- **Policy:** " + obj.PolicyName);
-        if (obj.Conflict) lines.push("- **Conflict state:** " + obj.Conflict);
-        if (obj.Key) lines.push("- **Setting key:** `" + obj.Key + "`");
-      } else if (kind === "app") {
-        lines.push("- **Result:** " + (obj.EffectiveLabel || statusText(obj.Status)) + (obj.IntentConflict ? " (Competing intents)" : ""));
-        if (obj.Resolution) lines.push("- **Resolution:** " + obj.Resolution);
-        if (obj.AppId) lines.push("- **App ID:** `" + obj.AppId + "`");
-      } else if (kind === "conflict") {
-        lines.push("- **Conflict type:** " + (obj.Kind || "conflict"));
-        (obj.Sources || []).forEach(src => {
-          const sv = String(src.Value == null ? "" : src.Value).replace(/\r?\n/g, " ").slice(0, 160);
-          lines.push("  - **" + (src.Policy || "Unknown") + ":** `" + sv.replace(/`/g, "'") + "`");
-        });
-      }
-    }
-    if (portalUrl && /^https:\/\//i.test(portalUrl)) {
-      lines.push("- **Intune Admin Center:** [Open blade](" + portalUrl + ")");
-    }
-    if (p.note && p.note.trim()) {
-      lines.push("");
-      lines.push("**Admin notes:**");
-      p.note.trim().split(/\r?\n/).forEach(nl => lines.push("> " + nl));
-    }
-    lines.push("");
-  });
-
-  const md = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
-  void copyAppText(md, trigger || byId("pinCopyMd"), "Investigation report Markdown");
-  return md;
-}
-
-function openPinDrawer() {
-  const dlg = byId("pinDrawer");
-  if (!dlg || dlg.open) return;
-  closeFacetPop(false);
-  closeCommandPalette(false);
-  setQHelpOpen(false, false);
-  pinReturnFocus = document.activeElement;
-  renderPinboard();
-  dlg.showModal();
-  document.body.classList.add("pin-drawer-open");
-  const btn = byId("pinBtn");
-  if (btn) btn.setAttribute("aria-expanded", "true");
-  const closeEl = dlg.querySelector("#pinClose, .fd-close, .xbtn, button");
-  if (closeEl) closeEl.focus({ preventScroll: true });
-}
-
-function closePinDrawer(restoreFocus) {
-  const dlg = byId("pinDrawer");
-  if (!dlg || !dlg.open) return;
-  dlg.close();
-  document.body.classList.remove("pin-drawer-open");
-  const btn = byId("pinBtn");
-  if (btn) btn.setAttribute("aria-expanded", "false");
-  const target = pinReturnFocus;
-  pinReturnFocus = null;
-  if (restoreFocus && target && target.isConnected && !target.hidden) target.focus({ preventScroll: true });
-}
-
-function installPinDrawer() {
-  const dlg = byId("pinDrawer");
-  if (!dlg || pinDrawerBound) return;
-  pinDrawerBound = true;
-
-  const closeBtn = dlg.querySelector("#pinClose, [data-pin-close], .fd-close, .xbtn");
-  if (closeBtn) closeBtn.addEventListener("click", () => closePinDrawer(true));
-  const copyBtn = byId("pinCopyMd");
-  if (copyBtn) copyBtn.addEventListener("click", () => copyPinboardMarkdown(copyBtn));
-  const clearBtn = byId("pinClear");
-  if (clearBtn) clearBtn.addEventListener("click", clearPinboard);
-
-  dlg.addEventListener("cancel", e => { e.preventDefault(); closePinDrawer(true); });
-  dlg.addEventListener("close", () => {
-    document.body.classList.remove("pin-drawer-open");
-    const btn = byId("pinBtn");
-    if (btn) btn.setAttribute("aria-expanded", "false");
-  });
-  dlg.addEventListener("click", e => {
-    if (e.target === dlg) {
-      const r = dlg.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
-        closePinDrawer(true);
-        return;
-      }
-    }
-    const jump = e.target.closest && e.target.closest("[data-pin-jump]");
-    if (jump) { e.preventDefault(); jumpToPinnedItem(Number(jump.dataset.pinJump)); return; }
-    const rem = e.target.closest && e.target.closest("[data-pin-remove]");
-    if (rem) { e.preventDefault(); removePinAt(Number(rem.dataset.pinRemove)); return; }
-  });
-  dlg.addEventListener("input", e => {
-    const ta = e.target.closest && e.target.closest("[data-pin-note]");
-    if (!ta) return;
-    updatePinNote(Number(ta.dataset.pinNote), ta.value);
-  });
-  dlg.addEventListener("keydown", e => {
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePinDrawer(true); return; }
-    if (e.key !== "Tab") return;
-    const focusable = [...dlg.querySelectorAll('a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),[tabindex="0"]')].filter(el => !el.hidden && el.getClientRects().length);
-    wrapTabFocus(e, focusable);
-  });
-}
-
-function initPinboard() {
-  pinItems = loadPins();
-  installPinDrawer();
-  renderPinboard();
-  updatePinButtons();
-}
-
-/* ---------- 3. Command Palette (Ctrl+K / Cmd+K + #cmdKBtn) ---------------------------------- */
-let cmdReturnFocus = null;
-let cmdMatches = [];
-let cmdActiveIdx = 0;
-let cmdInputTimer = null;
-let cmdPaletteBound = false;
-
-function scoreCmdText(qTokens, rawQuery, title, sub, keywords) {
-  const lt = lc(title || "");
-  const ls = lc(sub || "");
-  const lk = lc(keywords || "");
-  const full = lt + " " + ls + " " + lk;
-  if (!rawQuery) return 100;
-  let score = 0;
-  for (const tok of qTokens) {
-    const ti = lt.indexOf(tok);
-    if (ti === 0) { score += 1000; continue; }
-    if (ti > 0) {
-      const prev = lt[ti - 1];
-      score += (prev === " " || prev === "-" || prev === "/" || prev === "_" || prev === ":") ? 760 : 520;
-      continue;
-    }
-    if (ls.includes(tok)) { score += 320; continue; }
-    if (lk.includes(tok)) { score += 220; continue; }
-    // Fuzzy subsequence fallback on title + keywords
-    let p = 0, firstHit = -1, lastHit = -1;
-    for (let i = 0; i < lt.length && p < tok.length; i++) {
-      if (lt[i] === tok[p]) {
-        if (firstHit < 0) firstHit = i;
-        lastHit = i;
-        p++;
-      }
-    }
-    if (p === tok.length && tok.length >= 2) {
-      const span = Math.max(1, lastHit - firstHit + 1);
-      score += Math.max(60, 180 - Math.min(110, span - tok.length));
-      continue;
-    }
-    if (!full.includes(tok)) return 0;
-  }
-  return score;
-}
-
-function buildCmdResults(rawQuery) {
-  const q = lc(String(rawQuery || "").trim());
-  const qTokens = q ? q.split(/\s+/).filter(Boolean) : [];
-  const d = D();
-  const out = [];
-
-  const pushScored = (group, items, limit) => {
-    const scored = [];
-    for (const it of items) {
-      const sc = scoreCmdText(qTokens, q, it.title, it.sub, it.kw);
-      if (sc > 0) scored.push(Object.assign({ group, score: sc + (it.boost || 0) }, it));
-    }
-    if (q) scored.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-    return scored.slice(0, limit);
-  };
-
-  // 1. Devices / Scopes
-  if (DATA.devices.length > 1 || q) {
-    const devItems = DATA.devices.map((dv, idx) => ({
-      title: scopeLabel(dv.Device),
-      sub: [dv.Device.OS, fmtNum((dv.Policies || []).length) + " policies", idx === cur ? "Current scope" : ""].filter(Boolean).join(" · "),
-      kw: "device scope switch " + (dv.Device.SerialNumber || "") + " " + (dv.Device.PrimaryUser || ""),
-      boost: idx === cur ? -20 : 40,
-      run: () => {
-        if (idx === cur) return;
-        cancelChunkedRender();
-        const sel = byId("devSel");
-        cur = idx;
-        if (sel) sel.value = String(cur);
-        resetPagination();
-        grpCollapsed.clear();
-        rebuildIndex();
-        pruneDeviceFilters();
-        closeInspector();
-        closeFacetPop(false);
-        renderAll(true);
-        scheduleSearchIndexWarmup();
-      }
-    }));
-    out.push(...pushScored("Devices / Scopes", devItems, q ? 8 : Math.min(4, DATA.devices.length)));
-  }
-
-  // 2. Quick Actions
-  const actionItems = [
-    {
-      title: "Load snapshot (.json / .html)",
-      sub: "Import another IntuneLens report for side-by-side compare or Fleet Matrix",
-      kw: "import drop file compare snapshot json html",
-      boost: 35,
-      run: () => {
-        const inp = byId("cmpFileInput");
-        if (inp) { inp.value = ""; inp.click(); }
-        else showTab("compare", false, true);
-      }
-    },
-    {
-      title: "Export CSV",
-      sub: "Download matching rows from the current view as formula-safe CSV",
-      kw: "download csv spreadsheet export",
-      boost: 30,
-      run: () => {
-        const tab = activeTab();
-        if (tab === "compare") downloadCompareCsv();
-        else if (tab === "overview") downloadPoliciesCsv();
-        else downloadCurrentViewCsv();
-      }
-    },
-    {
-      title: "Toggle Theme",
-      sub: "Cycle between System, Light, and Dark colour themes",
-      kw: "dark light mode appearance color colour",
-      boost: 25,
-      run: () => { toggleTheme(); }
-    },
-    {
-      title: "Open Investigation Pinboard",
-      sub: pinItems.length ? fmtNum(pinItems.length) + " pinned finding" + (pinItems.length === 1 ? "" : "s") : "Collect pinned findings & export Markdown report",
-      kw: "pins bookmarks notes markdown investigation drawer",
-      boost: 28,
-      run: () => openPinDrawer()
-    },
-    {
-      title: "Print Executive Brief",
-      sub: "Print a crisp 2–4 page executive summary without raw settings dumps",
-      kw: "pdf print executive summary brief report",
-      boost: 26,
-      run: () => printExecutiveBrief()
-    },
-    {
-      title: "Clear all filters",
-      sub: "Reset search query, facets, toggles, and triage presets",
-      kw: "reset filters search clear",
-      boost: 20,
-      run: () => { cancelChunkedRender(); clearFilters(); }
-    }
-  ];
-  out.push(...pushScored("Quick Actions", actionItems, 6));
-
-  // 3. Triage Presets
-  const presetDefs = TRIAGE_PRESETS.map(p => ({
-    title: p.label || p.id,
-    sub: p.desc || "One-click triage preset",
-    kw: "triage preset filter " + (p.id || "") + " " + (p.label || ""),
-    run: () => { cancelChunkedRender(); applyTriagePreset(p.id); }
-  }));
-  out.push(...pushScored("Triage Presets", presetDefs, q ? 6 : 4));
-
-  // 4. Areas & Views
-  const viewItems = [
-    { title: "Overview", sub: "Essentials, policy status, areas, device health & hygiene", kw: "home dashboard summary tab view", run: () => { cancelChunkedRender(); showTab("overview", false, true); } },
-    { title: "All settings", sub: fmtNum(d.Settings.length) + " settings in current scope", kw: "settings table tab view", run: () => { cancelChunkedRender(); showTab("settings", false, true); } },
-    { title: "All policies", sub: fmtNum(d.Policies.length) + " policies in current scope", kw: "policies table tab view", run: () => { cancelChunkedRender(); showTab("policies", false, true); } },
-    { title: "All apps", sub: fmtNum(AP().length) + " apps in current scope", kw: "apps applications tab view", run: () => { cancelChunkedRender(); showTab("apps", false, true); } },
-    { title: "App configuration policies", sub: "Managed device & managed app configurations", kw: "appconfigs app config tab view", run: () => { cancelChunkedRender(); showTab("appconfigs", false, true); } },
-    { title: "Conflicts", sub: fmtNum(d.Conflicts.length) + " conflicts & informational merges", kw: "conflicts collisions tab view", run: () => { cancelChunkedRender(); showTab("conflicts", false, true); } },
-    {
-      title: "Compare (Pairwise Diff)",
-      sub: hasCompare() ? "Side-by-side comparison across loaded scopes" : "Load a second snapshot to compare side by side",
-      kw: "compare diff baseline pairwise tab view",
-      run: () => {
-        cancelChunkedRender();
-        cmpMode = "pairwise";
-        cmpLimit = PAGE_SIZE;
-        showTab("compare", false, true);
-      }
-    },
-    {
-      title: "Fleet Matrix",
-      sub: hasCompare() ? "Multi-device consensus heatmap & outlier leaderboard" : "Load multiple snapshots to inspect fleet drift",
-      kw: "fleet matrix drift outlier heatmap consensus compare view",
-      run: () => {
-        cancelChunkedRender();
-        cmpMode = "matrix";
-        cmpLimit = PAGE_SIZE;
-        showTab("compare", false, true);
-      }
-    }
-  ];
-  const areaCounts = {};
-  d.Policies.forEach(p => { const a = areaOf(p); areaCounts[a] = (areaCounts[a] || 0) + 1; });
-  AREAS.forEach(a => {
-    if (!q && !areaCounts[a.id]) return;
-    viewItems.push({
-      title: a.label,
-      sub: a.group + (areaCounts[a.id] ? " · " + fmtNum(areaCounts[a.id]) + " policies" : ""),
-      kw: "area " + a.id + " " + a.group,
-      run: () => openArea(a.id)
-    });
-  });
-  out.push(...pushScored("Areas & Views", viewItems, q ? 10 : 7));
-
-  if (!q) return out;
-
-  // 5. Policies
-  const polScored = [];
-  for (const p of d.Policies) {
-    const title = cleanPolicyTitle(p.Name).name || p.Name || "(unnamed policy)";
-    const sub = [p.FamilyLabel, statusText(p.Status), p.Platform ? (PLAT_LABEL[normPlat(p.Platform)] || p.Platform) : ""].filter(Boolean).join(" · ");
-    const kw = (p.PolicyId || "") + " " + (p.Via || "") + " " + (p.Detail || "");
-    const sc = scoreCmdText(qTokens, q, title, sub, kw);
-    if (sc > 0) {
-      polScored.push({
-        group: "Policies",
-        score: sc,
-        title,
-        sub,
-        run: () => {
-          if (isAppConfigPolicy(p)) openConfigInspector(p.PolicyId);
-          else openPolicyInspector(p.PolicyId);
-        }
-      });
-    }
-  }
-  polScored.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-  out.push(...polScored.slice(0, 12));
-
-  // 6. Apps
-  const appScored = [];
-  for (const a of AP()) {
-    const title = a.Name || "(unnamed app)";
-    const sub = [a.Publisher, a.Type, a.EffectiveLabel || statusText(a.Status)].filter(Boolean).join(" · ");
-    const kw = (a.AppId || "") + " " + (a.Version || "") + " " + (a.Resolution || "");
-    const sc = scoreCmdText(qTokens, q, title, sub, kw);
-    if (sc > 0) {
-      appScored.push({
-        group: "Apps",
-        score: sc,
-        title,
-        sub,
-        run: () => openAppInspector(a.AppId)
-      });
-    }
-  }
-  appScored.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-  out.push(...appScored.slice(0, 10));
-
-  // 7. Settings (fast scan using warm __F cache when present, capped cleanly for huge reports)
-  const setScored = [];
-  const settingsList = d.Settings || [];
-  const ck = "setting|" + cur;
-  for (let i = 0; i < settingsList.length; i++) {
-    const s = settingsList[i];
-    const cached = s.__F && s.__Fk === ck ? s.__F : null;
-    if (cached && !qTokens.every(tok => cached.all.includes(tok))) {
-      // Quick pre-reject unless single-token fuzzy title match
-      if (qTokens.length > 1 || q.length < 2) continue;
-    }
-    const title = s.Setting || s.Key || "";
-    const valPreview = String(s.Value == null ? "" : s.Value).replace(/\s+/g, " ").slice(0, 64);
-    const sub = [s.PolicyName, s.Category, valPreview].filter(Boolean).join(" · ");
-    const kw = (cached ? cached.key + " " + cached.value : lc(s.Key) + " " + lc(valPreview));
-    const sc = scoreCmdText(qTokens, q, title, sub, kw);
-    if (sc > 0) {
-      setScored.push({
-        group: "Settings",
-        score: sc,
-        title,
-        sub,
-        run: () => openSettingInspector(s)
-      });
-      // Prevent sorting tens of thousands of weak matches on 1-char queries
-      if (q.length <= 2 && setScored.length >= 200) break;
-    }
-  }
-  setScored.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-  out.push(...setScored.slice(0, 15));
-
-  return out;
-}
-
-function setCmdActive(nextIdx, scrollIntoView) {
-  if (!cmdMatches.length) {
-    cmdActiveIdx = -1;
-    const inp = byId("cmdInput");
-    if (inp) inp.removeAttribute("aria-activedescendant");
-    return;
-  }
-  cmdActiveIdx = ((nextIdx % cmdMatches.length) + cmdMatches.length) % cmdMatches.length;
-  const res = byId("cmdResults");
-  const inp = byId("cmdInput");
-  if (!res) return;
-  let activeEl = null;
-  res.querySelectorAll("[data-cmd-idx]").forEach(el => {
-    const on = Number(el.dataset.cmdIdx) === cmdActiveIdx;
-    el.classList.toggle("active", on);
-    el.setAttribute("aria-selected", on ? "true" : "false");
-    if (on) activeEl = el;
-  });
-  if (inp && activeEl) inp.setAttribute("aria-activedescendant", activeEl.id);
-  if (scrollIntoView && activeEl && typeof activeEl.scrollIntoView === "function") {
-    activeEl.scrollIntoView({ block: "nearest" });
-  }
-}
-
-function renderCmdResults(query) {
-  const res = byId("cmdResults");
-  if (!res) return;
-  cmdMatches = buildCmdResults(query);
-  cmdActiveIdx = cmdMatches.length ? 0 : -1;
-  if (!cmdMatches.length) {
-    res.innerHTML = '<div class="cmd-empty">No matching scopes, policies, settings, apps, views, or actions.</div>';
-    const inp = byId("cmdInput");
-    if (inp) inp.removeAttribute("aria-activedescendant");
-    return;
-  }
-  const qTerms = String(query || "").trim().split(/\s+/).filter(Boolean);
-  let lastGroup = "";
-  const chunks = [];
-  cmdMatches.forEach((m, idx) => {
-    if (m.group !== lastGroup) {
-      lastGroup = m.group;
-      chunks.push('<div class="cmd-group" role="presentation">' + esc(m.group) + '</div>');
-    }
-    const active = idx === cmdActiveIdx;
-    chunks.push(
-      '<button type="button" class="cmd-item' + (active ? ' active' : '') + '" id="cmd-opt-' + idx + '" role="option" aria-selected="' + (active ? 'true' : 'false') + '" data-cmd-idx="' + idx + '">' +
-        '<span class="cmd-item-main">' +
-          '<span class="cmd-item-title">' + hl(m.title, qTerms) + '</span>' +
-          (m.sub ? '<span class="cmd-item-sub">' + hl(m.sub, qTerms) + '</span>' : '') +
-        '</span>' +
-        '<span class="cmd-item-kind">' + esc(m.group) + '</span>' +
-      '</button>'
-    );
-  });
-  res.innerHTML = chunks.join("");
-  const inp = byId("cmdInput");
-  if (inp && cmdActiveIdx >= 0) inp.setAttribute("aria-activedescendant", "cmd-opt-" + cmdActiveIdx);
-}
-
-function executeCmdItem(idx) {
-  const item = cmdMatches[idx];
-  if (!item || typeof item.run !== "function") return;
-  closeCommandPalette(false);
-  item.run();
-}
-
-function openCommandPalette() {
-  const dlg = byId("cmdPalette");
-  if (!dlg) return;
-  if (dlg.open) { closeCommandPalette(true); return; }
-  closeFacetPop(false);
-  closePinDrawer(false);
-  setQHelpOpen(false, false);
-  if (document.body.classList.contains("nav-open")) setNavOpen(false, false);
-  cmdReturnFocus = document.activeElement;
-  dlg.showModal();
-  document.body.classList.add("cmd-open");
-  const inp = byId("cmdInput");
-  if (inp) {
-    inp.value = "";
-    inp.setAttribute("role", "combobox");
-    inp.setAttribute("aria-autocomplete", "list");
-    inp.setAttribute("aria-expanded", "true");
-    inp.setAttribute("aria-controls", "cmdResults");
-  }
-  const res = byId("cmdResults");
-  if (res) res.setAttribute("role", "listbox");
-  renderCmdResults("");
-  if (inp) inp.focus({ preventScroll: true });
-}
-
-function closeCommandPalette(restoreFocus) {
-  const dlg = byId("cmdPalette");
-  if (!dlg || !dlg.open) return;
-  clearTimeout(cmdInputTimer);
-  dlg.close();
-  document.body.classList.remove("cmd-open");
-  const inp = byId("cmdInput");
-  if (inp) inp.setAttribute("aria-expanded", "false");
-  const target = cmdReturnFocus;
-  cmdReturnFocus = null;
-  if (restoreFocus && target && target.isConnected && !target.hidden) target.focus({ preventScroll: true });
-}
-
-function installCommandPalette() {
-  const dlg = byId("cmdPalette");
-  if (!dlg || cmdPaletteBound) return;
-  cmdPaletteBound = true;
-  const inp = byId("cmdInput");
-  const res = byId("cmdResults");
-  const closeBtn = dlg.querySelector("#cmdClose, [data-cmd-close], .xbtn, .fd-close");
-
-  if (closeBtn) closeBtn.addEventListener("click", () => closeCommandPalette(true));
-
-  if (inp) {
-    inp.addEventListener("input", () => {
-      clearTimeout(cmdInputTimer);
-      cmdInputTimer = setTimeout(() => renderCmdResults(inp.value), 45);
-    });
-  }
-
-  dlg.addEventListener("cancel", e => { e.preventDefault(); closeCommandPalette(true); });
-  dlg.addEventListener("close", () => document.body.classList.remove("cmd-open"));
-
-  dlg.addEventListener("click", e => {
-    if (e.target === dlg) {
-      const r = dlg.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
-        closeCommandPalette(true);
-        return;
-      }
-    }
-    const opt = e.target.closest && e.target.closest("[data-cmd-idx]");
-    if (opt) { e.preventDefault(); executeCmdItem(Number(opt.dataset.cmdIdx)); }
-  });
-
-  if (res) {
-    res.addEventListener("mousemove", e => {
-      const opt = e.target.closest && e.target.closest("[data-cmd-idx]");
-      if (!opt) return;
-      const idx = Number(opt.dataset.cmdIdx);
-      if (idx !== cmdActiveIdx) setCmdActive(idx, false);
-    });
-  }
-
-  dlg.addEventListener("keydown", e => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && lc(e.key) === "k") {
-      e.preventDefault();
-      e.stopPropagation();
-      closeCommandPalette(true);
-      return;
-    }
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      closeCommandPalette(true);
-      return;
-    }
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setCmdActive(cmdActiveIdx + 1, true);
-      return;
-    }
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setCmdActive(cmdActiveIdx - 1, true);
-      return;
-    }
-    if (e.key === "Enter") {
-      if (e.target && e.target.closest && e.target.closest("#cmdClose, [data-cmd-close], .xbtn")) return;
-      if (cmdActiveIdx >= 0 && cmdMatches[cmdActiveIdx]) {
-        e.preventDefault();
-        executeCmdItem(cmdActiveIdx);
-      }
-    }
-  });
-}
-
-/* ---------- 4. Executive Summary Print Mode & Safe Normal Print ----------------------------- */
+/* ---------- Executive summary and standard printing ----------------------------- */
 let savedPrintLimits = null;
 let execPrintActive = false;
 
@@ -8696,7 +7696,6 @@ function buildExecBriefHtml() {
     kpi(hardConfs.length, "Hard conflicts", (unionConfs.length || addConfs.length) ? fmtNum(unionConfs.length) + " union · " + fmtNum(addConfs.length) + " additive" : "No informational merges", hardConfs.length ? "exec-warn" : "") +
     kpi(apps.length, "Apps", issueApps.length ? fmtNum(issueApps.length) + " with issues" : (isDev ? fmtNum(apps.filter(a => a.Status === "Applies").length) + " targeted" : "Inventory")) +
     kpi(errorPols.length + issueApps.length, "Errors & drift flags", reviewWarns.length ? fmtNum(reviewWarns.length) + " run warnings" : "0 capture warnings", (errorPols.length + issueApps.length) ? "exec-warn" : "") +
-    kpi(pinItems.length, "Pinned findings", pinItems.length ? "Included below" : "None pinned") +
   '</div></section>';
 
   // Device Health or Tenant Hygiene
@@ -8806,20 +7805,6 @@ function buildExecBriefHtml() {
     h += '</section>';
   }
 
-  // Pinned Investigation Findings
-  if (pinItems.length) {
-    h += '<section class="exec-sec"><h2>Pinned Investigation Findings (' + fmtNum(pinItems.length) + ')</h2>' +
-      pinItems.map((p, idx) => {
-        const dv = DATA.devices[p.devIdx] || D();
-        return '<div class="exec-pin">' +
-          '<div class="exec-pin-head"><strong>' + (idx + 1) + '. [' + esc(pinKindLabel(p.kind)) + '] ' + esc(p.title) + '</strong>' +
-          (DATA.devices.length > 1 ? ' <span class="small">· ' + esc(scopeLabel(dv.Device)) + '</span>' : '') + '</div>' +
-          (p.subtitle ? '<div class="small">' + esc(p.subtitle) + '</div>' : '') +
-          (p.note && p.note.trim() ? '<div class="exec-note">' + esc(p.note.trim()) + '</div>' : '') +
-        '</div>';
-      }).join("") + '</section>';
-  }
-
   h += '<footer class="exec-foot">Generated by Intune Lens ' + esc(DATA.version || "") + (GEN_STAMP ? " · Snapshot " + esc(GEN_STAMP) : "") + ' · Read-only executive summary (raw settings table omitted).</footer>';
   return h;
 }
@@ -8837,8 +7822,6 @@ function cleanupExecutivePrint() {
 function printExecutiveBrief() {
   if (!DATA.devices || !DATA.devices.length) return;
   cancelChunkedRender();
-  closeCommandPalette(false);
-  closePinDrawer(false);
   let root = byId("execPrintBrief");
   if (!root) {
     root = document.createElement("section");
@@ -9075,8 +8058,6 @@ function installFilterDrawer() {
 function openFilterDrawer() {
   const dialog = byId("filterDrawer"); if (!dialog || dialog.open) return;
   closeFacetPop(false);
-  closeCommandPalette(false);
-  closePinDrawer(false);
   if (byId("insp").classList.contains("open")) closeInspector();
   filterDrawerReturnFocus = document.activeElement;
   byId("filterDrawerBody").innerHTML = advancedFilterIds(activeTab()).map(filterSectionHtml).join("") + filterOptionsSectionHtml();
@@ -9225,19 +8206,6 @@ function bindGlobalDelegation() {
     if (diffTog) {
       event.preventDefault(); event.stopPropagation();
       toggleDiffViewMode(diffTog);
-      return;
-    }
-
-    const pinBtn = t.closest("[data-pin-kind]");
-    if (pinBtn) {
-      event.preventDefault(); event.stopPropagation();
-      togglePin({
-        kind: pinBtn.dataset.pinKind,
-        id: pinBtn.dataset.pinId || "",
-        devIdx: pinBtn.dataset.pinDevIdx != null && pinBtn.dataset.pinDevIdx !== "" ? Number(pinBtn.dataset.pinDevIdx) : cur,
-        title: pinBtn.dataset.pinTitle || "",
-        subtitle: pinBtn.dataset.pinSub || pinBtn.dataset.pinSubtitle || ""
-      });
       return;
     }
 
@@ -9462,11 +8430,6 @@ function init() {
   const mobileNav = window.matchMedia("(max-width:1023px)");
   if (mobileNav.addEventListener) mobileNav.addEventListener("change", () => { if (!mobileNav.matches) setNavOpen(false); });
 
-  // Masthead power-user buttons
-  const cmdKBtn = byId("cmdKBtn");
-  if (cmdKBtn) cmdKBtn.addEventListener("click", () => { openCommandPalette(); });
-  const pinBtn = byId("pinBtn");
-  if (pinBtn) pinBtn.addEventListener("click", () => { openPinDrawer(); });
   const printExecBtn = byId("printExecBtn");
   if (printExecBtn) printExecBtn.addEventListener("click", () => { printExecutiveBrief(); });
 
@@ -9477,8 +8440,6 @@ function init() {
 
   bindGlobalDelegation();
   bindGlobalDragDrop();
-  installCommandPalette();
-  initPinboard();
 
   const sel = byId("devSel");
   DATA.devices.forEach((d, i) => {
@@ -9834,18 +8795,9 @@ function init() {
   };
   document.addEventListener("keydown", e => {
     const cd = byId("appCopyDialog");
-    // Ctrl+K / Cmd+K opens/toggles Command Palette from anywhere (except copy fallback modal)
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && lc(e.key) === "k") {
-      if (cd && cd.open) return;
-      e.preventDefault();
-      openCommandPalette();
-      return;
-    }
     const insp = byId("insp");
     const fd = byId("filterDrawer");
-    const cp = byId("cmdPalette");
-    const pd = byId("pinDrawer");
-    if ((fd && fd.open) || (cd && cd.open) || (cp && cp.open) || (pd && pd.open)) return;
+    if ((fd && fd.open) || (cd && cd.open)) return;
     if (document.body.classList.contains("nav-open")) {
       if (e.key === "Escape") { e.preventDefault(); setNavOpen(false, true); return; }
       if (e.key === "Tab") {
