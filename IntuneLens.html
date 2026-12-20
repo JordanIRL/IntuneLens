@@ -1546,7 +1546,6 @@ function normalizePayload(obj) {
   // Schema v9 top-level metadata (safe defaults for Schema v7/v8 snapshots)
   out.environment = String(out.environment || "Global");
   out.portalBase = sanitizePortalBase(out.portalBase, out.environment);
-  out.anonymized = out.anonymized === true;
   out.excludedScriptBodies = out.excludedScriptBodies === true;
   out.fastMode = Boolean(out.fastMode);
   out.hygiene = (out.hygiene && typeof out.hygiene === "object" && !Array.isArray(out.hygiene)) ? out.hygiene : null;
@@ -3437,10 +3436,6 @@ function renderModeBanner() {
     if (drifted != null && total != null) details.push(esc(fmtNum(drifted) + " of " + fmtNum(total) + " devices drifted from baseline"));
     if (hasCompare()) details.push('<button type="button" class="linkish" data-nav-tab="compare">Open Compare / Fleet Matrix</button>');
   }
-  if (DATA.anonymized) {
-    pills.push('<span class="sim-pill">Anonymized</span>');
-    details.push("Identifiers pseudonymized via per-run SHA-256");
-  }
   if (DATA.excludedScriptBodies) {
     pills.push('<span class="sim-pill">Script bodies excluded</span>');
   }
@@ -3970,12 +3965,10 @@ function renderOverview() {
   const tenantLine = (DATA.tenantName ? esc(DATA.tenantName) : '') + (DATA.tenantDomain ? (DATA.tenantName ? ' &middot; ' : '') + '<span class="sub">' + esc(DATA.tenantDomain) + '</span>' : '');
   const tenantTitle = [DATA.tenantName, DATA.tenantDomain].filter(Boolean).join(" · ");
   const modeTags = [
-    DATA.anonymized ? '<span class="mt info">Anonymized</span>' : '',
     DATA.excludedScriptBodies ? '<span class="mt">No script bodies</span>' : '',
     DATA.fastMode ? '<span class="mt warn">Fast mode</span>' : ''
   ].filter(Boolean).join(" ");
   const modeTagTitles = [
-    DATA.anonymized ? "Anonymized" : "",
     DATA.excludedScriptBodies ? "No script bodies" : "",
     DATA.fastMode ? "Fast mode" : ""
   ].filter(Boolean).join(" ");
@@ -5874,7 +5867,7 @@ async function importSnapshotFiles(fileList) {
     }
 
     // Sharing indicators apply to the whole workspace, never just the first file.
-    for (const flag of ["anonymized", "excludedScriptBodies", "redactedSecrets"]) {
+    for (const flag of ["excludedScriptBodies", "redactedSecrets"]) {
       DATA[flag] = (!DATA.devices.length || DATA[flag]) && norm[flag];
     }
     DATA.decryptedOmaSettings = [...new Set([...DATA.decryptedOmaSettings, ...norm.decryptedOmaSettings])];
@@ -8673,7 +8666,6 @@ function buildExecBriefHtml() {
   );
 
   const flags = [];
-  if (DATA.anonymized) flags.push("Anonymized");
   if (DATA.redactedSecrets) flags.push("Secrets redacted");
   if (DATA.fastMode) flags.push("Fast mode (reported states skipped)");
   if (DATA.excludedScriptBodies) flags.push("Script bodies excluded");
