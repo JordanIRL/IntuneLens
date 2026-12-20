@@ -84,7 +84,41 @@ Import-Csv ./targets.csv | ./IntuneLens.ps1 -Fast -ExportHtml fleet.html
 
 ---
 
-## CLI Parameter Reference (47 Parameters)
+## Export for AI
+
+Open **IntuneLens.html** directly and choose or drop a saved Intune Lens HTML report or JSON snapshot. You can also use **Export for AI** in reports generated with this template. Everything runs locally. No LLM account, network request or Graph sign-in is needed to convert a saved report.
+
+1. Choose **Export for AI** near the page title. Start on **Overview** for the current scope or filter a table first. The filtered option uses all matching rows across pages. Settings include parent policy context. Policies and app configurations include their settings.
+2. Select a mode and review the Markdown preview. Select **All scopes** to combine devices. In **Changes**, choose the before and after scopes independently of the Compare table filters.
+3. Choose **Copy for AI** or **Download Markdown**. For split reports, select each part to copy or download it separately. The preview shows UTF-8 bytes and estimated tokens for the selected part. Browser downloads use your browser's normal file permissions.
+
+| Mode | Included |
+|---|---|
+| Full | Policy settings and shadow rows, targeting, applicability, device reports, conflicts, apps and relationships, compliance defaults and Conditional Access when available |
+| Troubleshooting | Policies with errors, conflicts or uncertain applicability, failed or mismatched apps, their available dependencies and adverse Conditional Access results |
+| Security | Workloads and keywords such as compliance, Defender, BitLocker and firewall. Includes the settings of each matching policy. This is a selection aid and can miss custom configurations. |
+| Changes | Added, removed and changed Markdown records. Compares the fields included in this export and ignores line order. Withheld values, raw script changes and other omitted fields are outside this comparison. Use `-ExportDiffJson` for the standard Intune Lens comparison. |
+
+### PowerShell examples
+
+```powershell
+# Convert an existing report offline. JSON works with the same command.
+./IntuneLens.ps1 -FromJson ./report.html -ExportLLM ./review.md -LLMAnonymize -NoHtml
+
+# Compare the first scope from each snapshot offline
+./IntuneLens.ps1 -Compare ./before.json,./after.html -ExportLLM ./changes.md -LLMMode Changes -LLMAnonymize -NoHtml
+
+# Collect a fresh tenant inventory and export a focused review
+./IntuneLens.ps1 -All -RedactSecrets -ExcludeScriptBodies -ExportLLM ./security.md -LLMMode Security -LLMAnonymize -LLMMaxTokens 16000 -NoHtml
+```
+
+With multiple scopes, matching records appear once. D identifies a scope, P a policy, A an app, C a conflict and G a group. References are local to the export. Group names appear in each part that uses them. In Changes mode PowerShell uses the first scope as the baseline for each later scope. `-Compare` uses the first scope from each input file. For a multi-scope file use `-FromJson` or select a pair in the viewer.
+
+The split target defaults to 32,000 estimated tokens at roughly four characters per token. Long records stay intact and may exceed the target. PowerShell writes the first part to the requested filename and adds `.part002.md`, `.part003.md` and so on. It chooses a free suffix for existing additional filenames. Check the printed filenames or audit log for the current run. Set `-LLMMaxTokens 0` for a single file.
+
+**Review before sharing.** The Markdown omits known script bodies, app commands, OMA-URI values, unverified setting conflict copies, portal links and raw diagnostic data. Identity masking defaults on in the browser and is opt-in with `-LLMAnonymize` in PowerShell. It replaces known identifiers, email addresses and GUIDs, which can include meaningful setting IDs. Short names, group names, custom values and other free text may still identify your organization or contain sensitive data. Review the actual text before pasting it into an approved tool. Masking applies only to Markdown. The source and other exports retain their own settings. Keep the original snapshot for verification.
+
+## CLI Parameter Reference
 
 ### Target & Mode Parameters
 
@@ -100,8 +134,8 @@ Import-Csv ./targets.csv | ./IntuneLens.ps1 -Fast -ExportHtml fleet.html
 | `-ScopeGroup <string>` | With `-All`: narrow inventory to items reaching/excluding an Entra group (directly, via parent, or All devices/users). |
 | `-ScopeFilter <string>` | With `-All`: narrow inventory to items referencing a specific assignment filter. |
 | `-ScopeTag <string>` | Filter policies, apps, `ConfigPolicies`, `ReportedOnly` entries, and decrypted secret warnings to an Intune RBAC scope tag (name or ID). |
-| `-FromJson <string[]>` | Offline mode: load one or more saved Schema v7/v8/v9 JSON snapshots and re-render HTML/CSV/JSON without Graph access (single-snapshot runs preserve original timestamps; combinable with `-RedactSecrets` and `-ExcludeScriptBodies`). |
-| `-Compare <string[]>` | Offline mode: compare two saved JSON snapshots side-by-side (`diffDefault = true`), print a CLI diff summary, and feed `-ExportDiffJson` / `-FailOnDrift`. |
+| `-FromJson <string[]>` | Offline mode: load one or more saved Schema v7/v8/v9 JSON snapshots or Intune Lens HTML reports and re-render HTML/CSV/JSON without Graph access (single-snapshot runs preserve original timestamps; combinable with `-RedactSecrets` and `-ExcludeScriptBodies`). |
+| `-Compare <string[]>` | Offline mode: compare two saved JSON or Intune Lens HTML snapshots side-by-side (`diffDefault = true`), print a CLI diff summary, and feed `-ExportDiffJson` / `-FailOnDrift`. |
 
 ### What-If Simulation & Workload Scope Parameters
 
@@ -126,6 +160,10 @@ Import-Csv ./targets.csv | ./IntuneLens.ps1 -Fast -ExportHtml fleet.html
 | `-ExportCsv <string>` | Optional flat CSV export path (one row per device × setting/app, including `ManagedByConfigMgr` rows and headers on empty results). |
 | `-ExportJson <string>` | Optional Schema v9 JSON snapshot export (`portalBase`, `telemetry`, `hygiene`, `driftSummary`, `simulation`, `omaSecretKeys`, `exportNames`; reusable with `-FromJson` / `-Compare` / `-Baseline`). |
 | `-ExportDiffJson <string>` | Optional machine-readable structured diff JSON emitted by `-Compare`, `-Baseline`, or Group What-If simulation. |
+| `-ExportLLM <file.md>` | Write compact Markdown using the same private file writer and audit logging as other PowerShell exports. |
+| `-LLMMode <mode>` | Full (default), Troubleshooting, Security or Changes. |
+| `-LLMAnonymize` | Mask known identifiers in Markdown. Review the result before sharing. |
+| `-LLMMaxTokens <int>` | Approximate split target per part, 32,000 by default. Zero disables splitting. |
 | `-NoHtml` | Suppress default HTML generation. |
 | `-Open` | Automatically open the generated HTML report in the default browser. |
 | `-PassThru` | Emit the resolved per-device result objects to the PowerShell pipeline. |
