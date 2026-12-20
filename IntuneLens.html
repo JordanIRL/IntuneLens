@@ -1540,14 +1540,14 @@ function normalizePayload(obj) {
     return { Level: lvl, Source: String(w.Source || w.source || ""), Message: String(w.Message || w.message || ""), Time: String(w.Time || w.time || "") };
   }).filter(w => w && w.Message) : [];
   out.decryptedOmaSettings = Array.isArray(out.decryptedOmaSettings) ? out.decryptedOmaSettings.filter(Boolean).map(String) : [];
-  out.redactedSecrets = Boolean(out.redactedSecrets);
+  out.redactedSecrets = out.redactedSecrets === true && !out.decryptedOmaSettings.length;
   out.diffDefault = Boolean(out.diffDefault);
 
   // Schema v9 top-level metadata (safe defaults for Schema v7/v8 snapshots)
   out.environment = String(out.environment || "Global");
   out.portalBase = sanitizePortalBase(out.portalBase, out.environment);
-  out.anonymized = Boolean(out.anonymized);
-  out.excludedScriptBodies = Boolean(out.excludedScriptBodies);
+  out.anonymized = out.anonymized === true;
+  out.excludedScriptBodies = out.excludedScriptBodies === true;
   out.fastMode = Boolean(out.fastMode);
   out.hygiene = (out.hygiene && typeof out.hygiene === "object" && !Array.isArray(out.hygiene)) ? out.hygiene : null;
   out.driftSummary = (out.driftSummary && typeof out.driftSummary === "object" && !Array.isArray(out.driftSummary)) ? out.driftSummary : null;
@@ -3364,6 +3364,23 @@ function renderTriageBar(vd) {
 function jumpToSecuritySetting(label) {
   const raw = String(label || "").trim();
   if (!raw) return;
+  // Labels belong to the entire report, including imported devices and shadow rows.
+  const exact = s => {
+    const name = cleanPolicyTitle(s.PolicyName).name;
+    const setting = String(s.Setting || "");
+    return lc(name + ": " + setting) === lc(raw) ||
+      lc(name + ": " + setting.replace(/^Custom OMA-URI:\s*/i, "")) === lc(raw);
+  };
+  let match = null;
+  for (let offset = 0; offset < DATA.devices.length; offset++) {
+    const idx = (cur + offset) % DATA.devices.length;
+    const dv = DATA.devices[idx];
+    match = dv.Settings.find(exact) || dv.Shadow.find(exact);
+    if (match) {
+      switchDeviceContext(idx, false);
+      break;
+    }
+  }
   const d = D();
   const omaM = /\(([^()]*\/[^()]+)\)\s*$/.exec(raw);
   const omaUri = omaM ? omaM[1].trim() : "";
@@ -3376,7 +3393,7 @@ function jumpToSecuritySetting(label) {
   const lcRaw = lc(raw), lcPol = lc(polHint), lcSet = lc(setHint);
   const polMatches = s => Boolean(lcPol && (lc(s.PolicyName) === lcPol || lc(cleanPolicyTitle(s.PolicyName).name) === lcPol || lc(s.PolicyName).includes(lcPol)));
   const omaMatches = s => Boolean(lcOma && (lc(s.Key) === lcOmaKey || lc(s.Key) === lcOma || lc(s.Key).includes(lcOma) || lc(s.Setting).includes(lcOma)));
-  let match = (lcOma && lcPol ? d.Settings.find(s => polMatches(s) && omaMatches(s)) : null)
+  match = match || (lcOma && lcPol ? d.Settings.find(s => polMatches(s) && omaMatches(s)) : null)
     || (lcOma ? d.Settings.find(omaMatches) : null)
     || (lcPol && lcSet ? d.Settings.find(s => polMatches(s) && (lc(s.Setting) === lcSet || lc(s.Key) === lcSet || lc(s.Setting).includes(lcSet))) : null)
     || d.Settings.find(s => lc(s.Setting) === lcSet || lc(s.Key) === lcSet || lc(s.Setting) === lcRaw || lc(s.Key) === lcRaw)
@@ -3438,11 +3455,19 @@ function renderModeBanner() {
 }
 
 function renderSecurityBanner() {
+  renderModeBanner();
   const el = byId("securityBanner");
   if (!el) return;
-  el.innerHTML = "";
-  el.hidden = true;
-  renderModeBanner();
+  const labels = DATA.decryptedOmaSettings;
+  el.hidden = !labels.length;
+  if (el.hidden) { el.replaceChildren(); return; }
+  const links = labels.map(label => '<li><button type="button" class="linkish" data-sec-label="' +
+    esc(label) + '">' + esc(label) + '</button></li>').join("");
+  el.innerHTML = '<div class="sec-banner" role="status"><span class="sec-banner-ico" aria-hidden="true"></span>' +
+    '<div class="sec-banner-body"><div class="sec-banner-title">This report contains decrypted OMA-URI values</div>' +
+    'Regenerate with <code>-RedactSecrets</code> before sharing.' +
+    '<details><summary>Review affected settings (' + fmtNum(labels.length) + ')</summary>' +
+    '<ul class="sec-banner-list">' + links + '</ul></details></div></div>';
 }
 
 /* ---------- areas & routing ----------------------------------------------------------------- */
@@ -5848,6 +5873,11 @@ async function importSnapshotFiles(fileList) {
       continue;
     }
 
+    // Sharing indicators apply to the whole workspace, never just the first file.
+    for (const flag of ["anonymized", "excludedScriptBodies", "redactedSecrets"]) {
+      DATA[flag] = (!DATA.devices.length || DATA[flag]) && norm[flag];
+    }
+    DATA.decryptedOmaSettings = [...new Set([...DATA.decryptedOmaSettings, ...norm.decryptedOmaSettings])];
     const snapTag = shortSnapshotTag(norm, fileName);
     const fileTag = fileName.replace(/\.(?:json|html?)$/i, "").slice(0, 40) || "import";
 
@@ -5891,6 +5921,7 @@ async function importSnapshotFiles(fileList) {
   }
 
   DATA_ERROR = "";
+  renderSecurityBanner();
 
   // If the report originally opened empty, unhide standard workspace chrome
   if (prevCount === 0) {

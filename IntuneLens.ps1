@@ -119,7 +119,8 @@
 
 .PARAMETER ExcludeScriptBodies
     Do not embed decoded platform/remediation/compliance/Win32 script bodies in the report;
-    emit a diffable metadata stub (filename, lines, bytes, SHA-256 prefix) instead.
+    emit metadata instead. Offline runs hash the saved text, which may already be truncated
+    or scrubbed. A Win32 rule list containing script text is omitted as a unit offline.
 
 .PARAMETER IncludeConditionalAccess
     Optionally read Microsoft Entra Conditional Access policies (requires Policy.Read.All;
@@ -160,11 +161,9 @@
     emit '[Redacted by -RedactSecrets]' instead.
 
 .PARAMETER AllowOmaReadWriteScope
-    Compatibility switch: request DeviceManagementConfiguration.ReadWrite.All during sign-in so
-    encrypted custom OMA-URI values can be decrypted via getOmaSettingPlainTextValue when the Intune
-    backend rejects DeviceManagementConfiguration.Read.All with HTTP 403. Interactive/delegated
-    runs now include this scope automatically unless -RedactSecrets is specified; IntuneLens
-    still performs only read (GET and report POST) calls and never modifies tenant data.
+    Retained for compatibility. Delegated sign-ins already request
+    DeviceManagementConfiguration.ReadWrite.All for OMA-URI decryption by default.
+    -RedactSecrets takes precedence and skips the request even if both switches are used.
     Alias: -DecryptOmaSecrets.
 
 .PARAMETER Anonymize
@@ -277,7 +276,7 @@
     Operational & Security Notes:
       - Read-only: performs GET and report POST calls only; never modifies tenant data.
       - Encrypted custom OMA-URI values are decrypted into the report unless -RedactSecrets is specified — treat exports as sensitive.
-      - Use -Anonymize (optionally combined with -RedactSecrets and -ExcludeScriptBodies) when sharing reports externally.
+    - Use -Anonymize -RedactSecrets -ExcludeScriptBodies and review the report before sharing.
       - IntuneLens.html must sit next to this script; the run stops before sign-in when it is missing or does not match Schema v9.
 
     Changelog:
@@ -423,7 +422,7 @@ Set-StrictMode -Off
 $ErrorActionPreference = 'Stop'
 $script:Version = '0.1.0-alpha'
 $script:TemplateSchema = 9
-$script:CorpusCacheVersion = 28
+$script:CorpusCacheVersion = 29
 $script:StartTime = Get-Date
 $script:GraphThrottle = [math]::Max(1, [int]$ThrottleLimit)   # /$batch requests in flight at once
 $script:MaxGraphThrottle = [math]::Max(1, [int]$ThrottleLimit)
@@ -431,7 +430,6 @@ $script:FastMode = [bool]$Fast
 $script:ExcludeScriptBodies = [bool]$ExcludeScriptBodies
 $script:IncludeConditionalAccess = [bool]$IncludeConditionalAccess
 $script:IncludeCloudPc = [bool]$IncludeCloudPc
-$script:AllowOmaReadWriteScope = [bool]$AllowOmaReadWriteScope
 $script:ScopeTag = [string]$ScopeTag
 $script:Anonymize = [bool]$Anonymize
 $script:LensExitCode = 0
@@ -453,6 +451,7 @@ $script:OmaSecretRows = [List[object]]::new()   # where each decrypted value sit
 $script:OmaDecryptForbiddenError = ''
 $script:OmaCachePlaceholder = '(encrypted value - decrypted again when the cache is read)'
 $script:OmaRedactedPlaceholder = '[Redacted by -RedactSecrets]'
+$script:ScriptBodyKeyPattern = '^(?:script:.*:(?:detection)?scriptContent|remediation:.*scriptContent|compliance:.*:scriptBody)$'
 $script:PrivateTempDir = $null
 
 # --- Source: 05-GraphEndpointsAndAuth.ps1 ---
@@ -885,8 +884,9 @@ function Connect-LensGraph {
     $ctx = $null
     try { $ctx = Get-MgContext } catch { $ctx = $null }
 
-    $wantOmaReadWrite = (-not [bool]$script:RedactSecrets) -or [bool]$script:AllowOmaReadWriteScope
     $nonInteractiveRequested = [bool]($Identity -or $null -ne $AccessToken -or $CertificateThumbprint)
+    # Redaction always skips decryption, even with the legacy -AllowOmaReadWriteScope switch.
+    $wantOmaReadWrite = -not $nonInteractiveRequested -and -not $script:RedactSecrets
     $needConnect = $true
     if (-not $ForceReconnect -and -not $nonInteractiveRequested -and $ctx -and $ctx.Scopes) {
         $requiredIntune = @($script:RequiredIntuneScopes)
@@ -4639,7 +4639,7 @@ function Format-Win32Rule {
             $pv = [string](Get-Prop $Rule 'productVersion'); $pvo = [string](Get-Prop $Rule 'productVersionOperator')
             return ("MSI product code {0}{1}" -f (Get-Prop $Rule 'productCode'), $(if ($pvo -and $pvo -ne 'notConfigured') { " - version $pvo $pv" } else { '' }))
         }
-        'PowerShellScriptRule' {
+        { $_ -in 'PowerShellScriptRule', 'PowerShellScriptDetection', 'PowerShellScriptRequirement' } {
             $rawBody = ConvertFrom-Base64Text ([string](Get-Prop $Rule 'scriptContent'))
             $nm = [string](Get-Prop $Rule 'displayName')
             if ([bool]$script:ExcludeScriptBodies) {
@@ -4651,7 +4651,12 @@ function Format-Win32Rule {
             }
             return ("PowerShell script{0} (runs as {1}){2}`n{3}" -f $(if ($nm) { " '$nm'" } else { '' }), (Get-Prop $Rule 'runAsAccount'), $cmp, $body)
         }
-        default { return (Format-SettingValue (Remove-JsonNoise -Value $Rule)) }
+        default {
+            if ($script:ExcludeScriptBodies -and (Get-Prop $Rule 'scriptContent')) {
+                return (Format-LensScriptStub -Content (ConvertFrom-Base64Text ([string](Get-Prop $Rule 'scriptContent'))))
+            }
+            return (Format-SettingValue (Remove-JsonNoise -Value $Rule))
+        }
     }
 }
 
@@ -13396,10 +13401,64 @@ function Get-ScopedOmaSecretMetadata {
     }
 
     $outKeys = [string[]]$secretKeys.ToArray()
-    $outLabels = if ($RedactedSecrets) { [string[]]::new(0) } else { [string[]]$scopedLabels.ToArray() }
+    if ($RedactedSecrets) { $scopedLabels.Clear() }
     return [pscustomobject]@{
         OmaSecretKeys        = $outKeys
-        DecryptedOmaSettings = $outLabels
+        DecryptedOmaSettings = $scopedLabels.ToArray()
+    }
+}
+
+function Hide-LensScriptBodies {
+    # Work on expanded report rows before computing any diffs. The same script can also
+    # appear in a conflict under a cross-policy key or in a shadow assignment.
+    param($Devices)
+    $stubPattern = '^\[Script body excluded by -ExcludeScriptBodies \| [^\r\n]+ \| (?:content not fetched|\d+ lines, \d+ B, SHA-256: [0-9a-f]{12}\.\.\.)\]\z'
+    foreach ($d in $Devices) {
+        $sources = @{}
+        foreach ($part in 'Settings', 'Shadow') {
+            foreach ($row in $d.$part) {
+                if ($row.Category -ne 'Script body' -and $row.Key -notmatch $script:ScriptBodyKeyPattern) { continue }
+                $stub = [string]$row.Value
+                if ($stub -notmatch $stubPattern) {
+                    $name = [string]$row.Setting
+                    if ($name -match '^(?:Script content|Custom compliance: discovery script content) \((.+)\)$') { $name = $Matches[1] }
+                    $stub = Format-LensScriptStub -Content $stub -FileName $name
+                    $row.Value = $stub
+                }
+                if ($row.PSObject.Properties['CompareValue']) { $row.CompareValue = $stub }
+                foreach ($key in @($row.Key) + @($row.ConflictKeys)) {
+                    if ($key) { $sources["$($row.PolicyId)|$key"] = $stub }
+                }
+            }
+        }
+        foreach ($conflict in $d.Conflicts) {
+            foreach ($source in $conflict.Sources) {
+                $stub = $sources["$($source.PolicyId)|$($conflict.Key)"]
+                if ($stub) { $source.Value = $stub }
+                elseif ($conflict.Key -match $script:ScriptBodyKeyPattern -and $source.Value -notmatch $stubPattern) {
+                    $source.Value = Format-LensScriptStub -Content $source.Value
+                }
+            }
+        }
+        foreach ($app in $d.Apps) {
+            # App info objects can be shared with the interactive cache. Copy changed
+            # rows so toggling exclusion off can restore the original view.
+            $info = @($app.Info)
+            $changed = $false
+            for ($i = 0; $i -lt $info.Count; $i++) {
+                $item = $info[$i]
+                $isBody = $item.Label -in 'Install script (PowerShell)', 'Uninstall script (PowerShell)'
+                # Saved rules are joined with newlines, also valid inside a script.
+                # Do not try to guess where the next rule begins.
+                $isRule = $item.Label -in 'Detection rules', 'Requirement rules' -and
+                          $item.Value -match 'PowerShell script|scriptContent'
+                if ((!$isBody -and !$isRule) -or $item.Value -match $stubPattern) { continue }
+                $info[$i] = $item.PSObject.Copy()
+                $info[$i].Value = Format-LensScriptStub -Content $item.Value -FileName $item.Label
+                $changed = $true
+            }
+            if ($changed) { $app.Info = $info }
+        }
     }
 }
 
@@ -13456,7 +13515,7 @@ function Redact-LensSnapshotDevices {
                         }
                     }
                 }
-                elseif ($vStr -and ((Get-Prop $s 'Category') -eq 'Script body' -or $k0 -like 'script:*:scriptContent' -or $k0 -like 'remediation:*ScriptContent' -or $k0 -like 'compliance:*:scriptBody')) {
+                elseif ($vStr -and ((Get-Prop $s 'Category') -eq 'Script body' -or $k0 -match $script:ScriptBodyKeyPattern)) {
                     $cleanScript = Protect-LensScriptBody -Text $vStr
                     if ($cleanScript -cne $vStr) {
                         $s | Add-Member -NotePropertyName Value -NotePropertyValue $cleanScript -Force
@@ -15192,6 +15251,12 @@ function Resolve-BaselineDrift {
             [void]$omaKeys.Add($sk)
         }
     }
+    else {
+        $baseMeta = Get-ScopedOmaSecretMetadata -Results @($baseRaw) -CandidateLabels $snap.DecryptedOmaSettings -CandidateKeys $snap.OmaSecretKeys
+        foreach ($label in $baseMeta.DecryptedOmaSettings) {
+            if (-not $script:DecryptedOmaSettings.Contains($label)) { [void]$script:DecryptedOmaSettings.Add($label) }
+        }
+    }
 
     # Shallow-clone baseline device so we can tag '(Baseline)' without mutating the source object unexpectedly
     $baseCopy = [ordered]@{}
@@ -15415,6 +15480,9 @@ function Import-LensJsonSnapshot {
         if ($null -ne $devHyg) { $entry['Hygiene'] = $devHyg }
         [void]$devices.Add([pscustomobject]$entry)
     }
+    # Older offline exports could carry the exclusion flag without removing the text.
+    $excluded = $script:ExcludeScriptBodies -or [bool](Get-Prop $obj 'excludedScriptBodies')
+    if ($excluded) { Hide-LensScriptBodies -Devices $devices }
     $envVal = [string](Get-Prop $obj 'environment')
     if (-not $envVal) { $envVal = 'Global' }
     $portalVal = [string](Get-Prop $obj 'portalBase')
@@ -15437,7 +15505,7 @@ function Import-LensJsonSnapshot {
         DecryptedOmaSettings = @(Get-PropList $obj 'decryptedOmaSettings' | ForEach-Object { [string]$_ } | Where-Object { $_ })
         RedactedSecrets      = [bool](Get-Prop $obj 'redactedSecrets')
         Anonymized           = [bool](Get-Prop $obj 'anonymized')
-        ExcludedScriptBodies = [bool](Get-Prop $obj 'excludedScriptBodies')
+        ExcludedScriptBodies = $excluded
         FastMode             = [bool](Get-Prop $obj 'fastMode')
         Telemetry            = Get-Prop $obj 'telemetry'
         Hygiene              = Get-Prop $obj 'hygiene'
@@ -15457,7 +15525,7 @@ function Resolve-FromJsonResults {
     $allDevices = [List[object]]::new()
     $tenant = ''; $account = ''; $labels = [List[string]]::new()
     $envVal = ''; $portalVal = ''; $hygiene = $null; $driftSummary = $null; $simulation = $null; $telemetry = $null
-    $allAnonymized = $true; $anyExcludedScripts = $false; $anyFastMode = $false
+    $allAnonymized = $true; $allExcludedScripts = $true; $anyFastMode = $false
     $script:TenantName = ''
     $script:TenantDomain = ''
     $script:RunLog.Clear()
@@ -15482,7 +15550,7 @@ function Resolve-FromJsonResults {
         if ($null -eq $simulation -and $null -ne $snap.Simulation) { $simulation = $snap.Simulation }
         if ($null -eq $telemetry -and $null -ne $snap.Telemetry) { $telemetry = $snap.Telemetry }
         if (-not $snap.Anonymized) { $allAnonymized = $false }
-        if ($snap.ExcludedScriptBodies) { $anyExcludedScripts = $true }
+        if (-not $snap.ExcludedScriptBodies) { $allExcludedScripts = $false }
         if ($snap.FastMode) { $anyFastMode = $true }
         if ($snap.Generated) { [void]$genTexts.Add($snap.Generated) }
         if ($snap.GeneratedIso) { [void]$genIsos.Add($snap.GeneratedIso) }
@@ -15526,7 +15594,7 @@ function Resolve-FromJsonResults {
         DiffDefault          = [bool]($null -ne $driftSummary -or $null -ne $simulation)
         RedactedSecrets      = ([bool]$script:RedactSecrets -or ($allRedacted -and $pathList.Count -gt 0))
         Anonymized           = ([bool]$script:Anonymize -or ($allAnonymized -and $pathList.Count -gt 0))
-        ExcludedScriptBodies = ([bool]$script:ExcludeScriptBodies -or $anyExcludedScripts)
+        ExcludedScriptBodies = $allExcludedScripts
         FastMode             = ([bool]$script:FastMode -or $anyFastMode)
         Telemetry            = $telemetry
         Hygiene              = $hygiene
@@ -15631,7 +15699,7 @@ function Resolve-CompareResults {
         DiffDefault          = $true
         RedactedSecrets      = ([bool]$script:RedactSecrets -or ($sA.RedactedSecrets -and $sB.RedactedSecrets))
         Anonymized           = ([bool]$script:Anonymize -or ($sA.Anonymized -and $sB.Anonymized))
-        ExcludedScriptBodies = ([bool]$script:ExcludeScriptBodies -or $sA.ExcludedScriptBodies -or $sB.ExcludedScriptBodies)
+        ExcludedScriptBodies = ($sA.ExcludedScriptBodies -and $sB.ExcludedScriptBodies)
         FastMode             = ([bool]$script:FastMode -or $sA.FastMode -or $sB.FastMode)
         Telemetry            = $(if ($null -ne $sB.Telemetry) { $sB.Telemetry } else { $sA.Telemetry })
         Hygiene              = $(if ($null -ne $sB.Hygiene) { $sB.Hygiene } else { $sA.Hygiene })
@@ -15736,8 +15804,11 @@ function Get-LensReportTemplate {
 }
 
 function Write-LensDecryptedSecretsWarning {
-    # Kept as a no-op helper for callers; plaintext sensitive-value banner warnings are intentionally suppressed.
+    # Do not echo setting names or values to the console or CI logs.
     param([string[]]$DecryptedSettings = @($script:DecryptedOmaSettings.ToArray()))
+    if ($DecryptedSettings.Count) {
+        Write-Warn2 'This report contains decrypted OMA-URI values. Regenerate with -RedactSecrets before sharing.'
+    }
 }
 
 function Export-HtmlReport {
@@ -15914,7 +15985,7 @@ function Export-LensResults {
     elseif ($DiffJsonPath -and $null -eq $DiffReport) {
         Write-Warn2 "-ExportDiffJson was specified, but no comparison, baseline, or What-If simulation diff was produced in this run."
     }
-    if ($HtmlPath -or $CsvPath -or $JsonPath) {
+    if ($script:LastExportOutputs.Count) {
         Write-LensDecryptedSecretsWarning -DecryptedSettings $fullEnvelope.decryptedOmaSettings
     }
 }
@@ -16398,6 +16469,9 @@ function Invoke-GroupWhatIfSimulation {
         $liveRes.Device.DeviceName = "{0} (Live)" -f $origName
         $simRes.Device.DeviceName = "{0} (Simulated)" -f $origName
 
+        if ($script:ExcludeScriptBodies -and -not $Corpus.excludedScriptBodies) {
+            Hide-LensScriptBodies -Devices @($liveRes, $simRes)
+        }
         $diff = Get-LensStructuredDiff -BaselineDevice $liveRes -TargetDevice $simRes -IgnoreReported
         [void]$allDiffs.Add($diff)
         [void]$simResults.Add($liveRes)
@@ -16613,6 +16687,9 @@ function Resolve-QueryResults {
             if ($null -ne $hygiene) { Write-LensHygieneDigest -Hygiene $hygiene }
         }
     }
+    if ($script:ExcludeScriptBodies -and -not $Corpus.excludedScriptBodies -and -not $simActive) {
+        Hide-LensScriptBodies -Devices $results
+    }
     if ($overrideUserObj) { $label += (" (as {0})" -f $overrideUserObj.userPrincipalName) }
     return [pscustomobject]@{
         Label       = $label
@@ -16637,6 +16714,7 @@ function Test-ValidFullCorpusCache {
         $cached = ConvertFrom-LensCacheJson -Json ([System.IO.File]::ReadAllText($cacheFile))
         if ($null -eq $cached) { return $false }
         if ([int](Get-Prop $cached 'cacheVersion') -ne $script:CorpusCacheVersion) { return $false }
+        if ([bool](Get-Prop $cached 'excludedScriptBodies') -ne [bool]$script:ExcludeScriptBodies) { return $false }
         if ([bool](Get-Prop $cached 'isPartial')) { return $false }
         $gen = [datetime](Get-Prop $cached 'generated')
         return (((Get-Date) - $gen).TotalMinutes -lt $CacheMinutes)
@@ -16748,7 +16826,6 @@ function Invoke-InteractiveOmaReconnect {
         Write-Warn2 'OMA-URI decryption is disabled while RedactSecrets is On.'
         return $GraphCtx
     }
-    $script:AllowOmaReadWriteScope = $true
     $savedSecrets = @()
     if ($Corpus.PSObject.Properties['omaSecrets'] -and @($Corpus.omaSecrets).Count -gt 0) {
         $savedSecrets = @($Corpus.omaSecrets)
@@ -16838,7 +16915,10 @@ function Invoke-InteractiveOptionsMenu {
             }
             '4' {
                 $script:ExcludeScriptBodies = -not [bool]$script:ExcludeScriptBodies
-                Write-Info ("ExcludeScriptBodies set to {0} (press [R] in main menu to apply to cached scripts)." -f $(if ($script:ExcludeScriptBodies) { 'On' } else { 'Off' }))
+                Write-Info ("ExcludeScriptBodies set to {0}." -f $(if ($script:ExcludeScriptBodies) { 'On' } else { 'Off' }))
+                if (-not $script:ExcludeScriptBodies -and $Corpus.excludedScriptBodies) {
+                    Write-Info 'Press [R] in the main menu to fetch missing script bodies.'
+                }
             }
             '5' {
                 $script:IncludeConditionalAccess = -not [bool]$script:IncludeConditionalAccess
@@ -17158,8 +17238,9 @@ function Invoke-InteractiveMenu {
             Export-LensResults -Results $q.Results -Label $q.Label -Tenant $outTenant -Account $outAccount -Mode $q.Mode -Scope $q.Scope `
                 -HtmlPath $htmlPath -CsvPath $csvPath -JsonPath $jsonPath -DiffJsonPath $diffPath `
                 -CaptureTime $captureTime -OmaSecretKeys $outOmaKeys -Hygiene $q.Hygiene -DriftSummary $outDrift -Simulation $q.Simulation -DiffDefault $q.DiffDefault `
-                -DiffReport $outDiffReport -Anonymize ([bool]$script:Anonymize) -ExcludeScriptBodies ([bool]$script:ExcludeScriptBodies) `
-                -FastMode ([bool]$script:FastMode) -RedactedSecrets ([bool]$script:RedactSecrets) -AnonymizerContext $interactiveAnonCtx
+                -DiffReport $outDiffReport -Anonymize ([bool]$script:Anonymize) -AlreadyAnonymized ([bool]$q.Anonymized) `
+                -ExcludeScriptBodies ($script:ExcludeScriptBodies -or $q.ExcludedScriptBodies) `
+                -FastMode ([bool]$script:FastMode) -RedactedSecrets ($script:RedactSecrets -or $q.RedactedSecrets) -AnonymizerContext $interactiveAnonCtx
             Write-Good ("Export folder: {0}" -f $runDir)
         }
         catch {
@@ -17205,7 +17286,6 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
     $script:ExcludeScriptBodies = [bool]$ExcludeScriptBodies
     $script:IncludeConditionalAccess = [bool]$IncludeConditionalAccess
     $script:IncludeCloudPc = [bool]$IncludeCloudPc
-    $script:AllowOmaReadWriteScope = [bool]$AllowOmaReadWriteScope
     $script:ScopeTag = [string]$ScopeTag
     $script:Anonymize = [bool]$Anonymize
 
@@ -17263,6 +17343,9 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
 
             if ($Baseline -and $PSCmdlet.ParameterSetName -eq 'FromJson') {
                 $drift = Resolve-BaselineDrift -BaselinePath $Baseline -Devices $outResults
+                $q.ExcludedScriptBodies = $q.ExcludedScriptBodies -and $drift.BaselineSnapshot.ExcludedScriptBodies
+                $q.RedactedSecrets = $q.RedactedSecrets -and ($RedactSecrets -or $drift.BaselineSnapshot.RedactedSecrets)
+                $q.Anonymized = $q.Anonymized -and ($Anonymize -or $drift.BaselineSnapshot.Anonymized)
                 $outResults = @($drift.CombinedResults)
                 $outDriftSummary = $drift.DriftSummary
                 $outDiffReport = $drift.DiffReport
