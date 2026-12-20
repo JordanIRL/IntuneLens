@@ -292,6 +292,8 @@
       - Interactive HTML report (template schema 9), JSON snapshots, CSV export, and offline -FromJson / -Compare.
 #>
 #Requires -Version 7.4
+using namespace System.Collections.Generic
+
 [CmdletBinding(DefaultParameterSetName = 'Interactive')]
 param(
     [Parameter(ParameterSetName = 'BySerial', Mandatory = $true, Position = 0, ValueFromPipelineByPropertyName = $true)]
@@ -446,8 +448,8 @@ $script:CorpusPolicyById = @{}
 $script:BatchDone = 0
 $script:LastBatchMeta = @{}
 $script:ContainsDecryptedSecrets = $false
-$script:DecryptedOmaSettings = [System.Collections.Generic.List[string]]::new()   # 'policy: name (OMA-URI)'
-$script:OmaSecretRows = [System.Collections.Generic.List[object]]::new()   # where each decrypted value sits (policy id, row key, secret reference)
+$script:DecryptedOmaSettings = [List[string]]::new()   # 'policy: name (OMA-URI)'
+$script:OmaSecretRows = [List[object]]::new()   # where each decrypted value sits (policy id, row key, secret reference)
 $script:OmaDecryptForbiddenError = ''
 $script:OmaCachePlaceholder = '(encrypted value - decrypted again when the cache is read)'
 $script:OmaRedactedPlaceholder = '[Redacted by -RedactSecrets]'
@@ -475,8 +477,8 @@ function Write-Good  { param([string]$Text) Write-LensConsole ("    " + $Text) -
 function Write-Warn2 { param([string]$Text) Write-LensConsole ("    ! " + $Text) -ForegroundColor Yellow }
 
 # Run log: notable events (esp. Graph failures), shown in the report's Warnings panel.
-$script:RunLog = [System.Collections.Generic.List[object]]::new()
-$script:StartupLog = [System.Collections.Generic.List[object]]::new()
+$script:RunLog = [List[object]]::new()
+$script:StartupLog = [List[object]]::new()
 $script:CapturingStartupLog = $true
 
 function Add-RunLog {
@@ -498,8 +500,8 @@ function Reset-RunLog {
     param($Corpus)
     $script:CapturingStartupLog = $false
     $script:RunLog.Clear()
-    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    $replay = [System.Collections.Generic.List[object]]::new()
+    $seen = [HashSet[string]]::new([StringComparer]::Ordinal)
+    $replay = [List[object]]::new()
     foreach ($e in $script:StartupLog) { [void]$replay.Add($e) }
     if ($Corpus -and $Corpus.PSObject.Properties['logEntries']) {
         foreach ($e in @($Corpus.logEntries)) { if ($null -ne $e) { [void]$replay.Add($e) } }
@@ -551,367 +553,110 @@ $script:RequiredScopes = @($script:RequiredIntuneScopes) + @($script:RequiredEnt
 
 # Centralized Microsoft Graph endpoint registry: canonical API version, path, required read scopes,
 # fallbacks and optionality. Used for URI lookup and automatic HTTP 403 missing-scope diagnostics.
-$script:GraphEndpoints = [ordered]@{
-    Batch = [pscustomobject]@{
-        Key = 'Batch'; Version = 'beta'; Path = '/$batch'
-        Scopes = @(); Fallbacks = @(); Optional = $false
-        Notes = 'JSON batch envelope (up to 20 sub-requests)'
-    }
-    Organization = [pscustomobject]@{
-        Key = 'Organization'; Version = 'v1.0'; Path = '/organization'
-        Scopes = @('Organization.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Tenant display name and verified default domain'
-    }
-    SubscribedSkus = [pscustomobject]@{
-        Key = 'SubscribedSkus'; Version = 'v1.0'; Path = '/subscribedSkus'
-        Scopes = @('Organization.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Tenant subscribed SKUs and service plans for license-aware feature gating (Windows 365, Intune Suite)'
-    }
-    Groups = [pscustomobject]@{
-        Key = 'Groups'; Version = 'v1.0'; Path = '/groups'
-        Scopes = @('Group.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Entra ID group resolution'
-    }
-    GroupDeviceMembers = [pscustomobject]@{
-        Key = 'GroupDeviceMembers'; Version = 'v1.0'; Path = '/groups/{0}/transitiveMembers/microsoft.graph.device'
-        Scopes = @('GroupMember.Read.All', 'Device.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Transitive device members of an Entra ID group'
-    }
-    GroupParentGroups = [pscustomobject]@{
-        Key = 'GroupParentGroups'; Version = 'v1.0'; Path = '/groups/{0}/transitiveMemberOf/microsoft.graph.group'
-        Scopes = @('GroupMember.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Parent Entra groups for nested group scope evaluation'
-    }
-    DirectoryObjectsByIds = [pscustomobject]@{
-        Key = 'DirectoryObjectsByIds'; Version = 'v1.0'; Path = '/directoryObjects/getByIds'
-        Scopes = @('Group.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Bulk group display name lookup (up to 900 IDs per call)'
-    }
-    Users = [pscustomobject]@{
-        Key = 'Users'; Version = 'v1.0'; Path = '/users'
-        Scopes = @('User.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Entra ID user lookup and primary-user what-if resolution'
-    }
-    Devices = [pscustomobject]@{
-        Key = 'Devices'; Version = 'v1.0'; Path = '/devices'
-        Scopes = @('Device.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Entra ID device object lookup'
-    }
-    GetMemberGroups = [pscustomobject]@{
-        Key = 'GetMemberGroups'; Version = 'v1.0'; Path = '/{0}/{1}/getMemberGroups'
-        Scopes = @('GroupMember.Read.All'); Fallbacks = @('/{0}/{1}/transitiveMemberOf/microsoft.graph.group'); Optional = $false
-        Notes = 'Transitive group IDs for a device or user'
-    }
-    ConditionalAccessPolicies = [pscustomobject]@{
-        Key = 'ConditionalAccessPolicies'; Version = 'v1.0'; Path = '/identity/conditionalAccess/policies'
-        Scopes = @('Policy.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Optional Conditional Access policies (-IncludeConditionalAccess)'
-    }
-    Templates = [pscustomobject]@{
-        Key = 'Templates'; Version = 'beta'; Path = '/deviceManagement/templates'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Legacy Endpoint Security / Baseline intent templates'
-    }
-    ConfigurationCategories = [pscustomobject]@{
-        Key = 'ConfigurationCategories'; Version = 'beta'; Path = '/deviceManagement/configurationCategories'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Static Settings Catalog category hierarchy'
-    }
-    ConfigurationSettings = [pscustomobject]@{
-        Key = 'ConfigurationSettings'; Version = 'beta'; Path = '/deviceManagement/configurationSettings'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Static Settings Catalog setting definitions by ID'
-    }
-    ConfigurationPolicies = [pscustomobject]@{
-        Key = 'ConfigurationPolicies'; Version = 'beta'; Path = '/deviceManagement/configurationPolicies'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Settings Catalog, modern Endpoint Security and modern Security Baselines'
-    }
-    ReusablePolicySettings = [pscustomobject]@{
-        Key = 'ReusablePolicySettings'; Version = 'beta'; Path = '/deviceManagement/reusablePolicySettings'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Reusable Settings Catalog setting objects referenced by policies'
-    }
-    DeviceConfigurations = [pscustomobject]@{
-        Key = 'DeviceConfigurations'; Version = 'beta'; Path = '/deviceManagement/deviceConfigurations'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Classic device configuration templates and Custom OMA-URI profiles'
-    }
-    OmaSettingPlainTextValue = [pscustomobject]@{
-        Key = 'OmaSettingPlainTextValue'; Version = 'v1.0'; Path = "/deviceManagement/deviceConfigurations/{0}/getOmaSettingPlainTextValue(secretReferenceValueId='{1}')"
-        Scopes = @('DeviceManagementConfiguration.ReadWrite.All', 'DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Intune backend frequently enforces DeviceManagementConfiguration.ReadWrite.All (and Device Configuration write RBAC) despite docs listing Read.All'
-    }
-    GroupPolicyConfigurations = [pscustomobject]@{
-        Key = 'GroupPolicyConfigurations'; Version = 'beta'; Path = '/deviceManagement/groupPolicyConfigurations'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Administrative Templates (ADMX) policies'
-    }
-    Intents = [pscustomobject]@{
-        Key = 'Intents'; Version = 'beta'; Path = '/deviceManagement/intents'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Legacy Endpoint Security and Security Baseline intents'
-    }
-    NotificationMessageTemplates = [pscustomobject]@{
-        Key = 'NotificationMessageTemplates'; Version = 'beta'; Path = '/deviceManagement/notificationMessageTemplates'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Compliance notification email templates'
-    }
-    DeviceCompliancePolicies = [pscustomobject]@{
-        Key = 'DeviceCompliancePolicies'; Version = 'beta'; Path = '/deviceManagement/deviceCompliancePolicies'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Classic device compliance policies'
-    }
-    CompliancePolicies = [pscustomobject]@{
-        Key = 'CompliancePolicies'; Version = 'beta'; Path = '/deviceManagement/compliancePolicies'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Settings Catalog based compliance policies (including Linux)'
-    }
-    DeviceComplianceScripts = [pscustomobject]@{
-        Key = 'DeviceComplianceScripts'; Version = 'beta'; Path = '/deviceManagement/deviceComplianceScripts'
-        Scopes = @('DeviceManagementConfiguration.Read.All', 'DeviceManagementScripts.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Custom compliance discovery scripts (Windows and Linux)'
-    }
-    DeviceManagementSettings = [pscustomobject]@{
-        Key = 'DeviceManagementSettings'; Version = 'beta'; Path = '/deviceManagement/settings'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Tenant-wide default compliance and device management settings'
-    }
-    WindowsFeatureUpdateProfiles = [pscustomobject]@{
-        Key = 'WindowsFeatureUpdateProfiles'; Version = 'beta'; Path = '/deviceManagement/windowsFeatureUpdateProfiles'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Windows Update for Business feature update profiles'
-    }
-    WindowsQualityUpdateProfiles = [pscustomobject]@{
-        Key = 'WindowsQualityUpdateProfiles'; Version = 'beta'; Path = '/deviceManagement/windowsQualityUpdateProfiles'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Windows Update for Business expedite quality update profiles'
-    }
-    WindowsQualityUpdatePolicies = [pscustomobject]@{
-        Key = 'WindowsQualityUpdatePolicies'; Version = 'beta'; Path = '/deviceManagement/windowsQualityUpdatePolicies'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Windows Update quality update / hotpatch policies'
-    }
-    WindowsDriverUpdateProfiles = [pscustomobject]@{
-        Key = 'WindowsDriverUpdateProfiles'; Version = 'beta'; Path = '/deviceManagement/windowsDriverUpdateProfiles'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Windows Update for Business driver update profiles and inventories'
-    }
-    DeviceManagementScripts = [pscustomobject]@{
-        Key = 'DeviceManagementScripts'; Version = 'beta'; Path = '/deviceManagement/deviceManagementScripts'
-        Scopes = @('DeviceManagementScripts.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Windows PowerShell platform scripts'
-    }
-    DeviceShellScripts = [pscustomobject]@{
-        Key = 'DeviceShellScripts'; Version = 'beta'; Path = '/deviceManagement/deviceShellScripts'
-        Scopes = @('DeviceManagementScripts.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'macOS and Linux platform shell scripts'
-    }
-    DeviceCustomAttributeShellScripts = [pscustomobject]@{
-        Key = 'DeviceCustomAttributeShellScripts'; Version = 'beta'; Path = '/deviceManagement/deviceCustomAttributeShellScripts'
-        Scopes = @('DeviceManagementScripts.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'macOS custom attribute shell scripts'
-    }
-    DeviceHealthScripts = [pscustomobject]@{
-        Key = 'DeviceHealthScripts'; Version = 'beta'; Path = '/deviceManagement/deviceHealthScripts'
-        Scopes = @('DeviceManagementScripts.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Intune Remediations (proactive remediation scripts)'
-    }
-    RoleScopeTags = [pscustomobject]@{
-        Key = 'RoleScopeTags'; Version = 'beta'; Path = '/deviceManagement/roleScopeTags'
-        Scopes = @('DeviceManagementRBAC.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'RBAC scope tag display names'
-    }
-    HardwareConfigurations = [pscustomobject]@{
-        Key = 'HardwareConfigurations'; Version = 'beta'; Path = '/deviceManagement/hardwareConfigurations'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Hardware / BIOS configurations'
-    }
-    InventoryPolicies = [pscustomobject]@{
-        Key = 'InventoryPolicies'; Version = 'beta'; Path = '/deviceManagement/inventoryPolicies'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Properties catalog (device inventory) policies'
-    }
-    AssignmentFilters = [pscustomobject]@{
-        Key = 'AssignmentFilters'; Version = 'beta'; Path = '/deviceManagement/assignmentFilters'
-        Scopes = @('DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Intune assignment filters'
-    }
-    EvaluateAssignmentFilter = [pscustomobject]@{
-        Key = 'EvaluateAssignmentFilter'; Version = 'beta'; Path = '/deviceManagement/evaluateAssignmentFilter'
-        Scopes = @('DeviceManagementConfiguration.Read.All', 'DeviceManagementManagedDevices.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Server-side assignment filter evaluation'
-    }
-    MobileApps = [pscustomobject]@{
-        Key = 'MobileApps'; Version = 'beta'; Path = '/deviceAppManagement/mobileApps'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Managed applications, assignments, and Win32 scripts'
-    }
-    MobileAppRelationships = [pscustomobject]@{
-        Key = 'MobileAppRelationships'; Version = 'beta'; Path = '/deviceAppManagement/mobileAppRelationships'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @('/deviceAppManagement/mobileApps/{0}/relationships'); Optional = $true
-        Notes = 'Application supersedence and dependency graph'
-    }
-    MobileAppConfigurations = [pscustomobject]@{
-        Key = 'MobileAppConfigurations'; Version = 'beta'; Path = '/deviceAppManagement/mobileAppConfigurations'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'App Configuration policies (managed devices)'
-    }
-    TargetedManagedAppConfigurations = [pscustomobject]@{
-        Key = 'TargetedManagedAppConfigurations'; Version = 'beta'; Path = '/deviceAppManagement/targetedManagedAppConfigurations'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'App Configuration policies (managed apps)'
-    }
-    IosManagedAppProtections = [pscustomobject]@{
-        Key = 'IosManagedAppProtections'; Version = 'beta'; Path = '/deviceAppManagement/iosManagedAppProtections'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'App Protection policies (iOS/iPadOS)'
-    }
-    AndroidManagedAppProtections = [pscustomobject]@{
-        Key = 'AndroidManagedAppProtections'; Version = 'beta'; Path = '/deviceAppManagement/androidManagedAppProtections'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'App Protection policies (Android)'
-    }
-    WindowsManagedAppProtections = [pscustomobject]@{
-        Key = 'WindowsManagedAppProtections'; Version = 'beta'; Path = '/deviceAppManagement/windowsManagedAppProtections'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'App Protection policies (Windows / Edge)'
-    }
-    MdmWindowsInformationProtectionPolicies = [pscustomobject]@{
-        Key = 'MdmWindowsInformationProtectionPolicies'; Version = 'beta'; Path = '/deviceAppManagement/mdmWindowsInformationProtectionPolicies'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Legacy Windows Information Protection (with enrollment)'
-    }
-    WindowsInformationProtectionPolicies = [pscustomobject]@{
-        Key = 'WindowsInformationProtectionPolicies'; Version = 'beta'; Path = '/deviceAppManagement/windowsInformationProtectionPolicies'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Legacy Windows Information Protection (without enrollment)'
-    }
-    WdacSupplementalPolicies = [pscustomobject]@{
-        Key = 'WdacSupplementalPolicies'; Version = 'beta'; Path = '/deviceAppManagement/wdacSupplementalPolicies'
-        Scopes = @('DeviceManagementApps.Read.All', 'DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'App Control (WDAC) supplemental policies'
-    }
-    PolicySets = [pscustomobject]@{
-        Key = 'PolicySets'; Version = 'beta'; Path = '/deviceAppManagement/policySets'
-        Scopes = @('DeviceManagementApps.Read.All', 'DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Intune Policy Sets for assignment source name resolution'
-    }
-    IosLobAppProvisioningConfigurations = [pscustomobject]@{
-        Key = 'IosLobAppProvisioningConfigurations'; Version = 'beta'; Path = '/deviceAppManagement/iosLobAppProvisioningConfigurations'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'iOS LOB app provisioning profiles'
-    }
-    ManagedEBooks = [pscustomobject]@{
-        Key = 'ManagedEBooks'; Version = 'beta'; Path = '/deviceAppManagement/managedEBooks'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Managed e-books'
-    }
-    ManagedAppRegistrations = [pscustomobject]@{
-        Key = 'ManagedAppRegistrations'; Version = 'beta'; Path = '/deviceAppManagement/managedAppRegistrations'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @('/users/{0}/managedAppRegistrations'); Optional = $true
-        Notes = 'MAM app registrations'
-    }
-    DeviceEnrollmentConfigurations = [pscustomobject]@{
-        Key = 'DeviceEnrollmentConfigurations'; Version = 'beta'; Path = '/deviceManagement/deviceEnrollmentConfigurations'
-        Scopes = @('DeviceManagementServiceConfig.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'ESP, Windows Hello, enrollment platform restrictions, device limits'
-    }
-    WindowsAutopilotDeploymentProfiles = [pscustomobject]@{
-        Key = 'WindowsAutopilotDeploymentProfiles'; Version = 'beta'; Path = '/deviceManagement/windowsAutopilotDeploymentProfiles'
-        Scopes = @('DeviceManagementServiceConfig.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Windows Autopilot deployment profiles'
-    }
-    WindowsAutopilotDeviceIdentities = [pscustomobject]@{
-        Key = 'WindowsAutopilotDeviceIdentities'; Version = 'beta'; Path = '/deviceManagement/windowsAutopilotDeviceIdentities'
-        Scopes = @('DeviceManagementServiceConfig.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Windows Autopilot registered device records'
-    }
-    AndroidDeviceOwnerEnrollmentProfiles = [pscustomobject]@{
-        Key = 'AndroidDeviceOwnerEnrollmentProfiles'; Version = 'beta'; Path = '/deviceManagement/androidDeviceOwnerEnrollmentProfiles'
-        Scopes = @('DeviceManagementServiceConfig.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Android Enterprise corporate-owned enrollment profiles'
-    }
-    AppleUserInitiatedEnrollmentProfiles = [pscustomobject]@{
-        Key = 'AppleUserInitiatedEnrollmentProfiles'; Version = 'beta'; Path = '/deviceManagement/appleUserInitiatedEnrollmentProfiles'
-        Scopes = @('DeviceManagementServiceConfig.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Apple enrollment type profiles'
-    }
-    DepOnboardingSettings = [pscustomobject]@{
-        Key = 'DepOnboardingSettings'; Version = 'beta'; Path = '/deviceManagement/depOnboardingSettings'
-        Scopes = @('DeviceManagementServiceConfig.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Apple Automated Device Enrollment (ADE/DEP) tokens and profiles'
-    }
-    IntuneBrandingProfiles = [pscustomobject]@{
-        Key = 'IntuneBrandingProfiles'; Version = 'beta'; Path = '/deviceManagement/intuneBrandingProfiles'
-        Scopes = @('DeviceManagementServiceConfig.Read.All', 'DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Company Portal branding profiles'
-    }
-    TermsAndConditions = [pscustomobject]@{
-        Key = 'TermsAndConditions'; Version = 'beta'; Path = '/deviceManagement/termsAndConditions'
-        Scopes = @('DeviceManagementServiceConfig.Read.All', 'DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Intune Terms and Conditions'
-    }
-    EmbeddedSIMActivationCodePools = [pscustomobject]@{
-        Key = 'EmbeddedSIMActivationCodePools'; Version = 'beta'; Path = '/deviceManagement/embeddedSIMActivationCodePools'
-        Scopes = @('DeviceManagementServiceConfig.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'eSIM activation code pools'
-    }
-    ZebraFotaDeployments = [pscustomobject]@{
-        Key = 'ZebraFotaDeployments'; Version = 'beta'; Path = '/deviceManagement/zebraFotaDeployments'
-        Scopes = @('DeviceManagementServiceConfig.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Zebra FOTA firmware deployments'
-    }
-    ManagedDevices = [pscustomobject]@{
-        Key = 'ManagedDevices'; Version = 'beta'; Path = '/deviceManagement/managedDevices'
-        Scopes = @('DeviceManagementManagedDevices.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Intune managed devices and per-device state navigations'
-    }
-    ReportsExportJobs = [pscustomobject]@{
-        Key = 'ReportsExportJobs'; Version = 'beta'; Path = '/deviceManagement/reports/exportJobs'
-        Scopes = @('DeviceManagementManagedDevices.Read.All', 'DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Intune asynchronous report export jobs'
-    }
-    ReportsConfigPoliciesForDevice = [pscustomobject]@{
-        Key = 'ReportsConfigPoliciesForDevice'; Version = 'beta'; Path = '/deviceManagement/reports/getConfigurationPoliciesReportForDevice'
-        Scopes = @('DeviceManagementManagedDevices.Read.All', 'DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Per-device policy configuration status report'
-    }
-    ReportsDeviceCompliance = [pscustomobject]@{
-        Key = 'ReportsDeviceCompliance'; Version = 'beta'; Path = '/deviceManagement/reports/getDevicePoliciesComplianceReport'
-        Scopes = @('DeviceManagementManagedDevices.Read.All', 'DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Per-device policy compliance status report'
-    }
-    ReportsConfigSettings = [pscustomobject]@{
-        Key = 'ReportsConfigSettings'; Version = 'beta'; Path = '/deviceManagement/reports/getConfigurationSettingsReport'
-        Scopes = @('DeviceManagementManagedDevices.Read.All', 'DeviceManagementConfiguration.Read.All'); Fallbacks = @(); Optional = $false
-        Notes = 'Per-policy failing setting report'
-    }
-    UserMobileAppIntentAndStates = [pscustomobject]@{
-        Key = 'UserMobileAppIntentAndStates'; Version = 'beta'; Path = '/users/{0}/mobileAppIntentAndStates'
-        Scopes = @('DeviceManagementApps.Read.All', 'DeviceManagementManagedDevices.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Per-user reported app intent and install states'
-    }
-    UserManagedAppRegistrations = [pscustomobject]@{
-        Key = 'UserManagedAppRegistrations'; Version = 'beta'; Path = '/users/{0}/managedAppRegistrations'
-        Scopes = @('DeviceManagementApps.Read.All'); Fallbacks = @('/deviceAppManagement/managedAppRegistrations'); Optional = $true
-        Notes = 'Per-user MAM app registrations'
-    }
-    CloudPcProvisioningPolicies = [pscustomobject]@{
-        Key = 'CloudPcProvisioningPolicies'; Version = 'beta'; Path = '/deviceManagement/virtualEndpoint/provisioningPolicies'
-        Scopes = @('CloudPC.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Windows 365 Cloud PC provisioning policies'
-    }
-    CloudPcUserSettings = [pscustomobject]@{
-        Key = 'CloudPcUserSettings'; Version = 'beta'; Path = '/deviceManagement/virtualEndpoint/userSettings'
-        Scopes = @('CloudPC.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Windows 365 Cloud PC user settings'
-    }
-    CloudPCs = [pscustomobject]@{
-        Key = 'CloudPCs'; Version = 'beta'; Path = '/deviceManagement/virtualEndpoint/cloudPCs'
-        Scopes = @('CloudPC.Read.All'); Fallbacks = @(); Optional = $true
-        Notes = 'Windows 365 Cloud PC records'
-    }
+$script:GraphEndpoints = & {
+    $endpoints = [ordered]@{}
+    function Add-Endpoint {
+        param(
+            [string]$Key, [string]$Path, [object[]]$Scopes, [string]$Notes,
+            [string]$Version = 'beta', [switch]$Optional, [object[]]$Fallbacks = @()
+        )
+        $endpoints.Add($Key, [pscustomobject]@{
+            Key = $Key
+            Version = $Version
+            Path = $Path
+            Scopes = $Scopes
+            Fallbacks = $Fallbacks
+            Optional = [bool]$Optional
+            Notes = $Notes
+        })
+    }
+
+    $config = 'DeviceManagementConfiguration.Read.All'
+    $apps = 'DeviceManagementApps.Read.All'
+    $managed = 'DeviceManagementManagedDevices.Read.All'
+    $service = 'DeviceManagementServiceConfig.Read.All'
+    $scripts = 'DeviceManagementScripts.Read.All'
+
+    Add-Endpoint 'Batch' '/$batch' @() 'JSON batch envelope (up to 20 sub-requests)'
+    Add-Endpoint 'Organization' '/organization' 'Organization.Read.All' 'Tenant display name and verified default domain' -Version 'v1.0' -Optional
+    Add-Endpoint 'SubscribedSkus' '/subscribedSkus' 'Organization.Read.All' 'Tenant subscribed SKUs and service plans for license-aware feature gating (Windows 365, Intune Suite)' -Version 'v1.0' -Optional
+    Add-Endpoint 'Groups' '/groups' 'Group.Read.All' 'Entra ID group resolution' -Version 'v1.0'
+    Add-Endpoint 'GroupDeviceMembers' '/groups/{0}/transitiveMembers/microsoft.graph.device' @('GroupMember.Read.All', 'Device.Read.All') 'Transitive device members of an Entra ID group' -Version 'v1.0'
+    Add-Endpoint 'GroupParentGroups' '/groups/{0}/transitiveMemberOf/microsoft.graph.group' 'GroupMember.Read.All' 'Parent Entra groups for nested group scope evaluation' -Version 'v1.0'
+    Add-Endpoint 'DirectoryObjectsByIds' '/directoryObjects/getByIds' 'Group.Read.All' 'Bulk group display name lookup (up to 900 IDs per call)' -Version 'v1.0'
+    Add-Endpoint 'Users' '/users' 'User.Read.All' 'Entra ID user lookup and primary-user what-if resolution' -Version 'v1.0'
+    Add-Endpoint 'Devices' '/devices' 'Device.Read.All' 'Entra ID device object lookup' -Version 'v1.0'
+    Add-Endpoint 'GetMemberGroups' '/{0}/{1}/getMemberGroups' 'GroupMember.Read.All' 'Transitive group IDs for a device or user' -Version 'v1.0' -Fallbacks '/{0}/{1}/transitiveMemberOf/microsoft.graph.group'
+    Add-Endpoint 'ConditionalAccessPolicies' '/identity/conditionalAccess/policies' 'Policy.Read.All' 'Optional Conditional Access policies (-IncludeConditionalAccess)' -Version 'v1.0' -Optional
+
+    Add-Endpoint 'Templates' '/deviceManagement/templates' $config 'Legacy Endpoint Security / Baseline intent templates' -Optional
+    Add-Endpoint 'ConfigurationCategories' '/deviceManagement/configurationCategories' $config 'Static Settings Catalog category hierarchy'
+    Add-Endpoint 'ConfigurationSettings' '/deviceManagement/configurationSettings' $config 'Static Settings Catalog setting definitions by ID'
+    Add-Endpoint 'ConfigurationPolicies' '/deviceManagement/configurationPolicies' $config 'Settings Catalog, modern Endpoint Security and modern Security Baselines'
+    Add-Endpoint 'ReusablePolicySettings' '/deviceManagement/reusablePolicySettings' $config 'Reusable Settings Catalog setting objects referenced by policies'
+    Add-Endpoint 'DeviceConfigurations' '/deviceManagement/deviceConfigurations' $config 'Classic device configuration templates and Custom OMA-URI profiles'
+    Add-Endpoint 'OmaSettingPlainTextValue' "/deviceManagement/deviceConfigurations/{0}/getOmaSettingPlainTextValue(secretReferenceValueId='{1}')" @('DeviceManagementConfiguration.ReadWrite.All', $config) 'Intune backend frequently enforces DeviceManagementConfiguration.ReadWrite.All (and Device Configuration write RBAC) despite docs listing Read.All' -Version 'v1.0' -Optional
+    Add-Endpoint 'GroupPolicyConfigurations' '/deviceManagement/groupPolicyConfigurations' $config 'Administrative Templates (ADMX) policies'
+    Add-Endpoint 'Intents' '/deviceManagement/intents' $config 'Legacy Endpoint Security and Security Baseline intents' -Optional
+    Add-Endpoint 'NotificationMessageTemplates' '/deviceManagement/notificationMessageTemplates' $config 'Compliance notification email templates' -Optional
+    Add-Endpoint 'DeviceCompliancePolicies' '/deviceManagement/deviceCompliancePolicies' $config 'Classic device compliance policies'
+    Add-Endpoint 'CompliancePolicies' '/deviceManagement/compliancePolicies' $config 'Settings Catalog based compliance policies (including Linux)' -Optional
+    Add-Endpoint 'DeviceComplianceScripts' '/deviceManagement/deviceComplianceScripts' @($config, $scripts) 'Custom compliance discovery scripts (Windows and Linux)' -Optional
+    Add-Endpoint 'DeviceManagementSettings' '/deviceManagement/settings' $config 'Tenant-wide default compliance and device management settings' -Optional
+    Add-Endpoint 'WindowsFeatureUpdateProfiles' '/deviceManagement/windowsFeatureUpdateProfiles' $config 'Windows Update for Business feature update profiles'
+    Add-Endpoint 'WindowsQualityUpdateProfiles' '/deviceManagement/windowsQualityUpdateProfiles' $config 'Windows Update for Business expedite quality update profiles'
+    Add-Endpoint 'WindowsQualityUpdatePolicies' '/deviceManagement/windowsQualityUpdatePolicies' $config 'Windows Update quality update / hotpatch policies' -Optional
+    Add-Endpoint 'WindowsDriverUpdateProfiles' '/deviceManagement/windowsDriverUpdateProfiles' $config 'Windows Update for Business driver update profiles and inventories'
+
+    Add-Endpoint 'DeviceManagementScripts' '/deviceManagement/deviceManagementScripts' $scripts 'Windows PowerShell platform scripts'
+    Add-Endpoint 'DeviceShellScripts' '/deviceManagement/deviceShellScripts' $scripts 'macOS and Linux platform shell scripts' -Optional
+    Add-Endpoint 'DeviceCustomAttributeShellScripts' '/deviceManagement/deviceCustomAttributeShellScripts' $scripts 'macOS custom attribute shell scripts' -Optional
+    Add-Endpoint 'DeviceHealthScripts' '/deviceManagement/deviceHealthScripts' $scripts 'Intune Remediations (proactive remediation scripts)'
+    Add-Endpoint 'RoleScopeTags' '/deviceManagement/roleScopeTags' 'DeviceManagementRBAC.Read.All' 'RBAC scope tag display names'
+    Add-Endpoint 'HardwareConfigurations' '/deviceManagement/hardwareConfigurations' $config 'Hardware / BIOS configurations' -Optional
+    Add-Endpoint 'InventoryPolicies' '/deviceManagement/inventoryPolicies' $config 'Properties catalog (device inventory) policies' -Optional
+    Add-Endpoint 'AssignmentFilters' '/deviceManagement/assignmentFilters' $config 'Intune assignment filters'
+    Add-Endpoint 'EvaluateAssignmentFilter' '/deviceManagement/evaluateAssignmentFilter' @($config, $managed) 'Server-side assignment filter evaluation'
+
+    Add-Endpoint 'MobileApps' '/deviceAppManagement/mobileApps' $apps 'Managed applications, assignments, and Win32 scripts'
+    Add-Endpoint 'MobileAppRelationships' '/deviceAppManagement/mobileAppRelationships' $apps 'Application supersedence and dependency graph' -Optional -Fallbacks '/deviceAppManagement/mobileApps/{0}/relationships'
+    Add-Endpoint 'MobileAppConfigurations' '/deviceAppManagement/mobileAppConfigurations' $apps 'App Configuration policies (managed devices)'
+    Add-Endpoint 'TargetedManagedAppConfigurations' '/deviceAppManagement/targetedManagedAppConfigurations' $apps 'App Configuration policies (managed apps)'
+    Add-Endpoint 'IosManagedAppProtections' '/deviceAppManagement/iosManagedAppProtections' $apps 'App Protection policies (iOS/iPadOS)' -Optional
+    Add-Endpoint 'AndroidManagedAppProtections' '/deviceAppManagement/androidManagedAppProtections' $apps 'App Protection policies (Android)' -Optional
+    Add-Endpoint 'WindowsManagedAppProtections' '/deviceAppManagement/windowsManagedAppProtections' $apps 'App Protection policies (Windows / Edge)' -Optional
+    Add-Endpoint 'MdmWindowsInformationProtectionPolicies' '/deviceAppManagement/mdmWindowsInformationProtectionPolicies' $apps 'Legacy Windows Information Protection (with enrollment)' -Optional
+    Add-Endpoint 'WindowsInformationProtectionPolicies' '/deviceAppManagement/windowsInformationProtectionPolicies' $apps 'Legacy Windows Information Protection (without enrollment)' -Optional
+    Add-Endpoint 'WdacSupplementalPolicies' '/deviceAppManagement/wdacSupplementalPolicies' @($apps, $config) 'App Control (WDAC) supplemental policies' -Optional
+    Add-Endpoint 'PolicySets' '/deviceAppManagement/policySets' @($apps, $config) 'Intune Policy Sets for assignment source name resolution' -Optional
+    Add-Endpoint 'IosLobAppProvisioningConfigurations' '/deviceAppManagement/iosLobAppProvisioningConfigurations' $apps 'iOS LOB app provisioning profiles' -Optional
+    Add-Endpoint 'ManagedEBooks' '/deviceAppManagement/managedEBooks' $apps 'Managed e-books' -Optional
+    Add-Endpoint 'ManagedAppRegistrations' '/deviceAppManagement/managedAppRegistrations' $apps 'MAM app registrations' -Optional -Fallbacks '/users/{0}/managedAppRegistrations'
+
+    Add-Endpoint 'DeviceEnrollmentConfigurations' '/deviceManagement/deviceEnrollmentConfigurations' $service 'ESP, Windows Hello, enrollment platform restrictions, device limits'
+    Add-Endpoint 'WindowsAutopilotDeploymentProfiles' '/deviceManagement/windowsAutopilotDeploymentProfiles' $service 'Windows Autopilot deployment profiles'
+    Add-Endpoint 'WindowsAutopilotDeviceIdentities' '/deviceManagement/windowsAutopilotDeviceIdentities' $service 'Windows Autopilot registered device records'
+    Add-Endpoint 'AndroidDeviceOwnerEnrollmentProfiles' '/deviceManagement/androidDeviceOwnerEnrollmentProfiles' $service 'Android Enterprise corporate-owned enrollment profiles' -Optional
+    Add-Endpoint 'AppleUserInitiatedEnrollmentProfiles' '/deviceManagement/appleUserInitiatedEnrollmentProfiles' $service 'Apple enrollment type profiles' -Optional
+    Add-Endpoint 'DepOnboardingSettings' '/deviceManagement/depOnboardingSettings' $service 'Apple Automated Device Enrollment (ADE/DEP) tokens and profiles' -Optional
+    Add-Endpoint 'IntuneBrandingProfiles' '/deviceManagement/intuneBrandingProfiles' @($service, $config) 'Company Portal branding profiles' -Optional
+    Add-Endpoint 'TermsAndConditions' '/deviceManagement/termsAndConditions' @($service, $config) 'Intune Terms and Conditions' -Optional
+    Add-Endpoint 'EmbeddedSIMActivationCodePools' '/deviceManagement/embeddedSIMActivationCodePools' $service 'eSIM activation code pools' -Optional
+    Add-Endpoint 'ZebraFotaDeployments' '/deviceManagement/zebraFotaDeployments' $service 'Zebra FOTA firmware deployments' -Optional
+
+    Add-Endpoint 'ManagedDevices' '/deviceManagement/managedDevices' $managed 'Intune managed devices and per-device state navigations'
+    Add-Endpoint 'ReportsExportJobs' '/deviceManagement/reports/exportJobs' @($managed, $config) 'Intune asynchronous report export jobs'
+    Add-Endpoint 'ReportsConfigPoliciesForDevice' '/deviceManagement/reports/getConfigurationPoliciesReportForDevice' @($managed, $config) 'Per-device policy configuration status report'
+    Add-Endpoint 'ReportsDeviceCompliance' '/deviceManagement/reports/getDevicePoliciesComplianceReport' @($managed, $config) 'Per-device policy compliance status report'
+    Add-Endpoint 'ReportsConfigSettings' '/deviceManagement/reports/getConfigurationSettingsReport' @($managed, $config) 'Per-policy failing setting report'
+    Add-Endpoint 'UserMobileAppIntentAndStates' '/users/{0}/mobileAppIntentAndStates' @($apps, $managed) 'Per-user reported app intent and install states' -Optional
+    Add-Endpoint 'UserManagedAppRegistrations' '/users/{0}/managedAppRegistrations' $apps 'Per-user MAM app registrations' -Optional -Fallbacks '/deviceAppManagement/managedAppRegistrations'
+
+    Add-Endpoint 'CloudPcProvisioningPolicies' '/deviceManagement/virtualEndpoint/provisioningPolicies' 'CloudPC.Read.All' 'Windows 365 Cloud PC provisioning policies' -Optional
+    Add-Endpoint 'CloudPcUserSettings' '/deviceManagement/virtualEndpoint/userSettings' 'CloudPC.Read.All' 'Windows 365 Cloud PC user settings' -Optional
+    Add-Endpoint 'CloudPCs' '/deviceManagement/virtualEndpoint/cloudPCs' 'CloudPC.Read.All' 'Windows 365 Cloud PC records' -Optional
+
+    $endpoints
 }
 
 function Get-LensEndpointUri {
@@ -1228,7 +973,7 @@ function Connect-LensGraph {
             if ($wantOmaReadWrite -and $scopesToRequest -notcontains 'DeviceManagementConfiguration.ReadWrite.All') {
                 $scopesToRequest += 'DeviceManagementConfiguration.ReadWrite.All'
             }
-            $extraLabels = [System.Collections.Generic.List[string]]::new()
+            $extraLabels = [List[string]]::new()
             if ($wantOmaReadWrite)                  { [void]$extraLabels.Add('OMA-URI decryption') }
             if ([bool]$script:IncludeCloudPc)         { [void]$extraLabels.Add('Cloud PC') }
             if ([bool]$script:IncludeConditionalAccess) { [void]$extraLabels.Add('Conditional Access') }
@@ -1838,8 +1583,8 @@ if ([int]::TryParse([string]$env:INTUNELENS_STREAM_TIMEOUT, [ref]$streamTimeoutO
 $script:StreamTimeouts = @{}   # report endpoint -> downloads that timed out this run
 $script:StreamInThread = $true   # $false once a thread job cannot use the sign-in
 $script:StreamUnavailableLogged = $false
-$script:AbandonedStreamJobs = [System.Collections.Generic.List[object]]::new()
-$script:AbandonedStreamFiles = [System.Collections.Generic.List[string]]::new()
+$script:AbandonedStreamJobs = [List[object]]::new()
+$script:AbandonedStreamFiles = [List[string]]::new()
 
 function Clear-LensAbandonedStreamJobs {
     # Prune completed/stopped/failed abandoned stream jobs and sweep unlocked temp files so they do not leak.
@@ -1968,9 +1713,9 @@ function Get-LensPaged {
         [string[]]$VisitedLinks = @(),
         [string]$CollectionUri
     )
-    $items = [System.Collections.Generic.List[object]]::new()
+    $items = [List[object]]::new()
     $seen = 0
-    $visited = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $visited = [HashSet[string]]::new([StringComparer]::Ordinal)
     $normalize = { param([string]$Link) $Link -replace '^https://[^/]+/', '' -replace '^/?(beta|v1\.0)/', '' -replace '^/', '' }
     foreach ($link in $VisitedLinks) { [void]$visited.Add((& $normalize $link)) }
     if (-not $CollectionUri) { $CollectionUri = $Uri }
@@ -2218,8 +1963,8 @@ function Invoke-LensBatch {
     }
     $out = @{}
     $meta = @{}
-    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $pending = [System.Collections.Generic.List[string]]::new()
+    $seen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $pending = [List[string]]::new()
     foreach ($u in @($Urls)) { if ($u -and $seen.Add($u)) { $pending.Add($u) } }
     $total = $pending.Count
     $throttled = @{}
@@ -2227,12 +1972,12 @@ function Invoke-LensBatch {
     try {
         while ($pending.Count) {
             $roundUrls = $pending.Count
-            $chunks = [System.Collections.Generic.List[object]]::new()
+            $chunks = [List[object]]::new()
             for ($i = 0; $i -lt $pending.Count; $i += $ChunkSize) {
                 $chunks.Add([string[]]$pending.GetRange($i, [math]::Min($ChunkSize, $pending.Count - $i)).ToArray())
             }
             Add-LensTelemetryMetric -BatchRounds 1 -BatchedCalls $roundUrls
-            $pending = [System.Collections.Generic.List[string]]::new()
+            $pending = [List[string]]::new()
             $bodies = @(foreach ($chunk in $chunks) {
                     @{ requests = @(for ($j = 0; $j -lt $chunk.Count; $j++) {
                                 $req = @{ id = [string]$j; method = 'GET'; url = $chunk[$j] }
@@ -2251,8 +1996,8 @@ function Invoke-LensBatch {
                 Write-LensProgress -Id 8 -Activity $Activity -Status ("{0}/{1}" -f $done, $total) -Percent ([int](100 * $done / [math]::Max(1, $total))) -Force
             }
             $results = Send-LensBatchPayloads -Bodies $bodies -OnResult $onResult
-            $again = [System.Collections.Generic.List[string]]::new()
-            $alone = [System.Collections.Generic.List[string]]::new()
+            $again = [List[string]]::new()
+            $alone = [List[string]]::new()
             $wait = 0.0
             for ($c = 0; $c -lt $chunks.Count; $c++) {
                 $chunk = $chunks[$c]; $res = $results[$c]
@@ -2277,7 +2022,7 @@ function Invoke-LensBatch {
                     foreach ($u in $chunk) { $alone.Add($u) }
                     continue
                 }
-                $answered = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                $answered = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
                 foreach ($r in @($res.Response['responses'])) {
                     $idx = -1
                     if (-not ($r -is [System.Collections.IDictionary]) -or -not [int]::TryParse([string]$r['id'], [ref]$idx) -or $idx -lt 0 -or $idx -ge $chunk.Count) { continue }
@@ -2453,13 +2198,13 @@ function Get-LensItemsWithAssignments {
 
 #region ---------- read problems & graph diagnostics -----------------------------------------------------
 
-$script:ReadProblems = New-Object System.Collections.Generic.List[string]
+$script:ReadProblems = [List[string]]::new()
 $script:ReadProblemKeys = @{}
 
 function Remove-LensKeys {
     # Copies of hashtables without the named keys (e.g. '@odata.context'). Nulls are dropped.
     param($Items, [string[]]$Keys)
-    $out = [System.Collections.Generic.List[object]]::new()
+    $out = [List[object]]::new()
     foreach ($it in @($Items)) {
         if ($null -eq $it) { continue }
         if ($it -isnot [System.Collections.IDictionary]) { [void]$out.Add($it); continue }
@@ -2562,7 +2307,7 @@ function ConvertFrom-ReportGrid {
             if (-not $cn) { $cn = [string]$c }
             $cols += $cn
         }
-        $rows = [System.Collections.Generic.List[object]]::new()
+        $rows = [List[object]]::new()
         foreach ($v in @($values)) {
             $row = [ordered]@{}
             $arr = @($v)
@@ -2575,7 +2320,7 @@ function ConvertFrom-ReportGrid {
     $val = Get-Prop $Response 'value'
     if ($null -ne $val) {
         if ($val -is [string]) { return ConvertFrom-ReportGrid -Response $val }
-        $out = [System.Collections.Generic.List[object]]::new()
+        $out = [List[object]]::new()
         foreach ($item in @($val)) {
             if ($item -is [System.Collections.IDictionary]) { [void]$out.Add([pscustomobject]$item) } else { [void]$out.Add($item) }
         }
@@ -2827,7 +2572,7 @@ function Remove-JsonNoise {
         return $o
     }
     if ($Value -is [System.Collections.IEnumerable] -and $Value -isnot [string]) {
-        $arr = [System.Collections.Generic.List[object]]::new()
+        $arr = [List[object]]::new()
         foreach ($e in $Value) { [void]$arr.Add((Remove-JsonNoise -Value $e -Depth ($Depth + 1) -FreeFormKeys:$FreeFormKeys)) }
         return , $arr.ToArray()
     }
@@ -3438,175 +3183,171 @@ $script:CspMapPua = @{ deviceDefault = $null; disable = '0'; enable = '1'; audit
 $script:CspMapPinChar = @{ allowed = '0'; required = '1'; disallowed = '2' }
 $script:CspMapDfci = @{ none = $null; disabled = '0'; enabled = '1' }
 
-$script:LegacyToCspBridge = @{
+$script:LegacyToCspBridge = & {
+    $bridge = @{}
+    function Add-CspMapping {
+        param([string]$Property, [string]$Path, $Normalizer, [switch]$Intent)
+        $entry = @{ Csp = "x:csp:./device/vendor/msft/$Path" }
+        if ($Normalizer -is [hashtable]) { $entry.Map = $Normalizer }
+        else { $entry.Mode = $Normalizer }
+        $bridge.Add("$family/$Property", $entry)
+        if ($Intent) {
+            # Legacy intent IDs use underscores for nested properties.
+            $bridge.Add("intent:deviceConfiguration--${family}_$($Property.Replace('.', '_'))", $entry)
+        }
+    }
+
     # --- windows10EndpointProtectionConfiguration (BitLocker, Defender AV/ASR, Firewall, AppLocker/WDAC, SmartScreen) ---
-    'windows10EndpointProtectionConfiguration/bitLockerEncryptDevice'                                      = @{ Csp = 'x:csp:./device/vendor/msft/bitlocker/requiredeviceencryption'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/bitLockerDisableWarningForOtherDiskEncryption'               = @{ Csp = 'x:csp:./device/vendor/msft/bitlocker/allowwarningforotherdiskencryption'; Mode = 'invertBool' }
-    'windows10EndpointProtectionConfiguration/bitLockerEnableStorageCardEncryptionOnMobile'                = @{ Csp = 'x:csp:./device/vendor/msft/bitlocker/requirestoragecardencryption'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/bitLockerSystemDrivePolicy.startupAuthenticationRequired'    = @{ Csp = 'x:csp:./device/vendor/msft/bitlocker/systemdrivesrequirestartupauthentication'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/bitLockerSystemDrivePolicy.minimumPinLength'                 = @{ Csp = 'x:csp:./device/vendor/msft/bitlocker/systemdrivesminimumpinlength'; Mode = 'int' }
-    'windows10EndpointProtectionConfiguration/bitLockerSystemDrivePolicy.encryptionMethod'                 = @{ Csp = 'x:csp:./device/vendor/msft/bitlocker/encryptionmethodbydrivetype'; Map = @{ aesCbc128 = '3'; aesCbc256 = '4'; xtsAes128 = '6'; xtsAes256 = '7' } }
-    'windows10EndpointProtectionConfiguration/bitLockerRemovableDrivePolicy.requireEncryptionForWriteAccess' = @{ Csp = 'x:csp:./device/vendor/msft/bitlocker/removabledrivesconfigurewriteaccess'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/bitLockerFixedDrivePolicy.requireEncryptionForWriteAccess'   = @{ Csp = 'x:csp:./device/vendor/msft/bitlocker/fixeddrivesrequireencryption'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/defenderGuardMyFoldersType'                                  = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/enablecontrolledfolderaccess'; Map = $script:CspMapCfa }
-    'windows10EndpointProtectionConfiguration/defenderGuardedFoldersAllowedAppPaths'                       = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/controlledfolderaccessallowedapplications'; Mode = 'list' }
-    'windows10EndpointProtectionConfiguration/defenderAdditionalGuardedFolders'                            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/controlledfolderaccessprotectedfolders'; Mode = 'list' }
-    'windows10EndpointProtectionConfiguration/defenderAttackSurfaceReductionExcludedPaths'                 = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/attacksurfacereductiononlyexclusions'; Mode = 'list' }
-    'windows10EndpointProtectionConfiguration/defenderSecurityCenterBlockExploitProtectionOverride'        = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowexploitprotectionoverride'; Mode = 'invertBool' }
-    'windows10EndpointProtectionConfiguration/defenderBlockCredentialStealing'                             = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/attacksurfacereductionrules_blockcredentialstealingfromwindowslsass'; Map = $script:CspMapAsr }
-    'windows10EndpointProtectionConfiguration/defenderAdobeReaderLaunchChildProcess'                       = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/attacksurfacereductionrules_blockadobereaderfromcreatingchildprocesses'; Map = $script:CspMapAsr }
-    'windows10EndpointProtectionConfiguration/defenderOfficeAppsExecutableContentCreationOrLaunch'         = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/attacksurfacereductionrules_blockallofficeapplicationsfromcreatingchildprocesses'; Map = $script:CspMapAsr }
-    'windows10EndpointProtectionConfiguration/defenderOfficeAppsOtherProcessInjection'                     = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/attacksurfacereductionrules_blockofficeapplicationsfrominjectingcode'; Map = $script:CspMapAsr }
-    'windows10EndpointProtectionConfiguration/defenderOfficeCommunicationAppsLaunchChildProcess'           = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/attacksurfacereductionrules_blockofficecommunicationappfromcreatingchildprocesses'; Map = $script:CspMapAsr }
-    'windows10EndpointProtectionConfiguration/defenderScriptDownloadedPayloadExecution'                    = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/attacksurfacereductionrules_blockjavascriptorvbscriptfromlaunchingdownloadedexecutablecontent'; Map = $script:CspMapAsr }
-    'windows10EndpointProtectionConfiguration/defenderScriptObfuscatedMacroCode'                           = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/attacksurfacereductionrules_blockexecutionofpotentiallyobfuscatedscripts'; Map = $script:CspMapAsr }
-    'windows10EndpointProtectionConfiguration/firewallBlockStatefulFTP'                                    = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/global/disablestatefulftp'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/firewallProfileDomain.firewallEnabled'                       = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/domainprofile/enablefirewall'; Map = $script:CspMapFwState }
-    'windows10EndpointProtectionConfiguration/firewallProfileDomain.stealthModeBlocked'                    = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/domainprofile/disablestealthmode'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/firewallProfileDomain.incomingTrafficBlocked'                = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/domainprofile/shielded'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/firewallProfilePrivate.firewallEnabled'                      = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/privateprofile/enablefirewall'; Map = $script:CspMapFwState }
-    'windows10EndpointProtectionConfiguration/firewallProfilePrivate.stealthModeBlocked'                   = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/privateprofile/disablestealthmode'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/firewallProfilePublic.firewallEnabled'                       = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/publicprofile/enablefirewall'; Map = $script:CspMapFwState }
-    'windows10EndpointProtectionConfiguration/firewallProfilePublic.stealthModeBlocked'                    = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/publicprofile/disablestealthmode'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/smartScreenEnableInShell'                                    = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/smartscreen/enablesmartscreeninshell'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/smartScreenBlockOverrideForFiles'                            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/smartscreen/preventoverrideforfilesinshell'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/appLockerApplicationControl'                                 = @{ Csp = 'x:csp:./device/vendor/msft/applocker/applicationlaunchrestrictions/codeintegrity/policy'; Map = @{ notConfigured = $null; enforceComponentsAndStoreApps = '1'; auditComponentsAndStoreApps = '2'; enforceComponentsStoreAppsAndSmartlocker = '3'; auditComponentsStoreAppsAndSmartlocker = '4' } }
-    'windows10EndpointProtectionConfiguration/applicationGuardEnabled'                                     = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/windowsdefenderapplicationguard/allowwindowsdefenderapplicationguard'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/applicationGuardAllowPersistence'                            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/windowsdefenderapplicationguard/allowpersistence'; Mode = 'bool01' }
-    'windows10EndpointProtectionConfiguration/applicationGuardForceAuditing'                               = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/windowsdefenderapplicationguard/auditingenabled'; Mode = 'bool01' }
+    $family = 'windows10EndpointProtectionConfiguration'
+    Add-CspMapping 'bitLockerEncryptDevice' 'bitlocker/requiredeviceencryption' 'bool01' -Intent
+    Add-CspMapping 'bitLockerDisableWarningForOtherDiskEncryption' 'bitlocker/allowwarningforotherdiskencryption' 'invertBool'
+    Add-CspMapping 'bitLockerEnableStorageCardEncryptionOnMobile' 'bitlocker/requirestoragecardencryption' 'bool01'
+    Add-CspMapping 'bitLockerSystemDrivePolicy.startupAuthenticationRequired' 'bitlocker/systemdrivesrequirestartupauthentication' 'bool01'
+    Add-CspMapping 'bitLockerSystemDrivePolicy.minimumPinLength' 'bitlocker/systemdrivesminimumpinlength' 'int'
+    Add-CspMapping 'bitLockerSystemDrivePolicy.encryptionMethod' 'bitlocker/encryptionmethodbydrivetype' @{ aesCbc128 = '3'; aesCbc256 = '4'; xtsAes128 = '6'; xtsAes256 = '7' }
+    Add-CspMapping 'bitLockerRemovableDrivePolicy.requireEncryptionForWriteAccess' 'bitlocker/removabledrivesconfigurewriteaccess' 'bool01'
+    Add-CspMapping 'bitLockerFixedDrivePolicy.requireEncryptionForWriteAccess' 'bitlocker/fixeddrivesrequireencryption' 'bool01'
+    Add-CspMapping 'defenderGuardMyFoldersType' 'policy/config/defender/enablecontrolledfolderaccess' $script:CspMapCfa -Intent
+    Add-CspMapping 'defenderGuardedFoldersAllowedAppPaths' 'policy/config/defender/controlledfolderaccessallowedapplications' 'list'
+    Add-CspMapping 'defenderAdditionalGuardedFolders' 'policy/config/defender/controlledfolderaccessprotectedfolders' 'list'
+    Add-CspMapping 'defenderAttackSurfaceReductionExcludedPaths' 'policy/config/defender/attacksurfacereductiononlyexclusions' 'list'
+    Add-CspMapping 'defenderSecurityCenterBlockExploitProtectionOverride' 'policy/config/defender/allowexploitprotectionoverride' 'invertBool'
+    Add-CspMapping 'defenderBlockCredentialStealing' 'policy/config/defender/attacksurfacereductionrules_blockcredentialstealingfromwindowslsass' $script:CspMapAsr
+    Add-CspMapping 'defenderAdobeReaderLaunchChildProcess' 'policy/config/defender/attacksurfacereductionrules_blockadobereaderfromcreatingchildprocesses' $script:CspMapAsr
+    Add-CspMapping 'defenderOfficeAppsExecutableContentCreationOrLaunch' 'policy/config/defender/attacksurfacereductionrules_blockallofficeapplicationsfromcreatingchildprocesses' $script:CspMapAsr
+    Add-CspMapping 'defenderOfficeAppsOtherProcessInjection' 'policy/config/defender/attacksurfacereductionrules_blockofficeapplicationsfrominjectingcode' $script:CspMapAsr
+    Add-CspMapping 'defenderOfficeCommunicationAppsLaunchChildProcess' 'policy/config/defender/attacksurfacereductionrules_blockofficecommunicationappfromcreatingchildprocesses' $script:CspMapAsr
+    Add-CspMapping 'defenderScriptDownloadedPayloadExecution' 'policy/config/defender/attacksurfacereductionrules_blockjavascriptorvbscriptfromlaunchingdownloadedexecutablecontent' $script:CspMapAsr
+    Add-CspMapping 'defenderScriptObfuscatedMacroCode' 'policy/config/defender/attacksurfacereductionrules_blockexecutionofpotentiallyobfuscatedscripts' $script:CspMapAsr
+    Add-CspMapping 'firewallBlockStatefulFTP' 'firewall/mdmstore/global/disablestatefulftp' 'bool01' -Intent
+    Add-CspMapping 'firewallProfileDomain.firewallEnabled' 'firewall/mdmstore/domainprofile/enablefirewall' $script:CspMapFwState -Intent
+    Add-CspMapping 'firewallProfileDomain.stealthModeBlocked' 'firewall/mdmstore/domainprofile/disablestealthmode' 'bool01'
+    Add-CspMapping 'firewallProfileDomain.incomingTrafficBlocked' 'firewall/mdmstore/domainprofile/shielded' 'bool01'
+    Add-CspMapping 'firewallProfilePrivate.firewallEnabled' 'firewall/mdmstore/privateprofile/enablefirewall' $script:CspMapFwState -Intent
+    Add-CspMapping 'firewallProfilePrivate.stealthModeBlocked' 'firewall/mdmstore/privateprofile/disablestealthmode' 'bool01'
+    Add-CspMapping 'firewallProfilePublic.firewallEnabled' 'firewall/mdmstore/publicprofile/enablefirewall' $script:CspMapFwState -Intent
+    Add-CspMapping 'firewallProfilePublic.stealthModeBlocked' 'firewall/mdmstore/publicprofile/disablestealthmode' 'bool01'
+    Add-CspMapping 'smartScreenEnableInShell' 'policy/config/smartscreen/enablesmartscreeninshell' 'bool01' -Intent
+    Add-CspMapping 'smartScreenBlockOverrideForFiles' 'policy/config/smartscreen/preventoverrideforfilesinshell' 'bool01' -Intent
+    Add-CspMapping 'appLockerApplicationControl' 'applocker/applicationlaunchrestrictions/codeintegrity/policy' @{ notConfigured = $null; enforceComponentsAndStoreApps = '1'; auditComponentsAndStoreApps = '2'; enforceComponentsStoreAppsAndSmartlocker = '3'; auditComponentsStoreAppsAndSmartlocker = '4' }
+    Add-CspMapping 'applicationGuardEnabled' 'policy/config/windowsdefenderapplicationguard/allowwindowsdefenderapplicationguard' 'bool01'
+    Add-CspMapping 'applicationGuardAllowPersistence' 'policy/config/windowsdefenderapplicationguard/allowpersistence' 'bool01'
+    Add-CspMapping 'applicationGuardForceAuditing' 'policy/config/windowsdefenderapplicationguard/auditingenabled' 'bool01'
 
     # --- windows10GeneralConfiguration (Defender, Cortana, Telemetry, Edge, Password/Lockscreen, USB/Storage, Bluetooth/Camera, Accounts) ---
-    'windows10GeneralConfiguration/defenderRequireRealTimeMonitoring'                                      = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowrealtimemonitoring'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/defenderRequireBehaviorMonitoring'                                      = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowbehaviormonitoring'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/defenderRequireCloudProtection'                                         = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowcloudprotection'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/defenderRequireNetworkInspectionSystem'                                 = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowintrusionpreventionsystem'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/defenderScanArchiveFiles'                                               = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowarchivescanning'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/defenderScanDownloads'                                                  = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowioavprotection'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/defenderScanIncomingMail'                                               = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowemailscanning'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/defenderScanMappedNetworkDrivesDuringFullScan'                          = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowfullscanonmappednetworkdrives'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/defenderScanNetworkFiles'                                               = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowscanningnetworkfiles'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/defenderScanRemovableDrivesDuringFullScan'                              = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowfullscanremovabledrivescanning'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/defenderScanScriptsLoadedInInternetExplorer'                            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowscriptscanning'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/defenderScanMaxCpu'                                                     = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/avgcpuloadfactor'; Mode = 'int' }
-    'windows10GeneralConfiguration/defenderDaysBeforeDeletingQuarantinedMalware'                           = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/daystoretaincleanedmalware'; Mode = 'int' }
-    'windows10GeneralConfiguration/defenderSignatureUpdateIntervalInHours'                                 = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/signatureupdateinterval'; Mode = 'int' }
-    'windows10GeneralConfiguration/defenderBlockEndUserAccess'                                             = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowuseruiaccess'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/defenderFilesAndFoldersToExclude'                                       = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/excludedpaths'; Mode = 'list' }
-    'windows10GeneralConfiguration/defenderFileExtensionsToExclude'                                        = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/excludedextensions'; Mode = 'list' }
-    'windows10GeneralConfiguration/defenderProcessesToExclude'                                             = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/excludedprocesses'; Mode = 'list' }
-    'windows10GeneralConfiguration/defenderMonitorFileActivity'                                            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/realtimescandirection'; Map = @{ userDefined = $null; monitorAllFiles = '0'; monitorIncomingFilesOnly = '1'; monitorOutgoingFilesOnly = '2' } }
-    'windows10GeneralConfiguration/defenderPromptForSampleSubmission'                                      = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/submitsamplesconsent'; Map = @{ userDefined = $null; alwaysPrompt = '0'; sendSafeSamplesAutomatically = '1'; neverSendData = '2'; sendAllDataWithoutPrompting = '3' } }
-    'windows10GeneralConfiguration/defenderCloudBlockLevel'                                                = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/cloudblocklevel'; Map = $script:CspMapCloudBlock }
-    'windows10GeneralConfiguration/defenderPotentiallyUnwantedAppAction'                                   = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/puaprotection'; Map = $script:CspMapPua }
-    'windows10GeneralConfiguration/cortanaBlocked'                                                         = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/experience/allowcortana'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/diagnosticsDataSubmissionMode'                                          = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/system/allowtelemetry'; Map = @{ userDefined = $null; none = '0'; basic = '1'; enhanced = '2'; full = '3' } }
-    'windows10GeneralConfiguration/edgeBlocked'                                                            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/browser/allowbrowser'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/edgeBlockDeveloperTools'                                                = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/browser/allowdevelopertools'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/edgeBlockExtensions'                                                    = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/browser/allowextensions'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/edgeBlockInPrivateBrowsing'                                             = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/browser/allowinprivate'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/edgeBlockPasswordManager'                                               = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/browser/allowpasswordmanager'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/edgeBlockPopups'                                                        = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/browser/allowpopups'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/edgeRequireSmartScreen'                                                 = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/browser/allowsmartscreen'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/edgeCookiePolicy'                                                       = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/browser/allowcookies'; Map = @{ userDefined = $null; blockAll = '0'; allow = '1'; blockThirdParty = '2' } }
-    'windows10GeneralConfiguration/passwordRequired'                                                       = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/devicelock/devicepasswordenabled'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/passwordMinimumLength'                                                  = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/devicelock/mindevicepasswordlength'; Mode = 'int' }
-    'windows10GeneralConfiguration/passwordExpirationDays'                                                 = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/devicelock/devicepasswordexpiration'; Mode = 'int' }
-    'windows10GeneralConfiguration/passwordMinutesOfInactivityBeforeScreenTimeout'                         = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/devicelock/maxinactivitytimedevicelock'; Mode = 'int' }
-    'windows10GeneralConfiguration/passwordPreviousPasswordBlockCount'                                     = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/devicelock/devicepasswordhistory'; Mode = 'int' }
-    'windows10GeneralConfiguration/passwordSignInFailureCountBeforeFactoryReset'                           = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/devicelock/maxdevicepasswordfailedattempts'; Mode = 'int' }
-    'windows10GeneralConfiguration/passwordBlockSimple'                                                    = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/devicelock/allowsimpledevicepassword'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/lockScreenBlockToastNotifications'                                      = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/abovelock/allowtoasts'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/lockScreenBlockActionCenterNotifications'                               = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/abovelock/allowactioncenternotifications'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/storageBlockRemovableStorage'                                           = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/storage/removablediskdenywriteaccess'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/usbBlocked'                                                             = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/connectivity/allowusbconnection'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/bluetoothBlocked'                                                       = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/connectivity/allowbluetooth'; Map = @{ 'true' = '0'; 'false' = '2' } }
-    'windows10GeneralConfiguration/cameraBlocked'                                                          = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/camera/allowcamera'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/wiFiBlocked'                                                            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/wifi/allowwifi'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/wiFiBlockAutomaticConnectHotspots'                                      = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/wifi/allowautoconnecttowifisensehotspots'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/wiFiBlockManualConfiguration'                                           = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/wifi/allowmanualwificonfiguration'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/screenCaptureBlocked'                                                   = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/experience/allowscreencapture'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/voiceRecordingBlocked'                                                  = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/system/allowvoicerecording'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/accountsBlockAddingNonMicrosoftAccountEmail'                            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/accounts/allowaddingnonmicrosoftaccountsemail'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/microsoftAccountBlocked'                                                = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/accounts/allowmicrosoftaccountconnection'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/microsoftAccountBlockSettingsSync'                                      = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/experience/allowsyncmysettings'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/windowsStoreBlocked'                                                    = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/applicationmanagement/allowstore'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/windowsStoreBlockAutoUpdate'                                            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/applicationmanagement/allowappstoreautoupdate'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/windowsSpotlightBlocked'                                                = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/experience/allowwindowsspotlight'; Mode = 'invertBool' }
-    'windows10GeneralConfiguration/oneDriveDisableFileSync'                                                = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/system/disableonedrivefilesync'; Mode = 'bool01' }
-    'windows10GeneralConfiguration/smartScreenAppInstallControl'                                           = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/smartscreen/enableappinstallcontrol'; Map = @{ notConfigured = $null; anywhere = '0'; storeOnly = '1'; recommendations = '2'; preferStore = '3' } }
+    $family = 'windows10GeneralConfiguration'
+    Add-CspMapping 'defenderRequireRealTimeMonitoring' 'policy/config/defender/allowrealtimemonitoring' 'bool01' -Intent
+    Add-CspMapping 'defenderRequireBehaviorMonitoring' 'policy/config/defender/allowbehaviormonitoring' 'bool01' -Intent
+    Add-CspMapping 'defenderRequireCloudProtection' 'policy/config/defender/allowcloudprotection' 'bool01' -Intent
+    Add-CspMapping 'defenderRequireNetworkInspectionSystem' 'policy/config/defender/allowintrusionpreventionsystem' 'bool01' -Intent
+    Add-CspMapping 'defenderScanArchiveFiles' 'policy/config/defender/allowarchivescanning' 'bool01' -Intent
+    Add-CspMapping 'defenderScanDownloads' 'policy/config/defender/allowioavprotection' 'bool01' -Intent
+    Add-CspMapping 'defenderScanIncomingMail' 'policy/config/defender/allowemailscanning' 'bool01' -Intent
+    Add-CspMapping 'defenderScanMappedNetworkDrivesDuringFullScan' 'policy/config/defender/allowfullscanonmappednetworkdrives' 'bool01'
+    Add-CspMapping 'defenderScanNetworkFiles' 'policy/config/defender/allowscanningnetworkfiles' 'bool01' -Intent
+    Add-CspMapping 'defenderScanRemovableDrivesDuringFullScan' 'policy/config/defender/allowfullscanremovabledrivescanning' 'bool01'
+    Add-CspMapping 'defenderScanScriptsLoadedInInternetExplorer' 'policy/config/defender/allowscriptscanning' 'bool01'
+    Add-CspMapping 'defenderScanMaxCpu' 'policy/config/defender/avgcpuloadfactor' 'int' -Intent
+    Add-CspMapping 'defenderDaysBeforeDeletingQuarantinedMalware' 'policy/config/defender/daystoretaincleanedmalware' 'int'
+    Add-CspMapping 'defenderSignatureUpdateIntervalInHours' 'policy/config/defender/signatureupdateinterval' 'int'
+    Add-CspMapping 'defenderBlockEndUserAccess' 'policy/config/defender/allowuseruiaccess' 'invertBool'
+    Add-CspMapping 'defenderFilesAndFoldersToExclude' 'policy/config/defender/excludedpaths' 'list' -Intent
+    Add-CspMapping 'defenderFileExtensionsToExclude' 'policy/config/defender/excludedextensions' 'list' -Intent
+    Add-CspMapping 'defenderProcessesToExclude' 'policy/config/defender/excludedprocesses' 'list' -Intent
+    Add-CspMapping 'defenderMonitorFileActivity' 'policy/config/defender/realtimescandirection' @{ userDefined = $null; monitorAllFiles = '0'; monitorIncomingFilesOnly = '1'; monitorOutgoingFilesOnly = '2' }
+    Add-CspMapping 'defenderPromptForSampleSubmission' 'policy/config/defender/submitsamplesconsent' @{ userDefined = $null; alwaysPrompt = '0'; sendSafeSamplesAutomatically = '1'; neverSendData = '2'; sendAllDataWithoutPrompting = '3' }
+    Add-CspMapping 'defenderCloudBlockLevel' 'policy/config/defender/cloudblocklevel' $script:CspMapCloudBlock -Intent
+    Add-CspMapping 'defenderPotentiallyUnwantedAppAction' 'policy/config/defender/puaprotection' $script:CspMapPua -Intent
+    Add-CspMapping 'cortanaBlocked' 'policy/config/experience/allowcortana' 'invertBool'
+    Add-CspMapping 'diagnosticsDataSubmissionMode' 'policy/config/system/allowtelemetry' @{ userDefined = $null; none = '0'; basic = '1'; enhanced = '2'; full = '3' }
+    Add-CspMapping 'edgeBlocked' 'policy/config/browser/allowbrowser' 'invertBool'
+    Add-CspMapping 'edgeBlockDeveloperTools' 'policy/config/browser/allowdevelopertools' 'invertBool'
+    Add-CspMapping 'edgeBlockExtensions' 'policy/config/browser/allowextensions' 'invertBool'
+    Add-CspMapping 'edgeBlockInPrivateBrowsing' 'policy/config/browser/allowinprivate' 'invertBool'
+    Add-CspMapping 'edgeBlockPasswordManager' 'policy/config/browser/allowpasswordmanager' 'invertBool'
+    Add-CspMapping 'edgeBlockPopups' 'policy/config/browser/allowpopups' 'invertBool'
+    Add-CspMapping 'edgeRequireSmartScreen' 'policy/config/browser/allowsmartscreen' 'bool01'
+    Add-CspMapping 'edgeCookiePolicy' 'policy/config/browser/allowcookies' @{ userDefined = $null; blockAll = '0'; allow = '1'; blockThirdParty = '2' }
+    Add-CspMapping 'passwordRequired' 'policy/config/devicelock/devicepasswordenabled' 'invertBool'
+    Add-CspMapping 'passwordMinimumLength' 'policy/config/devicelock/mindevicepasswordlength' 'int'
+    Add-CspMapping 'passwordExpirationDays' 'policy/config/devicelock/devicepasswordexpiration' 'int'
+    Add-CspMapping 'passwordMinutesOfInactivityBeforeScreenTimeout' 'policy/config/devicelock/maxinactivitytimedevicelock' 'int'
+    Add-CspMapping 'passwordPreviousPasswordBlockCount' 'policy/config/devicelock/devicepasswordhistory' 'int'
+    Add-CspMapping 'passwordSignInFailureCountBeforeFactoryReset' 'policy/config/devicelock/maxdevicepasswordfailedattempts' 'int'
+    Add-CspMapping 'passwordBlockSimple' 'policy/config/devicelock/allowsimpledevicepassword' 'invertBool'
+    Add-CspMapping 'lockScreenBlockToastNotifications' 'policy/config/abovelock/allowtoasts' 'invertBool'
+    Add-CspMapping 'lockScreenBlockActionCenterNotifications' 'policy/config/abovelock/allowactioncenternotifications' 'invertBool'
+    Add-CspMapping 'storageBlockRemovableStorage' 'policy/config/storage/removablediskdenywriteaccess' 'bool01'
+    Add-CspMapping 'usbBlocked' 'policy/config/connectivity/allowusbconnection' 'invertBool'
+    Add-CspMapping 'bluetoothBlocked' 'policy/config/connectivity/allowbluetooth' @{ 'true' = '0'; 'false' = '2' }
+    Add-CspMapping 'cameraBlocked' 'policy/config/camera/allowcamera' 'invertBool'
+    Add-CspMapping 'wiFiBlocked' 'policy/config/wifi/allowwifi' 'invertBool'
+    Add-CspMapping 'wiFiBlockAutomaticConnectHotspots' 'policy/config/wifi/allowautoconnecttowifisensehotspots' 'invertBool'
+    Add-CspMapping 'wiFiBlockManualConfiguration' 'policy/config/wifi/allowmanualwificonfiguration' 'invertBool'
+    Add-CspMapping 'screenCaptureBlocked' 'policy/config/experience/allowscreencapture' 'invertBool'
+    Add-CspMapping 'voiceRecordingBlocked' 'policy/config/system/allowvoicerecording' 'invertBool'
+    Add-CspMapping 'accountsBlockAddingNonMicrosoftAccountEmail' 'policy/config/accounts/allowaddingnonmicrosoftaccountsemail' 'invertBool'
+    Add-CspMapping 'microsoftAccountBlocked' 'policy/config/accounts/allowmicrosoftaccountconnection' 'invertBool'
+    Add-CspMapping 'microsoftAccountBlockSettingsSync' 'policy/config/experience/allowsyncmysettings' 'invertBool'
+    Add-CspMapping 'windowsStoreBlocked' 'policy/config/applicationmanagement/allowstore' 'invertBool'
+    Add-CspMapping 'windowsStoreBlockAutoUpdate' 'policy/config/applicationmanagement/allowappstoreautoupdate' 'invertBool'
+    Add-CspMapping 'windowsSpotlightBlocked' 'policy/config/experience/allowwindowsspotlight' 'invertBool'
+    Add-CspMapping 'oneDriveDisableFileSync' 'policy/config/system/disableonedrivefilesync' 'bool01'
+    Add-CspMapping 'smartScreenAppInstallControl' 'policy/config/smartscreen/enableappinstallcontrol' @{ notConfigured = $null; anywhere = '0'; storeOnly = '1'; recommendations = '2'; preferStore = '3' }
 
     # --- windowsUpdateForBusinessConfiguration (Deferrals, Active Hours, AutoUpdate, Delivery Optimization) ---
-    'windowsUpdateForBusinessConfiguration/automaticUpdateMode'                                            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/allowautoupdate'; Map = @{ userDefined = $null; windowsDefault = '0'; notifyDownload = '1'; autoInstallAtMaintenanceTime = '2'; autoInstallAndRebootAtMaintenanceTime = '3'; autoInstallAndRebootAtScheduledTime = '4'; autoInstallAndRebootWithoutEndUserControl = '5' } }
-    'windowsUpdateForBusinessConfiguration/businessReadyUpdatesOnly'                                       = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/branchreadinesslevel'; Map = @{ userDefined = $null; windowsInsiderBuildFast = '2'; windowsInsiderBuildSlow = '4'; windowsInsiderBuildRelease = '8'; all = '16'; businessReadyOnly = '32' } }
-    'windowsUpdateForBusinessConfiguration/deliveryOptimizationMode'                                       = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/deliveryoptimization/dodownloadmode'; Map = @{ userDefined = $null; httpOnly = '0'; httpWithPeeringNat = '1'; httpWithPeeringPrivateGroup = '2'; httpWithInternetPeering = '3'; simpleDownload = '99'; bypassMode = '100' } }
-    'windowsUpdateForBusinessConfiguration/featureUpdatesDeferralPeriodInDays'                             = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/deferfeatureupdatesperiodindays'; Mode = 'int' }
-    'windowsUpdateForBusinessConfiguration/featureUpdatesPaused'                                           = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/pausefeatureupdates'; Mode = 'bool01' }
-    'windowsUpdateForBusinessConfiguration/qualityUpdatesDeferralPeriodInDays'                             = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/deferqualityupdatesperiodindays'; Mode = 'int' }
-    'windowsUpdateForBusinessConfiguration/qualityUpdatesPaused'                                           = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/pausequalityupdates'; Mode = 'bool01' }
-    'windowsUpdateForBusinessConfiguration/microsoftUpdateServiceAllowed'                                  = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/allowmuupdateservice'; Mode = 'bool01' }
-    'windowsUpdateForBusinessConfiguration/driversExcluded'                                                = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/excludewudriversinqualityupdate'; Mode = 'bool01' }
-    'windowsUpdateForBusinessConfiguration/activeHoursStart'                                               = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/activehoursstart'; Mode = 'hourInt' }
-    'windowsUpdateForBusinessConfiguration/activeHoursEnd'                                                 = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/activehoursend'; Mode = 'hourInt' }
-    'windowsUpdateForBusinessConfiguration/deadlineForFeatureUpdatesInDays'                                = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/configuredeadlineforfeatureupdates'; Mode = 'int' }
-    'windowsUpdateForBusinessConfiguration/deadlineForQualityUpdatesInDays'                                = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/configuredeadlineforqualityupdates'; Mode = 'int' }
-    'windowsUpdateForBusinessConfiguration/deadlineGracePeriodInDays'                                      = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/configuredeadlinegraceperiod'; Mode = 'int' }
-    'windowsUpdateForBusinessConfiguration/userPauseAccess'                                                = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/setdisablepauseuxaccess'; Map = @{ notConfigured = $null; enabled = '0'; disabled = '1' } }
-    'windowsUpdateForBusinessConfiguration/userWindowsUpdateScanAccess'                                    = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/setdisableuxwuaccess'; Map = @{ notConfigured = $null; enabled = '0'; disabled = '1' } }
-    'windowsUpdateForBusinessConfiguration/updateNotificationLevel'                                        = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/updatenotificationlevel'; Map = @{ notConfigured = $null; defaultNotifications = '0'; restartWarningsOnly = '1'; disableAllNotifications = '2' } }
-    'windowsUpdateForBusinessConfiguration/autoRestartNotificationDismissal'                               = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/update/autorestartnotificationdismissal'; Map = @{ notConfigured = $null; automatic = '1'; user = '2' } }
+    $family = 'windowsUpdateForBusinessConfiguration'
+    Add-CspMapping 'automaticUpdateMode' 'policy/config/update/allowautoupdate' @{ userDefined = $null; windowsDefault = '0'; notifyDownload = '1'; autoInstallAtMaintenanceTime = '2'; autoInstallAndRebootAtMaintenanceTime = '3'; autoInstallAndRebootAtScheduledTime = '4'; autoInstallAndRebootWithoutEndUserControl = '5' }
+    Add-CspMapping 'businessReadyUpdatesOnly' 'policy/config/update/branchreadinesslevel' @{ userDefined = $null; windowsInsiderBuildFast = '2'; windowsInsiderBuildSlow = '4'; windowsInsiderBuildRelease = '8'; all = '16'; businessReadyOnly = '32' }
+    Add-CspMapping 'deliveryOptimizationMode' 'policy/config/deliveryoptimization/dodownloadmode' @{ userDefined = $null; httpOnly = '0'; httpWithPeeringNat = '1'; httpWithPeeringPrivateGroup = '2'; httpWithInternetPeering = '3'; simpleDownload = '99'; bypassMode = '100' }
+    Add-CspMapping 'featureUpdatesDeferralPeriodInDays' 'policy/config/update/deferfeatureupdatesperiodindays' 'int'
+    Add-CspMapping 'featureUpdatesPaused' 'policy/config/update/pausefeatureupdates' 'bool01'
+    Add-CspMapping 'qualityUpdatesDeferralPeriodInDays' 'policy/config/update/deferqualityupdatesperiodindays' 'int'
+    Add-CspMapping 'qualityUpdatesPaused' 'policy/config/update/pausequalityupdates' 'bool01'
+    Add-CspMapping 'microsoftUpdateServiceAllowed' 'policy/config/update/allowmuupdateservice' 'bool01'
+    Add-CspMapping 'driversExcluded' 'policy/config/update/excludewudriversinqualityupdate' 'bool01'
+    Add-CspMapping 'activeHoursStart' 'policy/config/update/activehoursstart' 'hourInt'
+    Add-CspMapping 'activeHoursEnd' 'policy/config/update/activehoursend' 'hourInt'
+    Add-CspMapping 'deadlineForFeatureUpdatesInDays' 'policy/config/update/configuredeadlineforfeatureupdates' 'int'
+    Add-CspMapping 'deadlineForQualityUpdatesInDays' 'policy/config/update/configuredeadlineforqualityupdates' 'int'
+    Add-CspMapping 'deadlineGracePeriodInDays' 'policy/config/update/configuredeadlinegraceperiod' 'int'
+    Add-CspMapping 'userPauseAccess' 'policy/config/update/setdisablepauseuxaccess' @{ notConfigured = $null; enabled = '0'; disabled = '1' }
+    Add-CspMapping 'userWindowsUpdateScanAccess' 'policy/config/update/setdisableuxwuaccess' @{ notConfigured = $null; enabled = '0'; disabled = '1' }
+    Add-CspMapping 'updateNotificationLevel' 'policy/config/update/updatenotificationlevel' @{ notConfigured = $null; defaultNotifications = '0'; restartWarningsOnly = '1'; disableAllNotifications = '2' }
+    Add-CspMapping 'autoRestartNotificationDismissal' 'policy/config/update/autorestartnotificationdismissal' @{ notConfigured = $null; automatic = '1'; user = '2' }
 
     # --- windowsIdentityProtectionConfiguration (WHfB PIN min/max/expiry/TPM/biometrics) ---
-    'windowsIdentityProtectionConfiguration/pinMinimumLength'                                              = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/pincomplexity/minimumpinlength'; Mode = 'int' }
-    'windowsIdentityProtectionConfiguration/pinMaximumLength'                                              = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/pincomplexity/maximumpinlength'; Mode = 'int' }
-    'windowsIdentityProtectionConfiguration/pinExpirationInDays'                                           = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/pincomplexity/expiration'; Mode = 'int' }
-    'windowsIdentityProtectionConfiguration/pinPreviousBlockCount'                                         = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/pincomplexity/history'; Mode = 'int' }
-    'windowsIdentityProtectionConfiguration/pinUppercaseCharactersUsage'                                   = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/pincomplexity/uppercaseletters'; Map = $script:CspMapPinChar }
-    'windowsIdentityProtectionConfiguration/pinLowercaseCharactersUsage'                                   = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/pincomplexity/lowercaseletters'; Map = $script:CspMapPinChar }
-    'windowsIdentityProtectionConfiguration/pinSpecialCharactersUsage'                                     = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/pincomplexity/specialcharacters'; Map = $script:CspMapPinChar }
-    'windowsIdentityProtectionConfiguration/securityDeviceRequired'                                        = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/requiresecuritydevice'; Mode = 'bool01' }
-    'windowsIdentityProtectionConfiguration/unlockWithBiometricsEnabled'                                   = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/usebiometrics'; Mode = 'bool01' }
-    'windowsIdentityProtectionConfiguration/enhancedAntiSpoofingForFacialFeaturesEnabled'                  = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/enableenhancedantispoofing'; Mode = 'bool01' }
-    'windowsIdentityProtectionConfiguration/pinRecoveryEnabled'                                            = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/pinrecovery'; Mode = 'bool01' }
-    'windowsIdentityProtectionConfiguration/windowsHelloForBusinessBlocked'                                = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/usepassportforwork'; Mode = 'invertBool' }
-    'windowsIdentityProtectionConfiguration/useSecurityKeyForSignin'                                       = @{ Csp = 'x:csp:./device/vendor/msft/passportforwork/policies/usesecuritykeyforsignin'; Mode = 'bool01' }
+    $family = 'windowsIdentityProtectionConfiguration'
+    Add-CspMapping 'pinMinimumLength' 'passportforwork/policies/pincomplexity/minimumpinlength' 'int'
+    Add-CspMapping 'pinMaximumLength' 'passportforwork/policies/pincomplexity/maximumpinlength' 'int'
+    Add-CspMapping 'pinExpirationInDays' 'passportforwork/policies/pincomplexity/expiration' 'int'
+    Add-CspMapping 'pinPreviousBlockCount' 'passportforwork/policies/pincomplexity/history' 'int'
+    Add-CspMapping 'pinUppercaseCharactersUsage' 'passportforwork/policies/pincomplexity/uppercaseletters' $script:CspMapPinChar
+    Add-CspMapping 'pinLowercaseCharactersUsage' 'passportforwork/policies/pincomplexity/lowercaseletters' $script:CspMapPinChar
+    Add-CspMapping 'pinSpecialCharactersUsage' 'passportforwork/policies/pincomplexity/specialcharacters' $script:CspMapPinChar
+    Add-CspMapping 'securityDeviceRequired' 'passportforwork/policies/requiresecuritydevice' 'bool01'
+    Add-CspMapping 'unlockWithBiometricsEnabled' 'passportforwork/policies/usebiometrics' 'bool01'
+    Add-CspMapping 'enhancedAntiSpoofingForFacialFeaturesEnabled' 'passportforwork/policies/enableenhancedantispoofing' 'bool01'
+    Add-CspMapping 'pinRecoveryEnabled' 'passportforwork/policies/pinrecovery' 'bool01'
+    Add-CspMapping 'windowsHelloForBusinessBlocked' 'passportforwork/policies/usepassportforwork' 'invertBool'
+    Add-CspMapping 'useSecurityKeyForSignin' 'passportforwork/policies/usesecuritykeyforsignin' 'bool01'
 
     # --- windows10DeviceFirmwareConfigurationInterface (DFCI) ---
-    'windows10DeviceFirmwareConfigurationInterface/cameras'                                                = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/cameras'; Map = $script:CspMapDfci }
-    'windows10DeviceFirmwareConfigurationInterface/frontCamera'                                            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/frontcamera'; Map = $script:CspMapDfci }
-    'windows10DeviceFirmwareConfigurationInterface/rearCamera'                                             = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/rearcamera'; Map = $script:CspMapDfci }
-    'windows10DeviceFirmwareConfigurationInterface/microphonesAndSpeakers'                                 = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/microphonesandspeakers'; Map = $script:CspMapDfci }
-    'windows10DeviceFirmwareConfigurationInterface/bluetooth'                                              = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/bluetooth'; Map = $script:CspMapDfci }
-    'windows10DeviceFirmwareConfigurationInterface/wiFi'                                                   = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/wifi'; Map = $script:CspMapDfci }
-    'windows10DeviceFirmwareConfigurationInterface/nfc'                                                    = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/nfc'; Map = $script:CspMapDfci }
-    'windows10DeviceFirmwareConfigurationInterface/radios'                                                 = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/radios'; Map = $script:CspMapDfci }
-    'windows10DeviceFirmwareConfigurationInterface/bootFromExternalMedia'                                  = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/bootfromexternalmedia'; Map = $script:CspMapDfci }
-    'windows10DeviceFirmwareConfigurationInterface/bootFromBuiltInNetworkAdapters'                         = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/bootfrombuiltinnetworkadapters'; Map = $script:CspMapDfci }
-    'windows10DeviceFirmwareConfigurationInterface/simultaneousMultiThreading'                             = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/simultaneousmultithreading'; Map = $script:CspMapDfci }
-    'windows10DeviceFirmwareConfigurationInterface/virtualizationOfCpuAndIO'                               = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/dfci/virtualizationofcpuandio'; Map = $script:CspMapDfci }
+    $family = 'windows10DeviceFirmwareConfigurationInterface'
+    Add-CspMapping 'cameras' 'policy/config/dfci/cameras' $script:CspMapDfci
+    Add-CspMapping 'frontCamera' 'policy/config/dfci/frontcamera' $script:CspMapDfci
+    Add-CspMapping 'rearCamera' 'policy/config/dfci/rearcamera' $script:CspMapDfci
+    Add-CspMapping 'microphonesAndSpeakers' 'policy/config/dfci/microphonesandspeakers' $script:CspMapDfci
+    Add-CspMapping 'bluetooth' 'policy/config/dfci/bluetooth' $script:CspMapDfci
+    Add-CspMapping 'wiFi' 'policy/config/dfci/wifi' $script:CspMapDfci
+    Add-CspMapping 'nfc' 'policy/config/dfci/nfc' $script:CspMapDfci
+    Add-CspMapping 'radios' 'policy/config/dfci/radios' $script:CspMapDfci
+    Add-CspMapping 'bootFromExternalMedia' 'policy/config/dfci/bootfromexternalmedia' $script:CspMapDfci
+    Add-CspMapping 'bootFromBuiltInNetworkAdapters' 'policy/config/dfci/bootfrombuiltinnetworkadapters' $script:CspMapDfci
+    Add-CspMapping 'simultaneousMultiThreading' 'policy/config/dfci/simultaneousmultithreading' $script:CspMapDfci
+    Add-CspMapping 'virtualizationOfCpuAndIO' 'policy/config/dfci/virtualizationofcpuandio' $script:CspMapDfci
 
-    # --- Common Legacy Endpoint Security / Security Baseline intent definitionIds ---
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderRequireRealTimeMonitoring'          = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowrealtimemonitoring'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderRequireBehaviorMonitoring'          = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowbehaviormonitoring'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderRequireCloudProtection'             = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowcloudprotection'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderScanArchiveFiles'                   = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowarchivescanning'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderScanDownloads'                      = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowioavprotection'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderScanIncomingMail'                   = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowemailscanning'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderScanNetworkFiles'                   = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowscanningnetworkfiles'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderRequireNetworkInspectionSystem'     = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/allowintrusionpreventionsystem'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderScanMaxCpu'                         = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/avgcpuloadfactor'; Mode = 'int' }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderCloudBlockLevel'                    = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/cloudblocklevel'; Map = $script:CspMapCloudBlock }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderPotentiallyUnwantedAppAction'       = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/puaprotection'; Map = $script:CspMapPua }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderFilesAndFoldersToExclude'           = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/excludedpaths'; Mode = 'list' }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderFileExtensionsToExclude'            = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/excludedextensions'; Mode = 'list' }
-    'intent:deviceConfiguration--windows10GeneralConfiguration_defenderProcessesToExclude'                 = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/excludedprocesses'; Mode = 'list' }
-    'intent:deviceConfiguration--windows10EndpointProtectionConfiguration_bitLockerEncryptDevice'          = @{ Csp = 'x:csp:./device/vendor/msft/bitlocker/requiredeviceencryption'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10EndpointProtectionConfiguration_smartScreenEnableInShell'        = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/smartscreen/enablesmartscreeninshell'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10EndpointProtectionConfiguration_smartScreenBlockOverrideForFiles' = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/smartscreen/preventoverrideforfilesinshell'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10EndpointProtectionConfiguration_defenderGuardMyFoldersType'      = @{ Csp = 'x:csp:./device/vendor/msft/policy/config/defender/enablecontrolledfolderaccess'; Map = $script:CspMapCfa }
-    'intent:deviceConfiguration--windows10EndpointProtectionConfiguration_firewallBlockStatefulFTP'        = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/global/disablestatefulftp'; Mode = 'bool01' }
-    'intent:deviceConfiguration--windows10EndpointProtectionConfiguration_firewallProfileDomain_firewallEnabled'  = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/domainprofile/enablefirewall'; Map = $script:CspMapFwState }
-    'intent:deviceConfiguration--windows10EndpointProtectionConfiguration_firewallProfilePrivate_firewallEnabled' = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/privateprofile/enablefirewall'; Map = $script:CspMapFwState }
-    'intent:deviceConfiguration--windows10EndpointProtectionConfiguration_firewallProfilePublic_firewallEnabled'  = @{ Csp = 'x:csp:./device/vendor/msft/firewall/mdmstore/publicprofile/enablefirewall'; Map = $script:CspMapFwState }
+    $bridge
 }
 
 function Resolve-LegacyCspBridge {
@@ -3747,7 +3488,7 @@ function ConvertTo-XValue {
 function Get-CatalogCategoryPath {
     # a Settings Catalog category and its parents, root first
     param([string]$CategoryId)
-    $segs = [System.Collections.Generic.List[string]]::new()
+    $segs = [List[string]]::new()
     $names = $script:CatalogCategoryNames; $parents = $script:CatalogCategoryParents
     $id = $CategoryId
     for ($i = 0; $i -lt 12 -and $id -and $names -and $names.ContainsKey($id); $i++) {
@@ -3820,7 +3561,7 @@ function Get-CatalogGroupItemIdentity {
 
     # Collect direct children plus (when a wrapper item holds a single nested group, e.g. LocalUsersAndGroups
     # configure -> accessgroup -> accessgroup_desc) its inner group children for identifier lookup.
-    $idCandidates = [System.Collections.Generic.List[object]]::new()
+    $idCandidates = [List[object]]::new()
     foreach ($ch in $sortedChildren) {
         [void]$idCandidates.Add($ch)
         $gv = Get-Prop $ch 'groupSettingValue'
@@ -3865,7 +3606,7 @@ function Get-CatalogGroupItemIdentity {
 
     # Anonymous item: recursively hash its sorted child key=value signatures (including nested collections)
     # so identical items duplicate cleanly while distinct anonymous items do not collide.
-    $sigParts = [System.Collections.Generic.List[string]]::new()
+    $sigParts = [List[string]]::new()
     foreach ($ch in $sortedChildren) {
         $cid = ([string](Get-Prop $ch 'settingDefinitionId')).ToLowerInvariant()
         $v = Get-CatalogInstanceSignature -Instance $ch
@@ -3908,7 +3649,7 @@ function Expand-ReusableSettingReference {
         if (-not $reName) { $reName = $RefId }
         $reInst = Get-Prop $reObj 'settingInstance'
         if ($null -ne $reInst -and $ReusableDepth -lt 4) {
-            $childRows = [System.Collections.Generic.List[object]]::new()
+            $childRows = [List[object]]::new()
             $rePrefix = "{0} > [Reusable: {1}]" -f $ParentDisplay, $reName
             $reScope = $(if ($CollectionScope) { "$CollectionScope/$ParentDefId[reusable:$RefId]" } else { "$ParentDefId[reusable:$RefId]" })
             Expand-CatalogInstance -Instance $reInst -Defs $Defs -Prefix $rePrefix -Rows $childRows -CollectionScope $reScope -ReusableDepth ($ReusableDepth + 1)
@@ -3982,7 +3723,7 @@ function Resolve-AutopilotV2SettingValue {
         try {
             $parsed = ConvertFrom-Json -InputObject $trimmed -AsHashtable -ErrorAction Stop
             $items = if ($parsed -is [System.Collections.IDictionary]) { @($parsed) } else { @($parsed) }
-            $formatted = [System.Collections.Generic.List[string]]::new()
+            $formatted = [List[string]]::new()
             $resolvedAny = $false
             foreach ($it in $items) {
                 if ($it -is [string]) {
@@ -4034,7 +3775,7 @@ function Expand-CatalogInstance {
         $Instance,
         [hashtable]$Defs,
         [string]$Prefix,
-        [System.Collections.Generic.List[object]]$Rows,
+        [List[object]]$Rows,
         [string]$ParentCsp = '',
         [string[]]$ParentNameKeys = @(),
         [string]$CollectionScope = '',
@@ -4139,7 +3880,7 @@ function Expand-CatalogInstance {
 
         '*choiceSettingCollectionInstance' {
             $vals = @(Get-PropList $Instance 'choiceSettingCollectionValue')
-            $labels = [System.Collections.Generic.List[string]]::new()
+            $labels = [List[string]]::new()
             foreach ($cv in $vals) { [void]$labels.Add([string](& $optionName ([string](Get-Prop $cv 'value')))) }
             $displayVal = ($labels.ToArray() -join '; ')
             $sortedVal = (($labels.ToArray() | Sort-Object) -join '; ')
@@ -4174,8 +3915,8 @@ function Expand-CatalogInstance {
         }
 
         '*simpleSettingCollectionInstance' {
-            $vals = [System.Collections.Generic.List[string]]::new()
-            $reDeferred = [System.Collections.Generic.List[object]]::new()
+            $vals = [List[string]]::new()
+            $reDeferred = [List[object]]::new()
             foreach ($sv in (Get-PropList $Instance 'simpleSettingCollectionValue')) {
                 $svType = [string](Get-Prop $sv '@odata.type')
                 $rawVal = Get-Prop $sv 'value'
@@ -4237,8 +3978,8 @@ function Get-CatalogDefinitionIds {
     # Every settingDefinitionId in the setting instances of one policy (the definitions
     # Expand-CatalogInstance looks up). Iterative: policies hold thousands of nested instances.
     param($SettingItems)
-    $ids = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $stack = [System.Collections.Generic.Stack[object]]::new()
+    $ids = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $stack = [Stack[object]]::new()
     foreach ($item in @($SettingItems)) { if ($item -is [System.Collections.IDictionary] -and $null -ne $item['settingInstance']) { $stack.Push($item['settingInstance']) } }
     while ($stack.Count) {
         $node = $stack.Pop()
@@ -4290,7 +4031,7 @@ function Convert-CatalogSettings {
             if ($did -and (-not $defs.ContainsKey($did) -or $null -eq $defs[$did])) { $defs[$did] = $d }
         }
     }
-    $rows = [System.Collections.Generic.List[object]]::new()
+    $rows = [List[object]]::new()
     foreach ($item in @($SettingItems)) {
         $inst = Get-Prop $item 'settingInstance'
         $before = $rows.Count
@@ -4397,7 +4138,7 @@ function Read-OmaPlainTexts {
     $meta = $(if ($script:LastBatchMeta -is [System.Collections.IDictionary]) { $script:LastBatchMeta } else { @{} })
 
     $succeeded = 0
-    $failedKeys = [System.Collections.Generic.List[string]]::new()
+    $failedKeys = [List[string]]::new()
     $failMeta = @{}
     foreach ($ck in @($urlOf.Keys)) {
         $u = $urlOf[$ck]
@@ -4493,8 +4234,8 @@ function Read-OmaPlainTexts {
 
     $failedCount = 0
     $anyForbidden = $false
-    $failReasons = [System.Collections.Generic.List[string]]::new()
-    $failReasonSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $failReasons = [List[string]]::new()
+    $failReasonSet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($ck in $failedKeys) {
         if ($script:OmaPlainCache.ContainsKey($ck)) { continue }
         $failedCount++
@@ -4552,7 +4293,7 @@ function Convert-LegacyProperties {
         'scriptcontent', 'filename', 'isassigned', 'deployedappcount', 'deploymentsummary', 'apps',
         'runsummary', 'devicerunstates', 'userrunstates', 'groupassignments'
     ) + @($Skip | ForEach-Object { ([string]$_).ToLower() })
-    $rows = [System.Collections.Generic.List[object]]::new()
+    $rows = [List[object]]::new()
     $cfgId = [string](Get-Prop $Policy 'id')   # needed to decrypt encrypted OMA-URI values
     $odataShort = ([string](Get-Prop $Policy '@odata.type')) -replace '#microsoft.graph.', ''
     $rowCategory = $FallbackCategory
@@ -4755,7 +4496,7 @@ function Convert-AppConfigDeviceSettings {
     # managedDeviceMobileAppConfiguration (iOS keys / plist, Android managed properties + permissions) -> rows.
     # Keys carry the targeted app ids, so two policies setting one key for one app conflict.
     param($Policy)
-    $rows = [System.Collections.Generic.List[object]]::new()
+    $rows = [List[object]]::new()
     $appKey = ((@(Get-PropList $Policy 'targetedMobileApps') | Sort-Object) -join ',')
 
     foreach ($it in (Get-PropList $Policy 'settings')) {
@@ -4844,7 +4585,7 @@ function Get-ComplianceCcGroupIds {
 function Convert-ComplianceActions {
     # scheduledActionsForRule[].scheduledActionConfigurations[] -> "Actions for noncompliance" rows.
     param($Rules, [string]$PolicyId)
-    $rows = [System.Collections.Generic.List[object]]::new()
+    $rows = [List[object]]::new()
     $n = 0
     foreach ($rule in @($Rules)) {
         foreach ($act in (Get-PropList $rule 'scheduledActionConfigurations')) {
@@ -4917,7 +4658,7 @@ function Format-Win32Rule {
 function Get-AppInfoRows {
     # Install / detection / packaging facts shown with an app's assignments: @(@{ Label; Value }), populated only.
     param($App)
-    $rows = [System.Collections.Generic.List[object]]::new()
+    $rows = [List[object]]::new()
     $add = { param($l, $v) if ($null -ne $v -and "$v" -ne '') { [void]$rows.Add([pscustomobject]@{ Label = $l; Value = [string]$v }) } }
 
     & $add 'Publisher' (Get-Prop $App 'publisher')
@@ -5135,7 +4876,7 @@ function Read-AdmxDefinitionValues {
     if ($null -eq $items) { throw $rejected }
     Add-RunLog -Level info -Source 'Corpus' -Message ("Graph would not read the ADMX values of '{0}' in one call ({1}); read them setting by setting." -f $PolicyName, (Format-LensError $rejected))
     $values = @($items | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['id'] })
-    $problems = [System.Collections.Generic.List[string]]::new()
+    $problems = [List[string]]::new()
     $note = {
         param($Value, [string]$What)
         $n = [string](Get-Prop $Value['definition'] 'displayName')
@@ -5187,7 +4928,7 @@ function Read-AdmxDefinitionValues {
 function Convert-AdmxValues {
     # $DefinitionValues = items from groupPolicyConfigurations/{id}/definitionValues?$expand=...
     param($DefinitionValues)
-    $rows = [System.Collections.Generic.List[object]]::new()
+    $rows = [List[object]]::new()
     # (a policy with no values arrives as $null, which is not a setting)
     foreach ($dv in @($DefinitionValues | Where-Object { $null -ne $_ })) {
         $def = Get-Prop $dv 'definition'
@@ -5271,7 +5012,7 @@ function Convert-IntentSettings {
     # $Settings = items from intents/{id}/settings; $DefMap: definitionId -> @{Name;Category}
     # (built from templates/{id}/categories?$expand=settingDefinitions)
     param($Settings, [hashtable]$DefMap = @{})
-    $rows = [System.Collections.Generic.List[object]]::new()
+    $rows = [List[object]]::new()
     foreach ($s in @($Settings)) {
         $defId = [string](Get-Prop $s 'definitionId')
         $val = Get-Prop $s 'value'
@@ -5350,8 +5091,8 @@ function Resolve-ReusableSettingName {
 function Get-CatalogReusableSettingIds {
     # Collects every *Reference* reusable setting GUID in a policy's setting instances for batched lookup.
     param($SettingItems)
-    $ids = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $stack = [System.Collections.Generic.Stack[object]]::new()
+    $ids = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $stack = [Stack[object]]::new()
     foreach ($item in @($SettingItems)) { if ($item -is [System.Collections.IDictionary] -and $null -ne $item['settingInstance']) { $stack.Push($item['settingInstance']) } }
     while ($stack.Count) {
         $node = $stack.Pop()
@@ -5373,7 +5114,7 @@ function Get-CatalogReusableSettingIds {
 function Get-ReusableSettingDefinitionIds {
     # Collects top-level and nested settingDefinitionIds from cached full reusablePolicySettings objects.
     param([string[]]$Ids)
-    $defIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $defIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($id in @($Ids)) {
         if (-not $id -or -not $script:ReusableSettingObjects.ContainsKey($id)) { continue }
         $obj = $script:ReusableSettingObjects[$id]
@@ -5402,7 +5143,7 @@ function Read-ReusableSettingNames {
     }
     $got = Invoke-LensBatch -Urls @($urlOf.Values) -Activity 'Reusable setting definitions'
     $meta = $script:LastBatchMeta
-    $fallbackIds = [System.Collections.Generic.List[string]]::new()
+    $fallbackIds = [List[string]]::new()
     foreach ($id in $todo) {
         $u = $urlOf[$id]
         $b = $got[$u]
@@ -5443,7 +5184,7 @@ function Resolve-GroupNames {
     param([string[]]$Ids)
     # resolved = defined or known-missing; ids from a failed call are retried on the next call
     # (callers pass every assignment's group id - thousands, mostly repeats: de-dupe in O(n))
-    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $seen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $todo = @(foreach ($id in @($Ids)) {
             if ($id -and -not $script:GroupNameCache.ContainsKey($id) -and -not $script:GroupMissing.Contains($id) -and $seen.Add($id)) { $id }
         })
@@ -5451,7 +5192,7 @@ function Resolve-GroupNames {
         $chunk = @($todo[$i..([math]::Min($i + 899, $todo.Count - 1))])
         try {
             $resp = Invoke-Lens -Method POST -Uri 'v1.0/directoryObjects/getByIds' -Body @{ ids = $chunk; types = @('group') }
-            $found = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+            $found = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             foreach ($o in @($resp['value'])) {
                 $gid = [string]$o['id']
                 [void]$found.Add($gid)
@@ -5515,7 +5256,7 @@ $script:ScopeTagNames = @{}   # scope tag id -> name, filled with the corpus
 function Expand-LensStringList {
     # Flattens arbitrarily nested arrays/enumerables into a flat [string[]] (heals legacy nested Platforms arrays).
     param($Value)
-    $out = [System.Collections.Generic.List[string]]::new()
+    $out = [List[string]]::new()
     $walk = {
         param($item)
         if ($null -eq $item) { return }
@@ -5540,7 +5281,7 @@ function Get-PolicyPlatformList {
     switch ($Family) {
         'catalog' {
             $p = [string](Get-Prop $Raw 'platforms')
-            $hits = [System.Collections.Generic.List[string]]::new()
+            $hits = [List[string]]::new()
             if ($p -match 'windows') { [void]$hits.Add('windows') }
             if ($p -match 'macOS') { [void]$hits.Add('macos') }
             if ($p -match 'iOS|visionOS|tvOS') { [void]$hits.Add('ios') }
@@ -5586,7 +5327,7 @@ function Get-PolicyPlatformTag {
 
 function ConvertTo-CompactAssignments {
     param($Assignments)
-    $out = [System.Collections.Generic.List[object]]::new()
+    $out = [List[object]]::new()
     foreach ($a in @($Assignments)) {
         $t = Get-Prop $a 'target'
         if ($null -eq $t) {
@@ -5680,7 +5421,7 @@ function Get-LensDefsCachePath {
 function ConvertTo-LensIgnoreCaseMap {
     # Converts a hashtable or PSCustomObject into an OrdinalIgnoreCase string hashtable.
     param($InputObject)
-    $map = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $map = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     if ($null -eq $InputObject) { return $map }
     if ($InputObject -is [System.Collections.IDictionary]) {
         foreach ($k in $InputObject.Keys) { $map[[string]$k] = [string]$InputObject[$k] }
@@ -5697,19 +5438,19 @@ function ConvertTo-LensHashtableDeep {
     param($InputObject)
     if ($null -eq $InputObject) { return $null }
     if ($InputObject -is [System.Collections.IDictionary]) {
-        $ht = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $ht = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($k in $InputObject.Keys) { $ht[[string]$k] = ConvertTo-LensHashtableDeep $InputObject[$k] }
         return $ht
     }
     if ($InputObject -is [pscustomobject]) {
-        $ht = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $ht = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($pp in @($InputObject.PSObject.Properties)) {
             $ht[[string]$pp.Name] = ConvertTo-LensHashtableDeep $pp.Value
         }
         return $ht
     }
     if ($InputObject -is [System.Collections.IEnumerable] -and $InputObject -isnot [string]) {
-        $arr = [System.Collections.Generic.List[object]]::new()
+        $arr = [List[object]]::new()
         foreach ($el in $InputObject) { [void]$arr.Add((ConvertTo-LensHashtableDeep $el)) }
         return , $arr.ToArray()
     }
@@ -5731,7 +5472,7 @@ function Import-LensStaticDefsCache {
         $age = (Get-Date) - [datetime]$genText
         if ($age.TotalDays -ge $script:DefsCacheTtlDays) { return $null }
 
-        $defs = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $defs = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
         $rawDefs = Get-Prop $obj 'definitions'
         if ($rawDefs -is [System.Collections.IDictionary]) {
             foreach ($k in $rawDefs.Keys) { if ($null -ne $rawDefs[$k]) { $defs[[string]$k] = ConvertTo-LensHashtableDeep $rawDefs[$k] } }
@@ -5792,7 +5533,7 @@ function Save-LensStaticDefsCache {
 function Get-LensAssignmentHash {
     # Deterministic SHA-256 hash of a policy's compact assignments for incremental cache comparison.
     param($Assignments)
-    $parts = [System.Collections.Generic.List[string]]::new()
+    $parts = [List[string]]::new()
     foreach ($a in @($Assignments)) {
         if ($null -eq $a) { continue }
         [void]$parts.Add(("{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}" -f
@@ -5838,10 +5579,10 @@ function Test-LensPolicyMatchesTargets {
         $Platforms = @(),
         $Assignments,
         $RawItem = $null,
-        [System.Collections.Generic.HashSet[string]]$TargetPlatSet,
-        [System.Collections.Generic.HashSet[string]]$TargetGrpSet,
-        [System.Collections.Generic.HashSet[string]]$TargetDevGrpSet = $null,
-        [System.Collections.Generic.HashSet[string]]$TargetUsrGrpSet = $null,
+        [HashSet[string]]$TargetPlatSet,
+        [HashSet[string]]$TargetGrpSet,
+        [HashSet[string]]$TargetDevGrpSet = $null,
+        [HashSet[string]]$TargetUsrGrpSet = $null,
         [int]$TargetDeviceCount = 0
     )
     if ($TargetPlatSet -and $TargetPlatSet.Count -gt 0) {
@@ -5910,7 +5651,7 @@ function Get-LensScriptStubText {
     if (Get-Command -Name Format-LensScriptStub -ErrorAction SilentlyContinue) {
         return (Format-LensScriptStub -Content $Content -FileName $FileName)
     }
-    $parts = [System.Collections.Generic.List[string]]::new()
+    $parts = [List[string]]::new()
     [void]$parts.Add('Script body excluded by -ExcludeScriptBodies')
     if ($FileName) { [void]$parts.Add($FileName) }
     if ($Content) {
@@ -5944,17 +5685,17 @@ function Reset-LensCorpusCaches {
     # A new active snapshot must not inherit definitions, names, plaintext or evaluations.
     Reset-LensQueryCaches
     $script:GroupNameCache = @{}
-    $script:GroupMissing = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $script:CatalogDefinitionCache = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)   # settingDefinitionId -> definition, or $null when the catalog has none by that id
-    $script:ReusableSettingNames = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $script:ReusableSettingObjects = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $script:PolicyNameById = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $script:PolicySetNames = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $script:AppNameById = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $script:NotificationTemplateNames = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $script:GroupMissing = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $script:CatalogDefinitionCache = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)   # settingDefinitionId -> definition, or $null when the catalog has none by that id
+    $script:ReusableSettingNames = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    $script:ReusableSettingObjects = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    $script:PolicyNameById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    $script:PolicySetNames = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    $script:AppNameById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    $script:NotificationTemplateNames = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     $script:OmaPlainCache = @{}
     $script:OmaDecryptForbiddenError = ''
-    $script:OmaMissingRefWarned = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $script:OmaMissingRefWarned = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $script:TenantLicenseInfo = $null
     $script:OmaSecretRows.Clear()
     $script:DecryptedOmaSettings.Clear()
@@ -6007,7 +5748,7 @@ function Save-CorpusCache {
     if ($CacheMinutes -le 0) { return }
     if ([bool](Get-Prop $Corpus 'isPartial')) { return }
     $cacheFile = Get-CorpusCachePath -TenantKey ([string]$Corpus.tenant)
-    $restore = [System.Collections.Generic.List[object]]::new()
+    $restore = [List[object]]::new()
     $secrets = @($script:OmaSecretRows | Sort-Object PolicyId, Key, Setting -Unique)
     try {
         if ($secrets.Count -gt 0 -or $script:ContainsDecryptedSecrets) {
@@ -6056,7 +5797,7 @@ function Restore-CorpusSecrets {
     if (-not $entries.Count) { return }
     $byId = @{}
     foreach ($cp in @($Corpus.policies)) { $byId[[string]$cp.Id] = $cp }
-    $seenSecretRows = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $seenSecretRows = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($existingRow in @($script:OmaSecretRows)) {
         if ($existingRow -and $existingRow.PolicyId -and $existingRow.Key) {
             [void]$seenSecretRows.Add(("{0}|{1}|{2}" -f $existingRow.PolicyId, $existingRow.Key, $existingRow.Setting))
@@ -6082,8 +5823,8 @@ function Restore-CorpusSecrets {
     $logStart = $(if ($script:RunLog) { $script:RunLog.Count } else { 0 })
     Read-OmaPlainTexts -Refs @($entries | ForEach-Object { , @([string]$_.PolicyId, [string]$_.SecretRef) })
     if ($Corpus -and $script:RunLog -and $script:RunLog.Count -gt $logStart) {
-        $mergedLogs = [System.Collections.Generic.List[object]]::new()
-        $seenLog = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        $mergedLogs = [List[object]]::new()
+        $seenLog = [HashSet[string]]::new([StringComparer]::Ordinal)
         $existingLogs = $(if ($Corpus.PSObject.Properties['logEntries']) { @($Corpus.logEntries) } else { @() })
         foreach ($le in @($existingLogs + @($script:RunLog[$logStart..($script:RunLog.Count - 1)]))) {
             if ($null -eq $le) { continue }
@@ -6119,8 +5860,8 @@ function Get-LensTenantLicenseEntitlements {
     if (-not $ForceRefresh -and $null -ne $script:TenantLicenseInfo) {
         return $script:TenantLicenseInfo
     }
-    $w365Skus = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $suiteSkus = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $w365Skus = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $suiteSkus = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $activeCount = 0
     $checked = $false
     try {
@@ -6138,7 +5879,7 @@ function Get-LensTenantLicenseEntitlements {
 
             $activeCount++
             $part = [string](Get-Prop $sku 'skuPartNumber')
-            $tokens = [System.Collections.Generic.List[string]]::new()
+            $tokens = [List[string]]::new()
             if ($part) { [void]$tokens.Add($part) }
             foreach ($sp in @(Get-PropList $sku 'servicePlans')) {
                 if ($null -eq $sp) { continue }
@@ -6183,18 +5924,18 @@ function Get-PolicyCorpus {
         [int]$TargetDeviceCount = 0
     )
 
-    $excludedWorkloads = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $excludedWorkloads = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($ew in @($ExcludeWorkloads)) { if ($ew) { [void]$excludedWorkloads.Add(([string]$ew).Trim()) } }
-    $targetPlatSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $targetPlatSet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($tp in @($TargetPlatforms)) {
         $cp = ConvertTo-LensCanonicalPlatform ([string]$tp)
         if ($cp -and $cp -ne 'other') { [void]$targetPlatSet.Add($cp) }
     }
-    $targetGrpSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $targetGrpSet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($tg in @($TargetGroupIds)) { if ($tg) { [void]$targetGrpSet.Add(([string]$tg).Trim()) } }
-    $targetDevGrpSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $targetDevGrpSet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($tg in @($TargetDeviceGroupIds)) { if ($tg) { [void]$targetDevGrpSet.Add(([string]$tg).Trim()); [void]$targetGrpSet.Add(([string]$tg).Trim()) } }
-    $targetUsrGrpSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $targetUsrGrpSet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($tg in @($TargetUserGroupIds)) { if ($tg) { [void]$targetUsrGrpSet.Add(([string]$tg).Trim()); [void]$targetGrpSet.Add(([string]$tg).Trim()) } }
     $isPartialRequest = ($excludedWorkloads.Count -gt 0) -or ($targetPlatSet.Count -gt 0) -or ($targetGrpSet.Count -gt 0)
     $skipWorkload = { param([string]$Name) $excludedWorkloads.Contains($Name) }
@@ -6285,9 +6026,9 @@ function Get-PolicyCorpus {
 
     $isIncremental = ($null -ne $prevCache)
     $prevScriptBodiesMatch = $isIncremental -and ([bool](Get-Prop $prevCache 'excludedScriptBodies') -eq [bool]$script:ExcludeScriptBodies)
-    $prevPolicyByKey = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $prevAppById = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $prevOmaSecretsByPolicyId = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $prevPolicyByKey = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    $prevAppById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    $prevOmaSecretsByPolicyId = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     $incReusedPolicies = 0; $incFetchedPolicies = 0; $incReusedApps = 0; $incFetchedApps = 0
     if ($isIncremental) {
         foreach ($pp in @($prevCache.policies)) {
@@ -6299,7 +6040,7 @@ function Get-PolicyCorpus {
         foreach ($se in @($prevCache.omaSecrets)) {
             if (-not $se -or -not $se.PolicyId) { continue }
             $k = [string]$se.PolicyId
-            if (-not $prevOmaSecretsByPolicyId.ContainsKey($k)) { $prevOmaSecretsByPolicyId[$k] = [System.Collections.Generic.List[object]]::new() }
+            if (-not $prevOmaSecretsByPolicyId.ContainsKey($k)) { $prevOmaSecretsByPolicyId[$k] = [List[object]]::new() }
             [void]$prevOmaSecretsByPolicyId[$k].Add($se)
         }
         Add-LensTelemetryMetric -CacheMode 'incremental'
@@ -6312,12 +6053,12 @@ function Get-PolicyCorpus {
         Add-LensTelemetryMetric -CacheMode 'cold'
     }
 
-    $policies = [System.Collections.Generic.List[object]]::new()
-    $appObjs = [System.Collections.Generic.List[object]]::new()
-    $warnings = New-Object System.Collections.Generic.List[string]
+    $policies = [List[object]]::new()
+    $appObjs = [List[object]]::new()
+    $warnings = [List[string]]::new()
     # app id -> name (OrdinalIgnoreCase, exposed on $corpus.appNameById for Autopilot v2 GUID resolution)
     # and bundle / package id -> app id (app-config and app-protection targets)
-    $appNameById = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $appNameById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     $script:AppNameById = $appNameById
     $appIdByIdentifier = @{}
 
@@ -6326,10 +6067,10 @@ function Get-PolicyCorpus {
     $defsCacheGenerated = ''
     $defsCountBefore = 0
     $defsDirty = $false
-    $templateMap = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $catMap = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $templateMap = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    $catMap = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     $script:CatalogCategoryNames = $catMap
-    $script:CatalogCategoryParents = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $script:CatalogCategoryParents = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
 
     if ($null -ne $defsCache -and $defsCache.CategoryNames.Count -gt 0) {
         $defsCacheGenerated = [string]$defsCache.Generated
@@ -6370,7 +6111,7 @@ function Get-PolicyCorpus {
     $script:ScopeTagNames = $scopeTagMap
 
     # -- Policy Sets (id -> displayName, populated before policy assignments so Format-AssignmentOptions names them) --
-    $policySetMap = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $policySetMap = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     try {
         foreach ($psItem in (Get-LensPaged -Uri 'beta/deviceAppManagement/policySets?$select=id,displayName' -Activity 'Policy Sets')) {
             $psId = [string](Get-Prop $psItem 'id')
@@ -6473,7 +6214,7 @@ function Get-PolicyCorpus {
     function Resolve-TargetApps {
         # mobileApp ids and/or bundle / package identifiers -> @(@{ AppId; Name })
         param([string[]]$AppIds, $ManagedApps)
-        $out = [System.Collections.Generic.List[object]]::new()
+        $out = [List[object]]::new()
         $platLabels = @{ ios = 'iOS'; android = 'Android'; windows = 'Windows'; macos = 'macOS' }
         foreach ($aid in @($AppIds | Where-Object { $_ })) {
             $canonId = [string]$aid
@@ -6498,7 +6239,7 @@ function Get-PolicyCorpus {
             $nk = ([string]$item.Name).ToLowerInvariant()
             $nameFreq[$nk] = 1 + [int]$nameFreq[$nk]
         }
-        $final = [System.Collections.Generic.List[object]]::new()
+        $final = [List[object]]::new()
         foreach ($item in $out) {
             $nm = [string]$item.Name
             if ($nameFreq[$nm.ToLowerInvariant()] -gt 1 -and $item._Plat -and $platLabels.ContainsKey($item._Plat)) {
@@ -6585,7 +6326,7 @@ function Get-PolicyCorpus {
     $cfgPolicies = Get-LensPaged -Uri 'beta/deviceManagement/configurationPolicies?$expand=assignments&$top=100' -Activity 'configurationPolicies'
     # Incremental cache reuse & lazy single-device filtering: skip heavy /settings + definition fetches
     # for unchanged cached policies or policies outside TargetPlatforms / TargetGroupIds.
-    $cfgFetchList = [System.Collections.Generic.List[object]]::new()
+    $cfgFetchList = [List[object]]::new()
     $cfgAsgById = @{}
     foreach ($p in $cfgPolicies) {
         if (-not $p -or -not $p['id']) { continue }
@@ -6620,8 +6361,8 @@ function Get-PolicyCorpus {
     $cfgIds = @($cfgFetchList | ForEach-Object { [string]$_['id'] })
     $lite = $(if ($cfgIds.Count) { Get-LensBatchedCollections -Urls @($cfgIds | ForEach-Object { $liteUrl -f $_ }) -Activity 'Settings Catalog settings' } else { @{} })
     $defIdsOf = @{}
-    $allDefIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $allReusableIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $allDefIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $allReusableIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($id in $cfgIds) {
         $u = $liteUrl -f $id
         if (-not $lite.ContainsKey($u) -or (Test-LensBatchError $lite[$u])) { continue }
@@ -6641,7 +6382,7 @@ function Get-PolicyCorpus {
             if (-not $ok) { $settingsUrl -f $id }
         })
     $prefetched = $(if ($needExpanded.Count) { Get-LensBatchedCollections -Urls $needExpanded -Activity 'Settings Catalog settings (expanded)' -ChunkSize 5 } else { @{} })
-    $newReusableIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $newReusableIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($u in $prefetched.Keys) {
         $v = $prefetched[$u]
         if (-not (Test-LensBatchError $v)) {
@@ -6655,7 +6396,7 @@ function Get-PolicyCorpus {
         $extraReuseDefIds = Get-ReusableSettingDefinitionIds -Ids ([string[]]@($newReusableIds))
         if ($extraReuseDefIds.Count -gt 0) { Read-CatalogDefinitions -Ids ([string[]]@($extraReuseDefIds)) }
     }
-    $expandedSet = [System.Collections.Generic.HashSet[string]]::new([string[]]$needExpanded, [System.StringComparer]::OrdinalIgnoreCase)
+    $expandedSet = [HashSet[string]]::new([string[]]$needExpanded, [StringComparer]::OrdinalIgnoreCase)
     $n = 0
     foreach ($p in $cfgFetchList) {
         $n++
@@ -6690,9 +6431,9 @@ function Get-PolicyCorpus {
     # -- 2) Legacy device configuration templates ----------------------------------------
     Write-Step "Pulling classic Device Configuration templates (deviceConfigurations)"
     $legacy = Get-LensPaged -Uri 'beta/deviceManagement/deviceConfigurations?$expand=assignments&$top=100' -Activity 'deviceConfigurations'
-    $legacyFetchList = [System.Collections.Generic.List[object]]::new()
+    $legacyFetchList = [List[object]]::new()
     $legacyAsgById = @{}
-    $reusedLegacyOmaEntries = [System.Collections.Generic.List[object]]::new()
+    $reusedLegacyOmaEntries = [List[object]]::new()
     $reusedLegacyById = @{}
     foreach ($p in $legacy) {
         if (-not $p -or -not $p['id']) { continue }
@@ -6759,7 +6500,7 @@ function Get-PolicyCorpus {
                     }
                 }
                 $stillMissingCount = 0
-                $stillMissingPolNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                $stillMissingPolNames = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
                 foreach ($lpId in @($missingRefPolById.Keys)) {
                     $lp = $missingRefPolById[$lpId]
                     $polMissing = $false
@@ -6865,7 +6606,7 @@ function Get-PolicyCorpus {
     if (& $wantPlatform 'windows') {
         Write-Step "Pulling Administrative Templates (groupPolicyConfigurations)"
         $admx = Get-LensPaged -Uri 'beta/deviceManagement/groupPolicyConfigurations?$expand=assignments&$top=100' -Activity 'groupPolicyConfigurations'
-        $admxFetchList = [System.Collections.Generic.List[object]]::new()
+        $admxFetchList = [List[object]]::new()
         $admxAsgById = @{}
         foreach ($p in $admx) {
             if (-not $p -or -not $p['id']) { continue }
@@ -6973,7 +6714,7 @@ function Get-PolicyCorpus {
     $intentList = @($intents | Where-Object { $_ -and $_['id'] })
     # Fetch assignments first (lightweight) so incremental / lazy mode skips settings + template categories for unchanged/irrelevant intents
     $intentAsgPrefetch = $(if ($intentList.Count) { Get-LensBatchedCollections -Urls @($intentList | ForEach-Object { $intentAssignmentsUrl -f $_['id'] }) -Activity 'Intent assignments' } else { @{} })
-    $intentFetchList = [System.Collections.Generic.List[object]]::new()
+    $intentFetchList = [List[object]]::new()
     $intentAsgById = @{}
     $intentPlatById = @{}
     foreach ($p in $intentList) {
@@ -7064,7 +6805,7 @@ function Get-PolicyCorpus {
     if (-not (& $skipWorkload 'Compliance')) {
         Write-Step "Pulling Compliance policies"
         # e-mail actions name their notification template
-        $script:NotificationTemplateNames = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $script:NotificationTemplateNames = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
         try {
             foreach ($t in (Get-LensPaged -Uri 'beta/deviceManagement/notificationMessageTemplates?$select=id,displayName')) {
                 $script:NotificationTemplateNames[[string]$t['id']] = [string]$t['displayName']
@@ -7072,7 +6813,7 @@ function Get-PolicyCorpus {
         } catch { Add-RunLog -Level info -Source 'Corpus' -Message ("Could not list notification message templates: {0}" -f (Format-LensError $_ -Url 'beta/deviceManagement/notificationMessageTemplates')) }
         # custom compliance discovery scripts (Windows & Linux)
         $complianceScripts = @{}
-        $referencedComplianceScriptIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $referencedComplianceScriptIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         try {
             foreach ($cs in (Get-LensPaged -Uri 'beta/deviceManagement/deviceComplianceScripts')) {
                 $complianceScripts[[string]$cs['id']] = $cs
@@ -7131,7 +6872,7 @@ function Get-PolicyCorpus {
         # Settings Catalog based compliance (Linux, and any other platform authored this way)
         try {
             $cp2 = Get-LensItemsWithAssignments -Uri 'beta/deviceManagement/compliancePolicies' -Activity 'compliancePolicies (settings catalog)'
-            $cpFetchList = [System.Collections.Generic.List[object]]::new()
+            $cpFetchList = [List[object]]::new()
             $cpAsgById = @{}
             foreach ($p in @($cp2)) {
                 if (-not $p -or -not $p['id']) { continue }
@@ -7253,7 +6994,7 @@ function Get-PolicyCorpus {
                 $prefetched = Get-LensBatchedCollections -Urls @($unassignedScripts | ForEach-Object { $groupAssignmentsUrl -f $_['id'] }) -Activity ("{0} group assignments" -f $src.Label)
             }
         }
-        $fetchItems = [System.Collections.Generic.List[object]]::new()
+        $fetchItems = [List[object]]::new()
         $itemAsgById = @{}
         $itemPlatById = @{}
         $itemLabelById = @{}
@@ -7302,7 +7043,7 @@ function Get-PolicyCorpus {
             $pid0 = [string]$p['id']
             $itemLabel = $itemLabelById[$pid0]
             $itemPlat = $itemPlatById[$pid0]
-            $rowList = [System.Collections.Generic.List[object]]::new()
+            $rowList = [List[object]]::new()
             foreach ($r in @(Convert-LegacyProperties -Policy $p -FallbackCategory $itemLabel)) { [void]$rowList.Add($r) }
             if ($src.Uri -like '*windowsDriverUpdateProfiles') {
                 # with manual approval the approve / decline / suspend decisions ARE the policy
@@ -7340,7 +7081,7 @@ function Get-PolicyCorpus {
         catch {
             Add-LensReadProblem ("Remediations and group-targeted managed-installer scripts were not captured. Check DeviceManagementScripts.Read.All, user access and entitlement: {0}" -f (Format-LensError $_ -Url 'beta/deviceManagement/deviceHealthScripts'))
         }
-        $hsFetchList = [System.Collections.Generic.List[object]]::new()
+        $hsFetchList = [List[object]]::new()
         $hsAsgById = @{}
         foreach ($p in @($hs)) {
             if (-not $p -or -not $p['id']) { continue }
@@ -7404,7 +7145,7 @@ function Get-PolicyCorpus {
     # -- 7) Applications: one entry per app ------------------------------------------------
     # Assignments keep their intent; the device engine picks the winner with Intune's conflict rules.
     # app assignments reference profiles by id (per-app VPN, DDM app config ...): name them
-    $script:PolicyNameById = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $script:PolicyNameById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($pp in $policies) { $script:PolicyNameById[[string]$pp.Id] = [string]$pp.Name }
     if (-not (& $skipWorkload 'Apps')) {
         Write-Step "Pulling applications (mobileApps)"
@@ -7437,10 +7178,10 @@ function Get-PolicyCorpus {
         }
 
         # Always populate $appNameById & $appIdByIdentifier across all listed apps (even reused or platform-skipped)
-        $appsToFetch = [System.Collections.Generic.List[object]]::new()
-        $incCandApps = [System.Collections.Generic.List[object]]::new()
-        $reusedApps = [System.Collections.Generic.List[object]]::new()
-        $rawAppById = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $appsToFetch = [List[object]]::new()
+        $incCandApps = [List[object]]::new()
+        $reusedApps = [List[object]]::new()
+        $rawAppById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($app in $apps) {
             $appId = [string](Get-Prop $app 'id')
             if (-not $appId) { continue }
@@ -7472,7 +7213,7 @@ function Get-PolicyCorpus {
         # The app LIST answers roleScopeTagIds empty: read the real tags by id (batched) unless the tenant has
         # only the Default tag (an unreadable tag list counts as custom tags).
         $customTags = (-not $scopeTagsRead) -or ($scopeTagMap.Count -gt 1)
-        $tagTargetApps = [System.Collections.Generic.List[object]]::new()
+        $tagTargetApps = [List[object]]::new()
         foreach ($a in $appsToFetch) { [void]$tagTargetApps.Add($a) }
         foreach ($c in $incCandApps) { [void]$tagTargetApps.Add($c.Raw) }
         if ($customTags -and $tagTargetApps.Count) {
@@ -7488,13 +7229,13 @@ function Get-PolicyCorpus {
 
         # $expand=assignments on the app list is deprecated: batch-read assignments for BOTH newly fetched
         # apps and incremental candidates so group/intent/filter/scope-tag edits never serve stale app cache.
-        $asgTargetApps = [System.Collections.Generic.List[object]]::new()
+        $asgTargetApps = [List[object]]::new()
         foreach ($a in $appsToFetch) { if ($a['isAssigned'] -ne $false) { [void]$asgTargetApps.Add($a) } }
         foreach ($c in $incCandApps) { if ($c.Raw['isAssigned'] -ne $false) { [void]$asgTargetApps.Add($c.Raw) } }
         $asgUrls = @($asgTargetApps | ForEach-Object { '/deviceAppManagement/mobileApps/{0}/assignments' -f $_['id'] })
         $asgMap = @{}
         if ($asgUrls.Count) { $asgMap = Invoke-LensBatch -Urls $asgUrls -Activity 'Application assignments' }
-        $asgRead = [System.Collections.Generic.HashSet[string]]::new([string[]]$asgUrls, [System.StringComparer]::OrdinalIgnoreCase)
+        $asgRead = [HashSet[string]]::new([string[]]$asgUrls, [StringComparer]::OrdinalIgnoreCase)
 
         foreach ($c in $incCandApps) {
             $app = $c.Raw; $pa = $c.Cached; $aid = [string]$app['id']
@@ -7539,14 +7280,14 @@ function Get-PolicyCorpus {
         }
 
         # Supersedence / dependency graph: one tenant-wide call, per-app fallback.
-        $relRows = [System.Collections.Generic.List[object]]::new()
+        $relRows = [List[object]]::new()
         try {
             foreach ($r in @(Get-LensPaged -Uri 'beta/deviceAppManagement/mobileAppRelationships' -Activity 'mobileAppRelationships')) {
                 if ($null -ne $r) { [void]$relRows.Add($r) }
             }
         }
         catch {
-            $relCandApps = [System.Collections.Generic.List[object]]::new()
+            $relCandApps = [List[object]]::new()
             foreach ($a in $appsToFetch) { [void]$relCandApps.Add($a) }
             foreach ($ra in $reusedApps) {
                 $rid0 = [string]$ra.Id
@@ -7563,12 +7304,12 @@ function Get-PolicyCorpus {
             }
         }
         $relsByApp = @{}
-        $relSeen = New-Object 'System.Collections.Generic.HashSet[string]'
+        $relSeen = [HashSet[string]]::new()
         $addRel = {
             param([string]$Owner, [string]$Relation, [string]$Type, [string]$TargetId, [string]$TargetName, [string]$TargetVersion)
             if (-not $Owner -or -not $TargetId) { return }
             if (-not $relSeen.Add(("{0}|{1}|{2}" -f $Owner, $Relation, $TargetId))) { return }
-            if (-not $relsByApp.ContainsKey($Owner)) { $relsByApp[$Owner] = [System.Collections.Generic.List[object]]::new() }
+            if (-not $relsByApp.ContainsKey($Owner)) { $relsByApp[$Owner] = [List[object]]::new() }
             $note = ''
             if ($Relation -eq 'Supersedes' -and $Type -eq 'replace') { $note = 'uninstalls the superseded app before installing this one (even if it is not assigned)' }
             elseif ($Relation -eq 'Superseded by' -and $Type -eq 'replace') { $note = 'installing the superseding app uninstalls this one' }
@@ -7702,7 +7443,7 @@ function Get-PolicyCorpus {
         Write-Step "Pulling App Configuration policies (managed apps)"
         try {
             $mcfg = Get-LensItemsWithAssignments -Uri 'beta/deviceAppManagement/targetedManagedAppConfigurations' -Navigations @('apps', 'assignments') -Activity 'targetedManagedAppConfigurations'
-            $mcfgFetchList = [System.Collections.Generic.List[object]]::new()
+            $mcfgFetchList = [List[object]]::new()
             $mcfgAsgById = @{}
             foreach ($p in @($mcfg)) {
                 if (-not $p -or -not $p['id']) { continue }
@@ -7742,7 +7483,7 @@ function Get-PolicyCorpus {
                 $agt = [string]$p['appGroupType']
                 $appKey = ($uniqIdents -join ',')
                 if (-not $appKey) { $appKey = $agt }
-                $rows = [System.Collections.Generic.List[object]]::new()
+                $rows = [List[object]]::new()
                 foreach ($cs in (Get-PropList $p 'customSettings')) {
                     $nm = [string](Get-Prop $cs 'name')
                     if (-not $nm) { continue }
@@ -7895,7 +7636,7 @@ function Get-PolicyCorpus {
     # A collection the tenant does not serve (licence, connector, permission) is skipped.
     $licInfo = Get-LensTenantLicenseEntitlements
     $w365SkipLogged = $false
-    $assignedItems = [System.Collections.Generic.List[object]]::new()
+    $assignedItems = [List[object]]::new()
     if (-not (& $skipWorkload 'TenantItems')) {
         Write-Step "Pulling group-assigned tenant items (branding, terms, enrollment types, Windows 365, e-books ...)"
         $itemSources = @(
@@ -8013,7 +7754,7 @@ function Get-PolicyCorpus {
     # Properties catalog (device inventory collection) - settings-catalog shaped
     try {
         $inv = Get-LensItemsWithAssignments -Uri 'beta/deviceManagement/inventoryPolicies' -Activity 'Properties catalog'
-        $invFetchList = [System.Collections.Generic.List[object]]::new()
+        $invFetchList = [List[object]]::new()
         $invAsgById = @{}
         foreach ($p in @($inv)) {
             if (-not $p -or -not $p['id']) { continue }
@@ -8077,7 +7818,7 @@ function Get-PolicyCorpus {
 
     # -- assignment filters ----------------------------------------------------------------
     Write-Step "Pulling assignment filters"
-    $filtersList = [System.Collections.Generic.List[object]]::new()
+    $filtersList = [List[object]]::new()
     try {
         foreach ($f in (Get-LensPaged -Uri 'beta/deviceManagement/assignmentFilters')) {
             [void]$filtersList.Add([pscustomobject]@{
@@ -8108,8 +7849,8 @@ function Get-PolicyCorpus {
     # Rebuild PolicyNameById across all collected policies (incl. post-app families)
     foreach ($pp in $policies) { if ($pp -and $pp.Id) { $script:PolicyNameById[[string]$pp.Id] = [string]$pp.Name } }
 
-    $corpusLogEntries = [System.Collections.Generic.List[object]]::new()
-    $seenCorpusLog = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $corpusLogEntries = [List[object]]::new()
+    $seenCorpusLog = [HashSet[string]]::new([StringComparer]::Ordinal)
     $extraCorpusLogs = $(if ($script:RunLog -and $script:RunLog.Count -gt $corpusLogStart) { @($script:RunLog[$corpusLogStart..($script:RunLog.Count - 1)]) } else { @() })
     foreach ($le in @(@($script:StartupLog) + $extraCorpusLogs)) {
         if ($null -eq $le) { continue }
@@ -8386,9 +8127,9 @@ function Get-DeviceContext {
         catch { $userGroupsResolved = $false }
     }
 
-    $dg = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $dg = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($g in $deviceGroups) { [void]$dg.Add($g) }
-    $ug = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $ug = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($g in $userGroups) { [void]$ug.Add($g) }
 
     return [pscustomobject]@{
@@ -8414,9 +8155,9 @@ function New-SimulatedDeviceContext {
         [string[]]$RemoveGroupIds = @(),
         [ValidateSet('Device', 'User')][string]$Target = 'Device'
     )
-    $dg = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $dg = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($g in @(Get-PropList $BaseContext 'DeviceGroupIds')) { if ($g) { [void]$dg.Add([string]$g) } }
-    $ug = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $ug = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($g in @(Get-PropList $BaseContext 'UserGroupIds')) { if ($g) { [void]$ug.Add([string]$g) } }
 
     $targetSet = $dg
@@ -8545,7 +8286,7 @@ function Invoke-FilterEvaluate {
 
 function ConvertTo-FilterTokens {
     param([string]$Rule)
-    $tokens = [System.Collections.Generic.List[object]]::new()
+    $tokens = [List[object]]::new()
     $i = 0; $n = $Rule.Length
     while ($i -lt $n) {
         $c = $Rule[$i]
@@ -8906,9 +8647,9 @@ function Get-FilterMatchSet {
 
     $set = $null
     try {
-        $ids = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-        $names = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-        $seenPages = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $ids = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $names = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $seenPages = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         $skip = 0; $count = 0; $page = 0; $complete = $false; $repeated = $false
         while ($true) {
             $page++
@@ -9024,8 +8765,8 @@ function Test-DeviceMatchesFilter {
 function Get-FilterMatchedDevices {
     # Devices matching a filter (-AssignmentFilter mode); local evaluation over the device index if the service fails.
     param($FilterObj, [int]$Cap = 0)
-    $rows = [System.Collections.Generic.List[object]]::new()
-    $seenPages = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $rows = [List[object]]::new()
+    $seenPages = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $skip = 0
     $truncated = $false
     try {
@@ -9045,7 +8786,7 @@ function Get-FilterMatchedDevices {
     } catch {
         Add-RunLog -Level warn -Message ("Server-side evaluation of filter '{0}' failed ({1}); evaluating the rule locally across the device index." -f $FilterObj.Name, (Format-LensError $_))
         $idx = @(Get-DeviceIndex)
-        $matched = [System.Collections.Generic.List[object]]::new()
+        $matched = [List[object]]::new()
         $undecided = 0
         foreach ($d in $idx) {
             $platformMatch = Test-FilterDevicePlatform -FilterObj $FilterObj -ManagedDevice $d
@@ -9071,8 +8812,8 @@ function Get-FilterMatchedDevices {
 
     # Map preview rows back to managed devices: batch-fetch by Intune device id instead of pulling
     # the entire tenant's device index. Only rows lacking an id (name-only) fall back to Get-DeviceIndex.
-    $out = [System.Collections.Generic.List[object]]::new()
-    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $out = [List[object]]::new()
+    $seen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $identities = @(foreach ($r in $rows) { Get-FilterRowIdentity -Row $r })
     $idList = @($identities | Where-Object { $_.Id } | ForEach-Object { $_.Id } | Select-Object -Unique)
     $needIndex = @($identities | Where-Object { -not $_.Id -and $_.Name }).Count -gt 0
@@ -9242,13 +8983,13 @@ function Get-ReachingPaths {
     param($Assignments, $Ctx, [ValidateSet('both', 'user', 'device')][string]$TargetKinds = 'both', [string]$PathTag = '')
     $asg = @($Assignments)
     $hits = New-HitArray -Count $asg.Count
-    $paths = [System.Collections.Generic.List[object]]::new()
-    $excludeReasons = New-Object System.Collections.Generic.List[string]
-    $unknownNotes = New-Object System.Collections.Generic.List[string]
-    $deviceExcl = New-Object System.Collections.Generic.List[string]
-    $userExcl = New-Object System.Collections.Generic.List[string]
-    $uncertainPaths = [System.Collections.Generic.List[object]]::new()
-    $uncertainExclusions = [System.Collections.Generic.List[object]]::new()
+    $paths = [List[object]]::new()
+    $excludeReasons = [List[string]]::new()
+    $unknownNotes = [List[string]]::new()
+    $deviceExcl = [List[string]]::new()
+    $userExcl = [List[string]]::new()
+    $uncertainPaths = [List[object]]::new()
+    $uncertainExclusions = [List[object]]::new()
     $unresolvedKinds = @()
     if ($TargetKinds -ne 'user' -and -not $Ctx.DeviceGroupsResolved) { $unresolvedKinds += 'device' }
     if ($TargetKinds -ne 'device' -and $Ctx.HasPrimaryUser -and -not $Ctx.UserGroupsResolved) { $unresolvedKinds += 'user' }
@@ -9798,7 +9539,7 @@ function Resolve-PriorityWinners {
         if (-not $cls -or $cls -like 'notification:*') { continue }
         if ($ev.Entry.Status -notin @('Applies', 'Unknown')) { continue }
         if ($cls -eq 'restriction:*') { $cls = "restriction:$DevPlatform" }   # the tenant default covers every platform
-        if (-not $groups.ContainsKey($cls)) { $groups[$cls] = [System.Collections.Generic.List[object]]::new() }
+        if (-not $groups.ContainsKey($cls)) { $groups[$cls] = [List[object]]::new() }
         [void]$groups[$cls].Add($ev)
     }
     foreach ($cls in @($groups.Keys)) {
@@ -9875,9 +9616,9 @@ function Get-ReportedPolicyStatus {
         "or (PolicyBaseTypeName eq 'DeviceManagementConfigurationPolicy') " +
         "or (PolicyBaseTypeName eq 'DeviceConfigurationAdmxPolicy') " +
         "or (PolicyBaseTypeName eq 'Microsoft.Management.Services.Api.DeviceManagementIntent'))"
-    $rows = [System.Collections.Generic.List[object]]::new()
+    $rows = [List[object]]::new()
     try {
-        $seenPages = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $seenPages = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         $skip = 0
         $page = 0
         while ($true) {
@@ -9952,7 +9693,7 @@ function Get-ReportedPolicyStatus {
                 Name   = [string](Get-Prop $r 'PolicyName')
                 Upn    = $who
                 Rank   = $rank
-                Rows   = [System.Collections.Generic.List[object]]::new()
+                Rows   = [List[object]]::new()
             }
         }
         $entry = $map[$key]
@@ -9982,7 +9723,7 @@ function Get-ReportedComplianceStatus {
         return (ConvertTo-StateText "$raw")
     }
     try {
-        $seenPages = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $seenPages = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         $skip = 0
         while ($true) {
             $body = @{ select = @('PolicyId', 'PolicyName', 'PolicyStatus', 'LastContact'); filter = "(DeviceId eq '$IntuneDeviceId')"; skip = $skip; top = 50 }
@@ -10260,7 +10001,7 @@ function Get-LensPagesCapped {
     # The first pages of a collection. Per-device lookups in lists that can hold every device
     # in the tenant read this much and no more; Truncated says pages were left unread.
     param([string]$Uri, [int]$MaxPages = 10)
-    $items = [System.Collections.Generic.List[object]]::new()
+    $items = [List[object]]::new()
     $next = $Uri; $pages = 0
     while ($next -and $pages -lt $MaxPages) {
         $resp = Invoke-Lens -Uri $next
@@ -10497,7 +10238,7 @@ function Invoke-LensExportJobsParallel {
     $specs = @($JobSpecs | Where-Object { $_ -and $_.CacheKey -and -not $script:ExportJobCache.ContainsKey($_.CacheKey) })
     if (-not $specs.Count) { return 0 }
 
-    $active = [System.Collections.Generic.List[object]]::new()
+    $active = [List[object]]::new()
     foreach ($sp in $specs) {
         $sel = @($sp.Select | Where-Object { $_ })
         $fbFilter = [string](Get-Prop $sp 'FallbackFilter')
@@ -10615,8 +10356,8 @@ function Initialize-MultiDevicePrefetch {
     Write-Step ("Pre-batching lookups for {0} devices{1}" -f $devList.Count, $(if ($skipRep) { ' (fast mode)' } else { '' }))
 
     # 1) Batched Entra device object lookups (azureADDeviceId -> directory id)
-    $azIds = [System.Collections.Generic.List[string]]::new()
-    $azSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $azIds = [List[string]]::new()
+    $azSeen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($d in $devList) {
         $az = [string](Get-Prop $d 'azureADDeviceId')
         if ($az -and $az -ne $script:EmptyGuid -and -not $script:MemberGroupCache.ContainsKey("dirId/$az") -and $azSeen.Add($az)) {
@@ -10651,8 +10392,8 @@ function Initialize-MultiDevicePrefetch {
     }
 
     # 2) Batched POST getMemberGroups for resolved Entra device directory IDs and primary user IDs
-    $mgTargets = [System.Collections.Generic.List[object]]::new()
-    $mgSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $mgTargets = [List[object]]::new()
+    $mgSeen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($d in $devList) {
         $az = [string](Get-Prop $d 'azureADDeviceId')
         if ($az -and $script:MemberGroupCache.ContainsKey("dirId/$az")) {
@@ -10701,8 +10442,8 @@ function Initialize-MultiDevicePrefetch {
 
     if (-not $skipRep) {
         # 3) Batched Autopilot device identity lookups for Windows devices
-        $winSerials = [System.Collections.Generic.List[string]]::new()
-        $snSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $winSerials = [List[string]]::new()
+        $snSeen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         $hasWindows = $false
         foreach ($d in $devList) {
             if ((Get-DevicePlatform -Md $d) -ne 'windows') { continue }
@@ -10767,8 +10508,8 @@ function Initialize-MultiDevicePrefetch {
         # 4) Parallel upfront submission & polling of needed Windows Update reports/exportJobs
         if ($hasWindows -and $null -ne $Corpus) {
             try {
-                $jobSpecs = [System.Collections.Generic.List[object]]::new()
-                $seenJobs = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                $jobSpecs = [List[object]]::new()
+                $seenJobs = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
                 foreach ($p in @(Get-PropList $Corpus 'policies')) {
                     if ($null -eq $p) { continue }
                     if (@(Get-PropList $p 'Assignments').Count -eq 0) { continue }
@@ -11024,7 +10765,7 @@ function Get-DeviceStateSettings {
     # Failing settings of one policy from a device's deviceConfigurationStates or
     # deviceCompliancePolicyStates (read once per device). $null when the policy is not there.
     param($States, [string]$PolicyId, [string]$PolicyName)
-    $matched = [System.Collections.Generic.List[object]]::new()
+    $matched = [List[object]]::new()
     foreach ($s in @($States)) {
         $sid = [string](Get-Prop $s 'id')
         if ($sid -and $PolicyId -and $sid.IndexOf($PolicyId, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { [void]$matched.Add($s) }
@@ -11035,8 +10776,8 @@ function Get-DeviceStateSettings {
         }
     }
     if (-not $matched.Count) { return $null }
-    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $out = [System.Collections.Generic.List[object]]::new()
+    $seen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $out = [List[object]]::new()
     foreach ($st in $matched) {
         foreach ($x in @(Get-PropList $st 'settingStates')) {
             $state = [string](Get-Prop $x 'state')
@@ -11236,8 +10977,8 @@ function Add-ReportedDeviceDetail {
     $scriptDirectMap = @{}
     $scriptDirectMeta = @{}
     if ($scriptLive.Count -gt 0 -and $mdId) {
-        $scriptDirectUrls = [System.Collections.Generic.List[string]]::new()
-        $seenScriptUrls = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $scriptDirectUrls = [List[string]]::new()
+        $seenScriptUrls = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($pr in $scriptLive) {
             $col = $script:ScriptCollections[[string]$pr.FamilyLabel]
             $pid0 = [string]$pr.PolicyId
@@ -11274,8 +11015,8 @@ function Add-ReportedDeviceDetail {
         $updLive = @($live | Where-Object { $script:UpdateReports.ContainsKey([string]$_.FamilyLabel) })
         if ($updLive.Count -gt 1) {
             # Submit multiple uncached Windows Update exportJobs in parallel instead of polling sequentially
-            $updSpecs = [System.Collections.Generic.List[object]]::new()
-            $updSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            $updSpecs = [List[object]]::new()
+            $updSeen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             foreach ($pr in $updLive) {
                 $def = $script:UpdateReports[[string]$pr.FamilyLabel]
                 $pid0 = [string]$pr.PolicyId
@@ -11382,11 +11123,11 @@ function Add-ReportedDeviceDetail {
             foreach ($g in $regs) {
                 foreach ($pol in @($g.Policies)) {
                     $k = ([string]$pol.Id).ToLower()
-                    if (-not $byPolicy.ContainsKey($k)) { $byPolicy[$k] = [System.Collections.Generic.List[object]]::new() }
+                    if (-not $byPolicy.ContainsKey($k)) { $byPolicy[$k] = [List[object]]::new() }
                     [void]$byPolicy[$k].Add($g)
                 }
             }
-            $known = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            $known = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             foreach ($pr in @($PolicyResults | Where-Object { $_.Family -in @('mam', 'appconfig-mam') })) {
                 $k = ([string]$pr.PolicyId).ToLower()
                 [void]$known.Add($k)
@@ -11639,7 +11380,7 @@ function ConvertTo-AssignmentDetail {
     param($Assignments, $Hits)
     $asg = @($Assignments)
     $hl = @($Hits)
-    $out = [System.Collections.Generic.List[object]]::new()
+    $out = [List[object]]::new()
     for ($i = 0; $i -lt $asg.Count; $i++) {
         $a = $asg[$i]
         $mode = 'Include'; $target = $null
@@ -11834,7 +11575,7 @@ function Get-AppConfigIndex {
         if ($ScopeTagFilter -and -not (Test-ScopeTagMatch -ScopeTagIds $p.ScopeTags -Filter $ScopeTagFilter)) { continue }
         foreach ($t in @($p.TargetApps)) {
             if (-not $t -or -not $t.AppId) { continue }
-            if (-not $idx.ContainsKey($t.AppId)) { $idx[$t.AppId] = [System.Collections.Generic.List[object]]::new() }
+            if (-not $idx.ContainsKey($t.AppId)) { $idx[$t.AppId] = [List[object]]::new() }
             $st = $(if ($StatusById -and $StatusById.ContainsKey($p.Id)) { $StatusById[$p.Id] } elseif ($StatusById) { 'NotTargeted' } else { $(if (@($p.Assignments).Count) { 'Assigned' } else { 'NotAssigned' }) })
             [void]$idx[$t.AppId].Add([pscustomobject]@{ PolicyId = $p.Id; Name = $p.Name; FamilyLabel = $p.FamilyLabel; Status = $st })
         }
@@ -11891,7 +11632,7 @@ function Find-LensSettingConflicts {
     param(
         [System.Collections.IList]$SettingRows,
         [System.Collections.IList]$SettingSources,
-        [System.Collections.Generic.HashSet[string]]$DefinitePolicyIds,
+        [HashSet[string]]$DefinitePolicyIds,
         [hashtable]$PolicyFamilyById = @{}
     )
     $byKey = @{}
@@ -11909,7 +11650,7 @@ function Find-LensSettingConflicts {
             if (Test-LensAdditiveNoConflictKey ([string]$k)) { continue }
             $bucketKey = $(if ($isComp) { "__compliance__|$k" } else { $k })
             if (-not $byKey.ContainsKey($bucketKey)) {
-                $byKey[$bucketKey] = [System.Collections.Generic.List[object]]::new()
+                $byKey[$bucketKey] = [List[object]]::new()
                 $rawKeyByBucket[$bucketKey] = $k
             }
             [void]$byKey[$bucketKey].Add($row)
@@ -11919,12 +11660,12 @@ function Find-LensSettingConflicts {
         if ($null -eq $src) { continue }
         foreach ($k in @(Get-PropList $src 'ConflictKeys' | Where-Object { ([string]$_).StartsWith('x:') })) {
             $xv = Get-Prop $src 'XValue'
-            if (-not $xByKey.ContainsKey($k)) { $xByKey[$k] = [System.Collections.Generic.List[object]]::new() }
+            if (-not $xByKey.ContainsKey($k)) { $xByKey[$k] = [List[object]]::new() }
             $cmpRaw = $(if ($row.PSObject.Properties['CompareValue'] -and $null -ne $row.CompareValue) { $row.CompareValue } else { $row.Value })
             [void]$xByKey[$k].Add([pscustomobject]@{ Row = $row; Channel = [string](Get-Prop $src 'XChannel'); Value = $(if ($null -ne $xv) { [string]$xv } else { ConvertTo-XValue $cmpRaw }) })
         }
     }
-    $conflicts = [System.Collections.Generic.List[object]]::new()
+    $conflicts = [List[object]]::new()
     foreach ($bucketKey in $byKey.Keys) {
         $k = [string]$rawKeyByBucket[$bucketKey]
         $rows = $byKey[$bucketKey]
@@ -11960,7 +11701,7 @@ function Find-LensSettingConflicts {
     }
     # Across policy types: a Settings Catalog setting also set by a custom OMA-URI or an
     # Administrative Template. Values are compared as Windows receives them.
-    $xSeen = [System.Collections.Generic.HashSet[string]]::new()
+    $xSeen = [HashSet[string]]::new()
     foreach ($k in @($xByKey.Keys | Sort-Object)) {
         $items = @($xByKey[$k])
         if (@($items | ForEach-Object { $_.Channel } | Select-Object -Unique).Count -lt 2) { continue }
@@ -11997,7 +11738,7 @@ function Find-LensSettingConflicts {
 function Sync-LensPolicySetNames {
     param($Corpus)
     if ($null -eq $script:PolicySetNames -or $script:PolicySetNames -isnot [System.Collections.IDictionary]) {
-        $script:PolicySetNames = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $script:PolicySetNames = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     }
     $ps = Get-Prop $Corpus 'policySetNames'
     if ($null -eq $ps -or [object]::ReferenceEquals($ps, $script:PolicySetNames)) { return }
@@ -12016,7 +11757,7 @@ function Sync-LensPolicySetNames {
 function Get-CorpusNameMaps {
     # Builds case-insensitive App and Policy/Script ID -> DisplayName lookup maps for Autopilot v2 resolution.
     param($Corpus)
-    $appMap = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $appMap = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     $rawAppMap = Get-Prop $Corpus 'appNameById'
     if ($rawAppMap -is [System.Collections.IDictionary]) {
         foreach ($k in $rawAppMap.Keys) { if ($k -and $rawAppMap[$k]) { $appMap[[string]$k] = [string]$rawAppMap[$k] } }
@@ -12030,7 +11771,7 @@ function Get-CorpusNameMaps {
         if ($aid -and $an -and -not $appMap.ContainsKey($aid)) { $appMap[$aid] = $an }
     }
 
-    $polMap = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $polMap = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     if ($script:PolicyNameById -is [System.Collections.IDictionary]) {
         foreach ($k in $script:PolicyNameById.Keys) { if ($k -and $script:PolicyNameById[$k]) { $polMap[[string]$k] = [string]$script:PolicyNameById[$k] } }
     }
@@ -12059,7 +11800,7 @@ function Resolve-AutopilotV2GroupGuids {
     # Pre-resolves any Entra group GUIDs embedded in enrollmentTimeDeviceMembershipTarget settings.
     param($Policies)
     $guidRx = '\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b'
-    $gids = [System.Collections.Generic.List[string]]::new()
+    $gids = [List[string]]::new()
     foreach ($p in @($Policies)) {
         if (-not (Test-IsAutopilotV2Policy $p)) { continue }
         foreach ($s in @(Get-PropList $p 'Settings')) {
@@ -12134,7 +11875,7 @@ function Test-Win32AppRequirements {
         return [pscustomobject]@{ Checked = $false; Met = $true; Detail = '' }
     }
 
-    $infoByLabel = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $infoByLabel = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($ir in @(Get-PropList $App 'Info')) {
         if ($null -eq $ir) { continue }
         $l = [string](Get-Prop $ir 'Label'); $v = [string](Get-Prop $ir 'Value')
@@ -12155,7 +11896,7 @@ function Test-Win32AppRequirements {
     if ($null -eq $minMemRaw -or "$minMemRaw" -eq '' -or "$minMemRaw" -eq '0') { $minMemRaw = $infoByLabel['Minimum memory (MB)'] }
 
     $checked = $false
-    $reasons = [System.Collections.Generic.List[string]]::new()
+    $reasons = [List[string]]::new()
 
     # 1) Architecture
     if ($archReq -and $archReq -ine 'none') {
@@ -12258,7 +11999,7 @@ function Resolve-DeviceConditionalAccess {
     if ($evalUid -eq $script:EmptyGuid) { $evalUid = '' }
     $userGroups = Get-Prop $Ctx 'UserGroupIds'
 
-    $out = [System.Collections.Generic.List[object]]::new()
+    $out = [List[object]]::new()
     foreach ($ca in $caList) {
         $state = [string](Get-Prop $ca 'state')
         if ($state -notin @('enabled', 'enabledForReportingButNotEnforced')) { continue }
@@ -12308,9 +12049,9 @@ function Resolve-DeviceConditionalAccess {
         if (-not $op) { $op = 'AND' }
         $otherControls = @($builtIn | Where-Object { $deviceControls -notcontains $_ })
 
-        $metList = [System.Collections.Generic.List[string]]::new()
-        $failList = [System.Collections.Generic.List[string]]::new()
-        $verifyList = [System.Collections.Generic.List[string]]::new()
+        $metList = [List[string]]::new()
+        $failList = [List[string]]::new()
+        $verifyList = [List[string]]::new()
 
         foreach ($c in $matchedControls) {
             switch ($c) {
@@ -12382,25 +12123,25 @@ function Resolve-DeviceConditionalAccess {
 function Get-TenantHygieneSummary {
     # Zero-Graph-call hygiene & migration readiness analytics computed from the loaded corpus and inventory.
     param($Corpus, $InventoryPolicies, $PolicyResults, $AppResults)
-    $unassignedPols = [System.Collections.Generic.List[object]]::new()
-    $unassignedApps = [System.Collections.Generic.List[object]]::new()
-    $deletedRefs    = [System.Collections.Generic.List[object]]::new()
-    $excludeOnly    = [System.Collections.Generic.List[object]]::new()
-    $emptyPols      = [System.Collections.Generic.List[object]]::new()
-    $dupNames       = [System.Collections.Generic.List[object]]::new()
-    $unusedFilters  = [System.Collections.Generic.List[object]]::new()
-    $legacyCands    = [System.Collections.Generic.List[object]]::new()
+    $unassignedPols = [List[object]]::new()
+    $unassignedApps = [List[object]]::new()
+    $deletedRefs    = [List[object]]::new()
+    $excludeOnly    = [List[object]]::new()
+    $emptyPols      = [List[object]]::new()
+    $dupNames       = [List[object]]::new()
+    $unusedFilters  = [List[object]]::new()
+    $legacyCands    = [List[object]]::new()
 
-    $polById = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $polById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($p in @($InventoryPolicies)) {
         if ($null -ne $p -and $p.Id) { $polById[[string]$p.Id] = $p }
     }
-    $appById = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $appById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($a in @(Get-PropList $Corpus 'apps')) {
         if ($null -ne $a -and $a.Id) { $appById[[string]$a.Id] = $a }
     }
 
-    $nameBuckets = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $nameBuckets = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     $isDeletedGroup = {
         param([string]$Gid)
         if (-not $Gid) { return $false }
@@ -12421,7 +12162,7 @@ function Get-TenantHygieneSummary {
         }
         $normName = ([string]$pr.Name).Trim()
         if ($normName) {
-            if (-not $nameBuckets.ContainsKey($normName)) { $nameBuckets[$normName] = [System.Collections.Generic.List[object]]::new() }
+            if (-not $nameBuckets.ContainsKey($normName)) { $nameBuckets[$normName] = [List[object]]::new() }
             [void]$nameBuckets[$normName].Add($pr)
         }
         if ($pr.Family -in @('legacy', 'intent', 'admx')) {
@@ -12436,7 +12177,7 @@ function Get-TenantHygieneSummary {
         $asgs = $(if ($rawP) { @(Get-PropList $rawP 'Assignments') } else { @() })
         if ($asgs.Count -gt 0) {
             $incCount = 0; $excCount = 0
-            $seenDel = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            $seenDel = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             foreach ($a in $asgs) {
                 $isExcl = ([string]$a.Type -like '*exclusionGroupAssignmentTarget*')
                 if ($isExcl) { $excCount++ } else { $incCount++ }
@@ -12462,7 +12203,7 @@ function Get-TenantHygieneSummary {
         }
         $rawA = $(if ($aid -and $appById.ContainsKey($aid)) { $appById[$aid] } else { $null })
         if ($rawA) {
-            $seenDel = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            $seenDel = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             foreach ($a in @(Get-PropList $rawA 'Assignments')) {
                 $gid = [string](Get-Prop $a 'GroupId')
                 if ($gid -and (& $isDeletedGroup $gid)) {
@@ -12488,7 +12229,7 @@ function Get-TenantHygieneSummary {
     }
 
     # Unused filters: scan ALL assignments across the entire corpus so scoped views never falsely mark active filters unused.
-    $usedFilterIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $usedFilterIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($obj in @(@(Get-PropList $Corpus 'policies') + @(Get-PropList $Corpus 'assignedItems') + @(Get-PropList $Corpus 'apps'))) {
         if ($null -eq $obj) { continue }
         foreach ($a in @(Get-PropList $obj 'Assignments')) {
@@ -12551,7 +12292,7 @@ function Resolve-DeviceResultant {
     # Group names for every assignment (reasons, exclusions, breakdowns) and the assigned policies:
     # worked out once per corpus, not per device.
     if (-not [object]::ReferenceEquals($script:EvalCorpus, $Corpus)) {
-        $mentioned = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $mentioned = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($p in @(@($Corpus.policies) + @($Corpus.apps) + @($Corpus.assignedItems) | Where-Object { $_ })) {
             foreach ($a in @($p.Assignments)) {
                 if ($a.GroupId) { [void]$mentioned.Add([string]$a.GroupId) }
@@ -12560,9 +12301,9 @@ function Resolve-DeviceResultant {
         $script:EvalGroupIds = [string[]]@($mentioned)
         # group-assigned tenant items (branding, terms, Windows 365 ...) are evaluated like policies
         $script:EvalPolicies = @(@($Corpus.policies) + @($Corpus.assignedItems) | Where-Object { $_ -and (@($_.Assignments).Count -gt 0 -or $_.AssignmentsUnreadable) })
-        $script:EvalPolicyById = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $script:EvalPolicyById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($p in $script:EvalPolicies) { $script:EvalPolicyById[[string]$p.Id] = $p }
-        $script:CorpusPolicyById = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $script:CorpusPolicyById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($p in @(@($Corpus.policies) + @($Corpus.assignedItems) | Where-Object { $_ -and $_.Id })) { $script:CorpusPolicyById[[string]$p.Id] = $p }
         $script:EvalCorpus = $Corpus
     }
@@ -12576,7 +12317,7 @@ function Resolve-DeviceResultant {
     $isCloudPc = ([string](Get-Prop $md 'model')) -match 'Cloud ?PC'
     $coMgmt = $(if ($devPlatform -eq 'windows') { Get-CoManagementInfo -ManagedDevice $md -SkipGraphLookup:$skipRep } else { [pscustomobject]@{ Text = ''; IsCoManaged = $false; ConfigMgrWorkloads = @{} } })
 
-    $evaluated = [System.Collections.Generic.List[object]]::new()
+    $evaluated = [List[object]]::new()
     $evalPolicies = $script:EvalPolicies
     $n = 0
     foreach ($p in $evalPolicies) {
@@ -12699,11 +12440,11 @@ function Resolve-DeviceResultant {
         if ($ade -and $ade.Profile) { [void]$evaluated.Add((New-AdeEvaluatedEntry -Ade $ade -SerialNumber $sn -Platform $devPlatform)) }
     }
 
-    $policyResults = [System.Collections.Generic.List[object]]::new()
-    $settingRows = [System.Collections.Generic.List[object]]::new()
-    $settingSources = [System.Collections.Generic.List[object]]::new()   # the corpus setting behind each row, same index
-    $shadowRows = [System.Collections.Generic.List[object]]::new()   # settings of targeted-but-not-applying policies (report "near misses")
-    $definitePolicyIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $policyResults = [List[object]]::new()
+    $settingRows = [List[object]]::new()
+    $settingSources = [List[object]]::new()   # the corpus setting behind each row, same index
+    $shadowRows = [List[object]]::new()   # settings of targeted-but-not-applying policies (report "near misses")
+    $definitePolicyIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $policyFamilyById = @{}
     $unsupportedCount = 0
     # policies the device receives at check-in: one changed after its last check-in has not reached it yet
@@ -12766,7 +12507,7 @@ function Resolve-DeviceResultant {
         $applyingCompliance = @($policyResults | Where-Object { $_.Family -eq 'compliance' -and $_.Status -eq 'Applies' }).Count
         if ($applyingCompliance -eq 0) {
             $builtinVia = ("No custom compliance policy applies to this device — tenant default compliance settings govern compliance: {0}" -f $defaultCompliance.Summary)
-            $builtinSettings = [System.Collections.Generic.List[object]]::new()
+            $builtinSettings = [List[object]]::new()
             if ($null -ne $defaultCompliance.SecureByDefault) {
                 [void]$builtinSettings.Add([pscustomobject]@{
                     Key      = 'builtin:default-compliance:secureByDefault'
@@ -12823,7 +12564,7 @@ function Resolve-DeviceResultant {
         Write-Info ("Reading device-reported status for {0} (policies, compliance, scripts, updates, apps)..." -f $mdName)
         Write-LensProgress -Id 5 -Activity ("Evaluating {0}" -f $mdName) -Status 'Reading reported policy status' -Force
         $reported = Get-ReportedPolicyStatus -IntuneDeviceId $mdId
-        $known = New-Object 'System.Collections.Generic.HashSet[string]'
+        $known = [HashSet[string]]::new()
         $reportFamilies = @('catalog', 'legacy', 'admx', 'intent')
         foreach ($pr in $policyResults) {
             $k = ([string]$pr.PolicyId).ToLower()
@@ -12923,20 +12664,20 @@ function Resolve-DeviceResultant {
 
     # Conflict detection: same setting key from >1 applicable policy (compliance -> compliance-union, CSP -> conflict).
     Write-LensProgress -Id 5 -Activity ("Evaluating {0}" -f $mdName) -Status 'Analyzing setting conflicts' -Force
-    $conflicts = [System.Collections.Generic.List[object]]::new()
+    $conflicts = [List[object]]::new()
     foreach ($cf in @(Find-LensSettingConflicts -SettingRows $settingRows -SettingSources $settingSources -DefinitePolicyIds $definitePolicyIds -PolicyFamilyById $policyFamilyById)) {
         if ($null -ne $cf) { [void]$conflicts.Add($cf) }
     }
 
     # Applications: one entry per app, intent resolved for this device.
-    $appResults = [System.Collections.Generic.List[object]]::new()
+    $appResults = [List[object]]::new()
     if (@($Corpus.apps).Count -gt 0) {
         if (-not $skipRep) { Write-LensProgress -Id 5 -Activity ("Evaluating {0}" -f $mdName) -Status 'Reading reported app states' -Force }
         $appStates = $(if ($skipRep) { @{} } else { Get-ReportedAppStates -UserId ([string]$ctx.EvaluatedUserId) -IntuneDeviceId $mdId })
         $statusById = @{}
         foreach ($pr in $policyResults) { $statusById[[string]$pr.PolicyId] = $pr.Status }
         $cfgIdx = Get-AppConfigIndex -Corpus $Corpus -StatusById $statusById -ScopeTagFilter $ScopeTagFilter
-        $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $seen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         $nA = 0
         $appList = @($Corpus.apps)
         $corpusAppById = @{}
@@ -13003,9 +12744,9 @@ function Resolve-DeviceResultant {
         foreach ($ae in $appResults.ToArray()) { $byAppId[([string]$ae.AppId).ToLower()] = $ae }
 
         # 1) Transitive Supersedes (replace) chain
-        $supQueue = [System.Collections.Generic.Queue[object]]::new()
-        $supVisited = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        $supersededIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $supQueue = [Queue[object]]::new()
+        $supVisited = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $supersededIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($sup in @($appResults | Where-Object { $_.Status -eq 'Applies' -and $_.EffectiveIntent -in @('required', 'requiredAndAvailable') })) {
             if ($supVisited.Add([string]$sup.AppId)) { $supQueue.Enqueue($sup) }
         }
@@ -13069,8 +12810,8 @@ function Resolve-DeviceResultant {
         }
 
         # 2) Transitive Depends on (autoInstall) — seeded only from Required apps not themselves superseded
-        $depQueue = [System.Collections.Generic.Queue[object]]::new()
-        $depVisited = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $depQueue = [Queue[object]]::new()
+        $depVisited = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($reqApp in @($appResults | Where-Object { $_.Status -eq 'Applies' -and $_.EffectiveIntent -in @('required', 'requiredAndAvailable') -and -not $supersededIds.Contains([string]$_.AppId) })) {
             if ($depVisited.Add([string]$reqApp.AppId)) { $depQueue.Enqueue($reqApp) }
         }
@@ -13222,9 +12963,9 @@ function Test-InventoryScope {
     # devices / All users) and/or carry the scope filter? $null when out of scope, else @{ InScope; Reason; Hits }.
     param($Assignments, $ScopeGroup, $ScopeFilter)
     $asg = @($Assignments)
-    $inc = New-Object System.Collections.Generic.List[string]
-    $exc = New-Object System.Collections.Generic.List[string]
-    $fhits = New-Object System.Collections.Generic.List[string]
+    $inc = [List[string]]::new()
+    $exc = [List[string]]::new()
+    $fhits = [List[string]]::new()
     $filterOnInclude = $false
     $hits = New-HitArray -Count $asg.Count
     for ($i = 0; $i -lt $asg.Count; $i++) {
@@ -13280,7 +13021,7 @@ function Get-TenantInventoryResultant {
     $nameMaps = Get-CorpusNameMaps -Corpus $Corpus
     $allInventoryPolicies = @(@($Corpus.policies) + @($Corpus.assignedItems) | Where-Object { $_ })
     # resolve every group name referenced anywhere, once
-    $allGids = New-Object System.Collections.Generic.List[string]
+    $allGids = [List[string]]::new()
     foreach ($p in @($allInventoryPolicies + @($Corpus.apps))) {
         foreach ($a in @($p.Assignments)) { if ($a.GroupId) { [void]$allGids.Add([string]$a.GroupId) } }
     }
@@ -13288,9 +13029,9 @@ function Get-TenantInventoryResultant {
     Resolve-AutopilotV2GroupGuids -Policies $allInventoryPolicies
 
     $scoped = ($null -ne $ScopeGroup -or $null -ne $ScopeFilter)
-    $policyResults = [System.Collections.Generic.List[object]]::new()
-    $settingRows = [System.Collections.Generic.List[object]]::new()
-    $shadowRows = [System.Collections.Generic.List[object]]::new()
+    $policyResults = [List[object]]::new()
+    $settingRows = [List[object]]::new()
+    $shadowRows = [List[object]]::new()
 
     foreach ($p in $allInventoryPolicies) {
         if ($ScopeTagFilter -and -not (Test-ScopeTagMatch -ScopeTagIds $p.ScopeTags -Filter $ScopeTagFilter)) { continue }
@@ -13341,7 +13082,7 @@ function Get-TenantInventoryResultant {
         }
     }
 
-    $appResults = [System.Collections.Generic.List[object]]::new()
+    $appResults = [List[object]]::new()
     $cfgIdx = Get-AppConfigIndex -Corpus $Corpus -ScopeTagFilter $ScopeTagFilter
     foreach ($a in @($Corpus.apps)) {
         if ($ScopeTagFilter -and -not (Test-ScopeTagMatch -ScopeTagIds $a.ScopeTags -Filter $ScopeTagFilter)) { continue }
@@ -13453,20 +13194,20 @@ function ConvertTo-ReportDevices {
     # supported editions) goes into $Definitions once; a row leaves out what its policy entry already says.
     # IntuneLens.html restores the full rows on load. A row of another shape is passed on whole, and
     # $Results itself is not changed.
-    param($Results, [System.Collections.Generic.List[object]]$Definitions)
-    $defIndex = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::Ordinal)
+    param($Results, [List[object]]$Definitions)
+    $defIndex = [Dictionary[string, int]]::new([StringComparer]::Ordinal)
     $sb = [System.Text.StringBuilder]::new()
     $sep = [char]31; $nul = [char]0
     $required = @('Key', 'Setting', 'Category', 'Info', 'InfoUrl', 'Value', 'PolicyId', 'PolicyName', 'FamilyLabel', 'Via', 'ConflictKeys')
     $encoded = @('Key', 'Setting', 'Category', 'Info', 'InfoUrl', 'Requires', 'Value', 'PolicyId', 'PolicyName', 'FamilyLabel', 'Via', 'ConflictKeys', 'Conflict', 'CompareValue')
     foreach ($r in @($Results)) {
         $pols = @($r.Policies)
-        $polIndex = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $polIndex = [Dictionary[string, int]]::new([StringComparer]::OrdinalIgnoreCase)
         for ($i = 0; $i -lt $pols.Count; $i++) { if ($pols[$i] -and $pols[$i].PolicyId -is [string]) { $polIndex[$pols[$i].PolicyId] = $i } }
         $copy = [ordered]@{}
         foreach ($pp in $r.PSObject.Properties) { $copy[$pp.Name] = $pp.Value }
         foreach ($part in @('Settings', 'Shadow')) {
-            $out = [System.Collections.Generic.List[object]]::new()
+            $out = [List[object]]::new()
             foreach ($s in @($r.$part)) {
                 if ($null -eq $s) { continue }
                 $props = $s.PSObject.Properties
@@ -13510,7 +13251,7 @@ function ConvertTo-ReportDevices {
 function Expand-LensCompressedRows {
     # Reverses ConvertTo-ReportDevices so offline -FromJson / -Compare can consume compressed SettingRows or Settings.
     param($Rows, $Policies, $SettingDefs)
-    $out = [System.Collections.Generic.List[object]]::new()
+    $out = [List[object]]::new()
     $pols = @($Policies)
     $defs = @($SettingDefs)
     foreach ($row in @($Rows)) {
@@ -13564,11 +13305,11 @@ function Get-ScopedOmaSecretMetadata {
         [bool]$RedactedSecrets = [bool]$script:RedactSecrets
     )
     $resArr = @($Results | Where-Object { $null -ne $_ })
-    $presentPolIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $presentPolNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $presentRowKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $unredactedRowKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $allRows = [System.Collections.Generic.List[object]]::new()
+    $presentPolIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $presentPolNames = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $presentRowKeys = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $unredactedRowKeys = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $allRows = [List[object]]::new()
 
     foreach ($r in $resArr) {
         foreach ($p in @(Get-PropList $r 'Policies')) {
@@ -13599,10 +13340,10 @@ function Get-ScopedOmaSecretMetadata {
         }
     }
 
-    $secretKeySet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $secretKeys = [System.Collections.Generic.List[string]]::new()
-    $scopedLabelSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $scopedLabels = [System.Collections.Generic.List[string]]::new()
+    $secretKeySet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $secretKeys = [List[string]]::new()
+    $scopedLabelSet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $scopedLabels = [List[string]]::new()
 
     foreach ($sr in @($script:OmaSecretRows)) {
         if ($null -eq $sr -or -not $sr.PolicyId -or -not $sr.Key) { continue }
@@ -13666,12 +13407,12 @@ function Redact-LensSnapshotDevices {
     # Offline -RedactSecrets scrubber for -FromJson and -Compare: scrubs secret rows in Settings & Shadow,
     # removes scrubbed values from Conflicts, and clears stale Duplicate/CONFLICT markers.
     param($Devices, [string[]]$OmaSecretKeys = @(), [string[]]$DecryptedOmaSettings = @())
-    $keyLookup = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $keyLookup = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($ck in @($OmaSecretKeys | Where-Object { $_ })) { [void]$keyLookup.Add(([string]$ck).ToLowerInvariant()) }
     $labels = @($DecryptedOmaSettings | Where-Object { $_ })
 
     foreach ($d in @($Devices | Where-Object { $null -ne $_ })) {
-        $scrubbedPolConflictKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $scrubbedPolConflictKeys = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         $scrubbedAny = $false
 
         foreach ($part in @('Settings', 'Shadow')) {
@@ -13746,7 +13487,7 @@ function Redact-LensSnapshotDevices {
 
         if (-not $scrubbedAny) { continue }
 
-        $newConflicts = [System.Collections.Generic.List[object]]::new()
+        $newConflicts = [List[object]]::new()
         $survivingRowConflict = @{}
         foreach ($c in @(Get-PropList $d 'Conflicts')) {
             if ($null -eq $c) { continue }
@@ -13780,7 +13521,7 @@ function Redact-LensSnapshotDevices {
             if (Get-Prop $s 'Unsupported') { continue }
             foreach ($ck in @(Get-PropList $s 'ConflictKeys')) {
                 if (-not $ck -or ([string]$ck).StartsWith('x:')) { continue }
-                if (-not $dupCheck.ContainsKey([string]$ck)) { $dupCheck[[string]$ck] = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase) }
+                if (-not $dupCheck.ContainsKey([string]$ck)) { $dupCheck[[string]$ck] = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase) }
                 [void]$dupCheck[[string]$ck].Add([string](Get-Prop $s 'PolicyId'))
             }
         }
@@ -13833,12 +13574,12 @@ function New-LensAnonymizerContext {
     }
     return [pscustomobject]@{
         Salt                    = $Salt
-        GuidMap                 = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        DeviceNameMap           = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        SerialMap               = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        EmailMap                = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        GroupNameMap            = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        TenantLiteralMap        = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        GuidMap                 = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+        DeviceNameMap           = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+        SerialMap               = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+        EmailMap                = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+        GroupNameMap            = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+        TenantLiteralMap        = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
         OperatorAccount         = ''
         DeviceSeq               = 0
         SerialSeq               = 0
@@ -13850,7 +13591,7 @@ function New-LensAnonymizerContext {
         CompiledLiteralMap      = $null
         CompiledShortGroupRegex = $null
         CompiledShortGroupMap   = $null
-        TextCache               = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
+        TextCache               = [Dictionary[string, string]]::new([StringComparer]::Ordinal)
         WorkSb                  = [System.Text.StringBuilder]::new(256)
     }
 }
@@ -14003,8 +13744,8 @@ function Update-LensAnonRegexCache {
     $Context.CompiledStamp = $stamp
     $Context.TextCache.Clear()
 
-    $litMap = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $shortMap = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $litMap = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $shortMap = [Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
 
     foreach ($kv in $Context.GroupNameMap.GetEnumerator()) {
         if (-not $kv.Key -or $kv.Key -ceq $kv.Value) { continue }
@@ -14267,7 +14008,7 @@ function ConvertTo-AnonHygieneObject {
     foreach ($k in $keys) {
         $val = Get-Prop $Hygiene $k
         if ($val -is [System.Collections.IList]) {
-            $arr = [System.Collections.Generic.List[object]]::new()
+            $arr = [List[object]]::new()
             foreach ($item in @($val)) {
                 if ($item -is [string]) {
                     [void]$arr.Add((Protect-LensAnonText -Context $Context -Text $item))
@@ -14319,7 +14060,7 @@ function ConvertTo-AnonymizedLensResults {
     $guidMap = $Context.GuidMap
     $textCache = $Context.TextCache
 
-    $outDevices = [System.Collections.Generic.List[object]]::new()
+    $outDevices = [List[object]]::new()
     foreach ($d in $resArr) {
         $copy = [ordered]@{}
         if ($d -is [System.Collections.IDictionary]) { foreach ($de in $d.GetEnumerator()) { $copy[[string]$de.Key] = $de.Value } }
@@ -14357,7 +14098,7 @@ function ConvertTo-AnonymizedLensResults {
         }
 
         # 2. Policies
-        $polOut = [System.Collections.Generic.List[object]]::new()
+        $polOut = [List[object]]::new()
         foreach ($p in @($copy['Policies'])) {
             if ($null -eq $p) { continue }
             $pc = [ordered]@{}
@@ -14382,7 +14123,7 @@ function ConvertTo-AnonymizedLensResults {
                 }
             }
             if ($pc.Contains('AssignmentDetail')) {
-                $adOut = [System.Collections.Generic.List[object]]::new()
+                $adOut = [List[object]]::new()
                 foreach ($ad in @($pc['AssignmentDetail'])) {
                     if ($null -eq $ad) { continue }
                     $adc = [ordered]@{}
@@ -14405,7 +14146,7 @@ function ConvertTo-AnonymizedLensResults {
                 $pc['AssignmentDetail'] = $adOut.ToArray()
             }
             if ($pc.Contains('TargetApps')) {
-                $taOut = [System.Collections.Generic.List[object]]::new()
+                $taOut = [List[object]]::new()
                 foreach ($ta in @($pc['TargetApps'])) {
                     if ($null -eq $ta) { continue }
                     $tac = [ordered]@{}
@@ -14423,7 +14164,7 @@ function ConvertTo-AnonymizedLensResults {
 
         # 3. Settings & Shadow (hot path: direct property copy + O(1) memo/GUID lookups)
         foreach ($part in @('Settings', 'Shadow')) {
-            $sOut = [System.Collections.Generic.List[object]]::new()
+            $sOut = [List[object]]::new()
             foreach ($s in @($copy[$part])) {
                 if ($null -eq $s) { continue }
                 $sc = [ordered]@{}
@@ -14458,7 +14199,7 @@ function ConvertTo-AnonymizedLensResults {
         }
 
         # 4. Conflicts
-        $cOut = [System.Collections.Generic.List[object]]::new()
+        $cOut = [List[object]]::new()
         foreach ($c in @($copy['Conflicts'])) {
             if ($null -eq $c) { continue }
             $cc = [ordered]@{}
@@ -14467,7 +14208,7 @@ function ConvertTo-AnonymizedLensResults {
             if ($cc.Contains('Key') -and $cc['Key']) { $cc['Key'] = Protect-LensAnonKeyString -Context $Context -Text ([string]$cc['Key']) }
             if ($cc.Contains('Setting') -and $cc['Setting']) { $cc['Setting'] = Protect-LensAnonText -Context $Context -Text ([string]$cc['Setting']) }
             if ($cc.Contains('Sources')) {
-                $srcOut = [System.Collections.Generic.List[object]]::new()
+                $srcOut = [List[object]]::new()
                 foreach ($src in @($cc['Sources'])) {
                     if ($null -eq $src) { continue }
                     $srcC = [ordered]@{}
@@ -14488,7 +14229,7 @@ function ConvertTo-AnonymizedLensResults {
         $copy['Conflicts'] = $cOut.ToArray()
 
         # 5. Apps
-        $aOut = [System.Collections.Generic.List[object]]::new()
+        $aOut = [List[object]]::new()
         foreach ($a in @($copy['Apps'])) {
             if ($null -eq $a) { continue }
             $ac = [ordered]@{}
@@ -14510,7 +14251,7 @@ function ConvertTo-AnonymizedLensResults {
                 }
             }
             if ($ac.Contains('Intents')) {
-                $iOut = [System.Collections.Generic.List[object]]::new()
+                $iOut = [List[object]]::new()
                 foreach ($int0 in @($ac['Intents'])) {
                     if ($null -eq $int0) { continue }
                     $ic = [ordered]@{}
@@ -14523,7 +14264,7 @@ function ConvertTo-AnonymizedLensResults {
                         }
                     }
                     if ($ic.Contains('Targets')) {
-                        $tOut = [System.Collections.Generic.List[object]]::new()
+                        $tOut = [List[object]]::new()
                         foreach ($t0 in @($ic['Targets'])) {
                             if ($null -eq $t0) { continue }
                             $tc = [ordered]@{}
@@ -14551,7 +14292,7 @@ function ConvertTo-AnonymizedLensResults {
                 $ac['Intents'] = $iOut.ToArray()
             }
             if ($ac.Contains('ConfigPolicies')) {
-                $cpOut = [System.Collections.Generic.List[object]]::new()
+                $cpOut = [List[object]]::new()
                 foreach ($cp in @($ac['ConfigPolicies'])) {
                     if ($null -eq $cp) { continue }
                     $cpc = [ordered]@{}
@@ -14574,7 +14315,7 @@ function ConvertTo-AnonymizedLensResults {
                 $ac['Reported'] = [pscustomobject]$rc
             }
             if ($ac.Contains('Info')) {
-                $infOut = [System.Collections.Generic.List[object]]::new()
+                $infOut = [List[object]]::new()
                 foreach ($ir in @($ac['Info'])) {
                     if ($null -eq $ir) { continue }
                     $irc = [ordered]@{}
@@ -14593,7 +14334,7 @@ function ConvertTo-AnonymizedLensResults {
 
         # 6. ConditionalAccess / DefaultCompliance / Hygiene (Schema v9 device fields)
         if ($copy.Contains('ConditionalAccess') -and $null -ne $copy['ConditionalAccess']) {
-            $caOut = [System.Collections.Generic.List[object]]::new()
+            $caOut = [List[object]]::new()
             foreach ($ca in @($copy['ConditionalAccess'])) {
                 if ($null -eq $ca) { continue }
                 $cac = [ordered]@{}
@@ -14735,7 +14476,7 @@ function ConvertTo-AnonymizedLensEnvelope {
     $rawDefs = @(Get-PropList $Envelope 'settingDefs')
     $rawDevices = @(Get-PropList $Envelope 'devices')
     $wasCompressed = ($rawDefs.Count -gt 0)
-    $expandedDevices = [System.Collections.Generic.List[object]]::new()
+    $expandedDevices = [List[object]]::new()
     foreach ($rd in $rawDevices) {
         if ($null -eq $rd) { continue }
         $dc = [ordered]@{}
@@ -14752,7 +14493,7 @@ function ConvertTo-AnonymizedLensEnvelope {
     $anonDevices = @(ConvertTo-AnonymizedLensResults -Results $expandedDevices.ToArray() -Context $Context)
 
     if ($wasCompressed) {
-        $newDefs = [System.Collections.Generic.List[object]]::new()
+        $newDefs = [List[object]]::new()
         $out['devices'] = @(ConvertTo-ReportDevices -Results $anonDevices -Definitions $newDefs)
         $out['settingDefs'] = @($newDefs.ToArray())
     }
@@ -14776,7 +14517,7 @@ function ConvertTo-AnonymizedLensEnvelope {
 
     # Scrub warnings
     if ($out.Contains('warnings')) {
-        $wOut = [System.Collections.Generic.List[object]]::new()
+        $wOut = [List[object]]::new()
         foreach ($w in @($out['warnings'])) {
             if ($w -is [string]) { [void]$wOut.Add((Protect-LensAnonText -Context $Context -Text $w)) }
             elseif ($null -ne $w) {
@@ -14860,7 +14601,7 @@ function Get-LensStructuredDiff {
 
     $buildMap = {
         param($Items, [scriptblock]$KeyFn)
-        $m = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $m = [Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($it in @($Items)) {
             if ($null -eq $it) { continue }
             $k = ([string](& $KeyFn $it)).ToLowerInvariant()
@@ -14886,7 +14627,7 @@ function Get-LensStructuredDiff {
 
     $parseAsgText = {
         param([string]$Text)
-        $list = [System.Collections.Generic.List[object]]::new()
+        $list = [List[object]]::new()
         if (-not $Text -or $Text -ieq 'Not assigned') { return $list.ToArray() }
         foreach ($seg in ($Text -split '\|')) {
             $s = $seg.Trim()
@@ -14925,7 +14666,7 @@ function Get-LensStructuredDiff {
         if ($null -eq $p) { return @() }
         $det = @(Get-PropList $p 'AssignmentDetail' | Where-Object { $null -ne $_ })
         if ($det.Count -gt 0) {
-            $out = [System.Collections.Generic.List[object]]::new()
+            $out = [List[object]]::new()
             foreach ($ad in $det) {
                 $mode = $(if ([string](Get-Prop $ad 'Mode') -ieq 'Exclude') { 'Exclude' } else { 'Include' })
                 $rawT = [string](Get-Prop $ad 'Target')
@@ -14963,7 +14704,7 @@ function Get-LensStructuredDiff {
     $getAppAssignments = {
         param($a)
         if ($null -eq $a) { return @() }
-        $out = [System.Collections.Generic.List[object]]::new()
+        $out = [List[object]]::new()
         foreach ($it in @(Get-PropList $a 'Intents' | Where-Object { $null -ne $_ })) {
             $intent = [string](Get-Prop $it 'Intent')
             $intentLbl = [string](Get-Prop $it 'Label')
@@ -15000,11 +14741,11 @@ function Get-LensStructuredDiff {
         param([object[]]$ListA, [object[]]$ListB)
         $aArr = @($ListA | Where-Object { $null -ne $_ })
         $bArr = @($ListB | Where-Object { $null -ne $_ })
-        $usedA = [System.Collections.Generic.HashSet[int]]::new()
-        $usedB = [System.Collections.Generic.HashSet[int]]::new()
-        $added = [System.Collections.Generic.List[object]]::new()
-        $removed = [System.Collections.Generic.List[object]]::new()
-        $changed = [System.Collections.Generic.List[object]]::new()
+        $usedA = [HashSet[int]]::new()
+        $usedB = [HashSet[int]]::new()
+        $added = [List[object]]::new()
+        $removed = [List[object]]::new()
+        $changed = [List[object]]::new()
 
         $recordPair = {
             param($aIt, $bIt)
@@ -15024,12 +14765,12 @@ function Get-LensStructuredDiff {
         }
 
         # Pass 1: Match by GroupId when present on both sides
-        $byGidA = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.Queue[int]]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $byGidA = [Dictionary[string, System.Collections.Generic.Queue[int]]]::new([StringComparer]::OrdinalIgnoreCase)
         for ($i = 0; $i -lt $aArr.Count; $i++) {
             $gid = [string]$aArr[$i].groupId
             if (-not $gid) { continue }
             $gk = ("{0}|{1}|{2}" -f [string]$aArr[$i]['intent'], $aArr[$i].mode, $gid).ToLowerInvariant()
-            if (-not $byGidA.ContainsKey($gk)) { $byGidA[$gk] = [System.Collections.Generic.Queue[int]]::new() }
+            if (-not $byGidA.ContainsKey($gk)) { $byGidA[$gk] = [Queue[int]]::new() }
             $byGidA[$gk].Enqueue($i)
         }
         for ($j = 0; $j -lt $bArr.Count; $j++) {
@@ -15045,11 +14786,11 @@ function Get-LensStructuredDiff {
         }
 
         # Pass 2: Cross-schema match by (intent|mode|target)
-        $byTgtA = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.Queue[int]]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $byTgtA = [Dictionary[string, System.Collections.Generic.Queue[int]]]::new([StringComparer]::OrdinalIgnoreCase)
         for ($i = 0; $i -lt $aArr.Count; $i++) {
             if ($usedA.Contains($i)) { continue }
             $tk = ("{0}|{1}|{2}" -f [string]$aArr[$i]['intent'], $aArr[$i].mode, $aArr[$i].target).ToLowerInvariant()
-            if (-not $byTgtA.ContainsKey($tk)) { $byTgtA[$tk] = [System.Collections.Generic.Queue[int]]::new() }
+            if (-not $byTgtA.ContainsKey($tk)) { $byTgtA[$tk] = [Queue[int]]::new() }
             $byTgtA[$tk].Enqueue($i)
         }
         for ($j = 0; $j -lt $bArr.Count; $j++) {
@@ -15081,11 +14822,11 @@ function Get-LensStructuredDiff {
     # --- Settings (computed first so policy diffs surface exact setting changes inside each policy) ---
     $setMapA = & $buildMap @(Get-PropList $BaselineDevice 'Settings') { param($s) "$(if ($s.Key) { [string]$s.Key } else { [string]$s.Setting })|$(if ($s.PolicyId) { [string]$s.PolicyId } else { [string]$s.PolicyName })" }
     $setMapB = & $buildMap @(Get-PropList $TargetDevice 'Settings') { param($s) "$(if ($s.Key) { [string]$s.Key } else { [string]$s.Setting })|$(if ($s.PolicyId) { [string]$s.PolicyId } else { [string]$s.PolicyName })" }
-    $setAdded = [System.Collections.Generic.List[object]]::new()
-    $setRemoved = [System.Collections.Generic.List[object]]::new()
-    $setChanged = [System.Collections.Generic.List[object]]::new()
+    $setAdded = [List[object]]::new()
+    $setRemoved = [List[object]]::new()
+    $setChanged = [List[object]]::new()
     $setSame = 0
-    $polSetChanges = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $polSetChanges = [Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
 
     $addPolSetChange = {
         param([string]$Pid0, [string]$PName0, [string]$Bucket, $Entry)
@@ -15093,9 +14834,9 @@ function Get-LensStructuredDiff {
             if (-not $pk) { continue }
             if (-not $polSetChanges.ContainsKey($pk)) {
                 $polSetChanges[$pk] = [ordered]@{
-                    added   = [System.Collections.Generic.List[object]]::new()
-                    removed = [System.Collections.Generic.List[object]]::new()
-                    changed = [System.Collections.Generic.List[object]]::new()
+                    added   = [List[object]]::new()
+                    removed = [List[object]]::new()
+                    changed = [List[object]]::new()
                 }
             }
             [void]$polSetChanges[$pk][$Bucket].Add($Entry)
@@ -15171,15 +14912,15 @@ function Get-LensStructuredDiff {
     $polListB = @(Get-PropList $TargetDevice 'Policies' | Where-Object { $null -ne $_ -and (-not $IgnoreReported -or [string](Get-Prop $_ 'Status') -ne 'ReportedOnly') })
     $polMapA = & $buildMap $polListA { param($p) if ($p.PolicyId) { [string]$p.PolicyId } else { "$($p.FamilyLabel)::$($p.Name)" } }
     $polMapB = & $buildMap $polListB { param($p) if ($p.PolicyId) { [string]$p.PolicyId } else { "$($p.FamilyLabel)::$($p.Name)" } }
-    $polAdded = [System.Collections.Generic.List[object]]::new()
-    $polRemoved = [System.Collections.Generic.List[object]]::new()
-    $polChanged = [System.Collections.Generic.List[object]]::new()
+    $polAdded = [List[object]]::new()
+    $polRemoved = [List[object]]::new()
+    $polChanged = [List[object]]::new()
     $polSame = 0
 
     $splitViaNonAsgSig = {
         param([string]$v)
         if (-not $v) { return '' }
-        $toks = [System.Collections.Generic.List[string]]::new()
+        $toks = [List[string]]::new()
         foreach ($seg in ($v -split '\s*\|\s*')) {
             foreach ($p0 in ($seg -split '\s*;\s*')) {
                 $t = $p0.Trim()
@@ -15279,9 +15020,9 @@ function Get-LensStructuredDiff {
     }
     $confMapA = & $buildMap @(Get-PropList $BaselineDevice 'Conflicts') { param($c) if ($c.Key) { [string]$c.Key } else { [string]$c.Setting } }
     $confMapB = & $buildMap @(Get-PropList $TargetDevice 'Conflicts') { param($c) if ($c.Key) { [string]$c.Key } else { [string]$c.Setting } }
-    $confAdded = [System.Collections.Generic.List[object]]::new()
-    $confRemoved = [System.Collections.Generic.List[object]]::new()
-    $confChanged = [System.Collections.Generic.List[object]]::new()
+    $confAdded = [List[object]]::new()
+    $confRemoved = [List[object]]::new()
+    $confChanged = [List[object]]::new()
     $confSame = 0
 
     foreach ($k in $confMapB.Keys) {
@@ -15347,9 +15088,9 @@ function Get-LensStructuredDiff {
     $appListB = @(Get-PropList $TargetDevice 'Apps' | Where-Object { $null -ne $_ -and (-not $IgnoreReported -or [string](Get-Prop $_ 'Status') -ne 'ReportedOnly') })
     $appMapA = & $buildMap $appListA { param($a) if ($a.AppId) { [string]$a.AppId } else { [string]$a.Name } }
     $appMapB = & $buildMap $appListB { param($a) if ($a.AppId) { [string]$a.AppId } else { [string]$a.Name } }
-    $appAdded = [System.Collections.Generic.List[object]]::new()
-    $appRemoved = [System.Collections.Generic.List[object]]::new()
-    $appChanged = [System.Collections.Generic.List[object]]::new()
+    $appAdded = [List[object]]::new()
+    $appRemoved = [List[object]]::new()
+    $appChanged = [List[object]]::new()
     $appSame = 0
 
     foreach ($k in $appMapB.Keys) {
@@ -15444,7 +15185,7 @@ function Resolve-BaselineDrift {
     }
 
     $baseRaw = $snap.Devices[0]
-    $omaKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $omaKeys = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($ck in @($snap.OmaSecretKeys)) { if ($ck) { [void]$omaKeys.Add($ck.ToLowerInvariant()) } }
     if ($script:RedactSecrets) {
         foreach ($sk in @(Redact-LensSnapshotDevices -Devices @($baseRaw) -OmaSecretKeys $snap.OmaSecretKeys -DecryptedOmaSettings $snap.DecryptedOmaSettings)) {
@@ -15464,8 +15205,8 @@ function Resolve-BaselineDrift {
     $baselineDevice = [pscustomobject]$baseCopy
 
     $targetList = @($Devices | Where-Object { $null -ne $_ })
-    $perDeviceSummaries = [System.Collections.Generic.List[object]]::new()
-    $allDiffs = [System.Collections.Generic.List[object]]::new()
+    $perDeviceSummaries = [List[object]]::new()
+    $allDiffs = [List[object]]::new()
     $driftedCount = 0
     $grandTotalChanges = 0
 
@@ -15533,7 +15274,7 @@ function Resolve-BaselineDrift {
         }
     }
 
-    $combined = [System.Collections.Generic.List[object]]::new()
+    $combined = [List[object]]::new()
     [void]$combined.Add($baselineDevice)
     foreach ($td in $targetList) { [void]$combined.Add($td) }
 
@@ -15597,7 +15338,7 @@ function New-LensDataEnvelope {
     }
 
     $secretMeta = Get-ScopedOmaSecretMetadata -Results $resArr -CandidateLabels $DecryptedOmaSettings -CandidateKeys $OmaSecretKeys -RedactedSecrets $RedactedSecrets
-    $settingDefs = [System.Collections.Generic.List[object]]::new()
+    $settingDefs = [List[object]]::new()
     $devices = @(if ($CompressSettings) { ConvertTo-ReportDevices -Results $resArr -Definitions $settingDefs } else { $resArr })
     return [pscustomobject]@{
         schema               = $script:TemplateSchema
@@ -15648,7 +15389,7 @@ function Import-LensJsonSnapshot {
     elseif ($null -ne (Get-Prop $obj 'devices')) { $rawDevices = @(Get-PropList $obj 'devices') }
     elseif ($null -ne (Get-Prop $obj 'Device')) { $rawDevices = @($obj) }
 
-    $devices = [System.Collections.Generic.List[object]]::new()
+    $devices = [List[object]]::new()
     foreach ($d in $rawDevices) {
         if ($null -eq $d) { continue }
         $pols = @(Get-PropList $d 'Policies')
@@ -15713,8 +15454,8 @@ function Resolve-FromJsonResults {
     if ($pathList.Count -eq 1 -and -not (Test-Path -LiteralPath $pathList[0]) -and $pathList[0].Contains(',')) {
         $pathList = @($pathList[0] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     }
-    $allDevices = [System.Collections.Generic.List[object]]::new()
-    $tenant = ''; $account = ''; $labels = [System.Collections.Generic.List[string]]::new()
+    $allDevices = [List[object]]::new()
+    $tenant = ''; $account = ''; $labels = [List[string]]::new()
     $envVal = ''; $portalVal = ''; $hygiene = $null; $driftSummary = $null; $simulation = $null; $telemetry = $null
     $allAnonymized = $true; $anyExcludedScripts = $false; $anyFastMode = $false
     $script:TenantName = ''
@@ -15722,11 +15463,11 @@ function Resolve-FromJsonResults {
     $script:RunLog.Clear()
     $script:DecryptedOmaSettings.Clear()
     $allRedacted = $true
-    $seenWarn = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    $omaKeySet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $genTexts = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    $genIsos = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    $utcOffsets = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $seenWarn = [HashSet[string]]::new([StringComparer]::Ordinal)
+    $omaKeySet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $genTexts = [HashSet[string]]::new([StringComparer]::Ordinal)
+    $genIsos = [HashSet[string]]::new([StringComparer]::Ordinal)
+    $utcOffsets = [HashSet[string]]::new([StringComparer]::Ordinal)
 
     foreach ($p in $pathList) {
         $snap = Import-LensJsonSnapshot -Path $p
@@ -15814,7 +15555,7 @@ function Resolve-CompareResults {
     $script:TenantDomain = ''
     $script:RunLog.Clear()
     $script:DecryptedOmaSettings.Clear()
-    $omaKeySet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $omaKeySet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($ck in @($sA.OmaSecretKeys + $sB.OmaSecretKeys)) { if ($ck) { [void]$omaKeySet.Add($ck.ToLowerInvariant()) } }
 
     if ($sA.Devices.Count -gt 1) {
@@ -15857,7 +15598,7 @@ function Resolve-CompareResults {
     Write-Info ("Conflicts: {0} -> {1} (+{2} added, -{3} removed, ~{4} changed)" -f $sum.conflicts.baseline, $sum.conflicts.target, $sum.conflicts.added, $sum.conflicts.removed, $sum.conflicts.changed)
     Write-Info ("Apps     : +{0} added, -{1} removed, ~{2} changed" -f $sum.apps.added, $sum.apps.removed, $sum.apps.changed)
 
-    $seenWarn = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $seenWarn = [HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($e in @($script:RunLog.ToArray())) { [void]$seenWarn.Add(("{0}|{1}|{2}" -f $e.Level, $e.Source, $e.Message)) }
     foreach ($snap in @($sA, $sB)) {
         if (-not $script:TenantName -and $snap.TenantName) { $script:TenantName = $snap.TenantName }
@@ -15920,9 +15661,9 @@ function Protect-LensCsvRow {
 
 function Get-CsvRows {
     param($Results)
-    $rows = [System.Collections.Generic.List[object]]::new()
+    $rows = [List[object]]::new()
     foreach ($r in @($Results)) {
-        $policyById = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $policyById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($p in @($r.Policies)) { if ($p -and $p.PolicyId) { $policyById[[string]$p.PolicyId] = $p } }
         $csvSettings = @(@($r.Settings) + @($r.Shadow | Where-Object { [string](Get-Prop $_ 'Status') -eq 'ManagedByConfigMgr' }))
         foreach ($s in $csvSettings) {
@@ -16136,7 +15877,7 @@ function Export-LensResults {
 
     if ($HtmlPath) {
         $htmlEnvelope = $fullEnvelope
-        $settingDefs = [System.Collections.Generic.List[object]]::new()
+        $settingDefs = [List[object]]::new()
         $compressedDevices = @(ConvertTo-ReportDevices -Results @($fullEnvelope.devices) -Definitions $settingDefs)
         $htmlEnvOrdered = [ordered]@{}
         foreach ($pp in $fullEnvelope.PSObject.Properties) { $htmlEnvOrdered[$pp.Name] = $pp.Value }
@@ -16187,7 +15928,7 @@ function Write-LensAuditLog {
     )
     $full = Resolve-LensWritablePath -Path $Path
 
-    $outputsOut = [System.Collections.Generic.List[object]]::new()
+    $outputsOut = [List[object]]::new()
     $rawOutputs = $(if ($Metadata.Contains('outputs')) { $Metadata['outputs'] } elseif ($Metadata.Contains('Outputs')) { $Metadata['Outputs'] } else { $null })
     if ($rawOutputs -is [System.Collections.IDictionary]) {
         foreach ($ok in $rawOutputs.Keys) {
@@ -16319,7 +16060,7 @@ function Test-LensCiGates {
         [bool]$FailOnReportedError = $false,
         [bool]$SkipFirstBaseline = $false
     )
-    $reasons = [System.Collections.Generic.List[string]]::new()
+    $reasons = [List[string]]::new()
     $resArr = @($Results | Where-Object { $null -ne $_ })
     $evalDevices = if ($SkipFirstBaseline -and $resArr.Count -gt 1) { @($resArr | Select-Object -Skip 1) } else { $resArr }
 
@@ -16417,8 +16158,8 @@ function Read-LensInputFile {
         if ($knownCols -contains $ht) { $hasCsvHeader = $true; break }
     }
 
-    $items = [System.Collections.Generic.List[object]]::new()
-    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $items = [List[object]]::new()
+    $seen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 
     if ($ext -eq '.csv' -or $hasCsvHeader) {
         $rows = @(Import-Csv -LiteralPath $full)
@@ -16530,8 +16271,8 @@ function Resolve-LensTargetDeviceList {
     # Resolves serial/name/id/inputfile specifications into managedDevice objects (reusing any pre-resolved
     # devices from lazy cold-cache hydration to avoid duplicate Graph lookups).
     param([string]$Mode, $Value)
-    $resolved = [System.Collections.Generic.List[object]]::new()
-    $seenIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $resolved = [List[object]]::new()
+    $seenIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 
     $addHit = {
         param($Hits, [string]$Label, [string]$NotFoundMsg)
@@ -16576,8 +16317,8 @@ function Resolve-LensTargetDeviceList {
 
 function Resolve-SimulatedGroupSpecs {
     param([string[]]$AddGroups = @(), [string[]]$RemoveGroups = @())
-    $addResolved = [System.Collections.Generic.List[object]]::new()
-    $remResolved = [System.Collections.Generic.List[object]]::new()
+    $addResolved = [List[object]]::new()
+    $remResolved = [List[object]]::new()
     foreach ($g in @($AddGroups | Where-Object { $_ })) {
         $gObj = Resolve-GroupIdentity -Value $g
         if ($null -eq $gObj) { throw "Simulated add group '$g' not found in Entra ID." }
@@ -16604,9 +16345,9 @@ function New-LensFallbackSimulatedContext {
     if (Get-Command New-SimulatedDeviceContext -ErrorAction SilentlyContinue) {
         return (New-SimulatedDeviceContext -BaseContext $BaseContext -AddGroupIds $AddGroupIds -RemoveGroupIds $RemoveGroupIds -Target $Target)
     }
-    $dg = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $dg = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($id in @($BaseContext.DeviceGroupIds)) { if ($id) { [void]$dg.Add([string]$id) } }
-    $ug = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $ug = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($id in @($BaseContext.UserGroupIds)) { if ($id) { [void]$ug.Add([string]$id) } }
     if ($Target -ieq 'User') { $targetSet = $ug } else { $targetSet = $dg }
     foreach ($id in @($AddGroupIds | Where-Object { $_ })) { [void]$targetSet.Add([string]$id) }
@@ -16629,8 +16370,8 @@ function Invoke-GroupWhatIfSimulation {
         [string]$SimTarget = 'Device',
         $PreResolvedContexts = $null
     )
-    $simResults = [System.Collections.Generic.List[object]]::new()
-    $allDiffs = [System.Collections.Generic.List[object]]::new()
+    $simResults = [List[object]]::new()
+    $allDiffs = [List[object]]::new()
     $targetList = @($Targets | Where-Object { $null -ne $_ })
     if ($targetList.Count -gt 1 -and (Get-Command Initialize-MultiDevicePrefetch -ErrorAction SilentlyContinue)) {
         try { Initialize-MultiDevicePrefetch -Devices $targetList -Corpus $Corpus -SkipReported:([bool]$script:FastMode) } catch { }
@@ -16701,7 +16442,7 @@ function Resolve-QueryResults {
         [string]$SimGroupTarget = $SimulateGroupTarget
     )
 
-    $results = [System.Collections.Generic.List[object]]::new()
+    $results = [List[object]]::new()
     $label = ''
     $hygiene = $null
     $simulation = $null
@@ -16774,7 +16515,7 @@ function Resolve-QueryResults {
             Write-Step ("Resolving device members of '{0}' (transitive)" -f $gobj.displayName)
             $members = Get-LensPaged -Uri ("v1.0/groups/{0}/transitiveMembers/microsoft.graph.device?`$select=id,deviceId,displayName&`$top=999" -f $gobj.id)
             Write-Info ("{0} device objects in group (user members are not expanded to their devices)" -f @($members).Count)
-            $targets = [System.Collections.Generic.List[object]]::new()
+            $targets = [List[object]]::new()
             $byAzId = $null
             $memberIds = @(@($members) | ForEach-Object { [string](Get-Prop $_ 'deviceId') } | Where-Object { $_ })
             if ($null -eq $script:DeviceIndex -and $memberIds.Count -le 5000) {
@@ -17182,8 +16923,8 @@ function Invoke-InteractiveCompareOrWhatIf {
     if ($sub -eq '1') {
         $devRaw = Read-Host "  Device serial number or name (comma-separated, blank = cancel)"
         if (-not $devRaw) { return $null }
-        $devs = [System.Collections.Generic.List[object]]::new()
-        $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $devs = [List[object]]::new()
+        $seen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($tok in @($devRaw -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
             $hits = @(Find-ManagedDevices -By 'serialNumber' -Value $tok)
             if ($hits.Count -eq 0) { $hits = @(Find-ManagedDevices -By 'deviceName' -Value $tok) }
@@ -17204,8 +16945,8 @@ function Invoke-InteractiveCompareOrWhatIf {
             if ($null -eq $ovUser) { Write-Warn2 ("User '{0}' not found in Entra ID." -f $uAns); return $null }
         }
 
-        $addIds = [System.Collections.Generic.List[string]]::new()
-        $addObjs = [System.Collections.Generic.List[object]]::new()
+        $addIds = [List[string]]::new()
+        $addObjs = [List[object]]::new()
         while ((Read-Host "  Add Entra group to simulate? [y/N]").Trim() -match '^(?i:y|yes)$') {
             $g = Select-EntraGroup
             if ($g -and $g.id) {
@@ -17214,8 +16955,8 @@ function Invoke-InteractiveCompareOrWhatIf {
                 $script:GroupNameCache[[string]$g.id] = [string]$g.displayName
             }
         }
-        $remIds = [System.Collections.Generic.List[string]]::new()
-        $remObjs = [System.Collections.Generic.List[object]]::new()
+        $remIds = [List[string]]::new()
+        $remObjs = [List[object]]::new()
         while ((Read-Host "  Remove Entra group to simulate? [y/N]").Trim() -match '^(?i:y|yes)$') {
             $g = Select-EntraGroup
             if ($g -and $g.id) {
@@ -17251,8 +16992,8 @@ function Invoke-InteractiveCompareOrWhatIf {
         if (-not (Test-Path -LiteralPath $basePath)) { Write-Warn2 ("Baseline file not found: '{0}'" -f $basePath); return $null }
         $devRaw = Read-Host "  Target serial number or device name (comma-separated)"
         if (-not $devRaw) { return $null }
-        $devs = [System.Collections.Generic.List[object]]::new()
-        $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $devs = [List[object]]::new()
+        $seen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($tok in @($devRaw -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
             $hits = @(Find-ManagedDevices -By 'serialNumber' -Value $tok)
             if ($hits.Count -eq 0) { $hits = @(Find-ManagedDevices -By 'deviceName' -Value $tok) }
@@ -17650,11 +17391,11 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
                             if (@($SimulateAddGroup).Count -gt 0 -or @($SimulateRemoveGroup).Count -gt 0) {
                                 $preResolvedSimSpec = Resolve-SimulatedGroupSpecs -AddGroups $SimulateAddGroup -RemoveGroups $SimulateRemoveGroup
                             }
-                            $preResolvedContexts = [hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
-                            $platSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-                            $grpSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-                            $devGrpSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-                            $usrGrpSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                            $preResolvedContexts = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+                            $platSet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                            $grpSet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                            $devGrpSet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                            $usrGrpSet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
                             $allGroupsOk = $true
                             $hasUnknownPlat = $false
                             foreach ($md in $preResolvedDevices) {
