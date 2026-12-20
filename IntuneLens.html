@@ -1474,9 +1474,10 @@ body.cmd-open,body.pin-drawer-open{overflow:hidden}
 "use strict";
 
 /* ---------- safe data load & schema normalization (Schema v7 / v8 / v9) --------------------- */
+const byId = id => document.getElementById(id);
 let DATA = null, DATA_ERROR = "";
 try {
-  const el = document.getElementById("reportData");
+  const el = byId("reportData");
   DATA = JSON.parse(el ? el.textContent : "");
   if (!DATA || typeof DATA !== "object" || Array.isArray(DATA)) throw new Error("Report payload must be a JSON object.");
 } catch (err) {
@@ -1539,14 +1540,14 @@ function normalizePayload(obj) {
     return { Level: lvl, Source: String(w.Source || w.source || ""), Message: String(w.Message || w.message || ""), Time: String(w.Time || w.time || "") };
   }).filter(w => w && w.Message) : [];
   out.decryptedOmaSettings = Array.isArray(out.decryptedOmaSettings) ? out.decryptedOmaSettings.filter(Boolean).map(String) : [];
-  out.redactedSecrets = Boolean(out.redactedSecrets);
+  out.redactedSecrets = out.redactedSecrets === true && !out.decryptedOmaSettings.length;
   out.diffDefault = Boolean(out.diffDefault);
 
   // Schema v9 top-level metadata (safe defaults for Schema v7/v8 snapshots)
   out.environment = String(out.environment || "Global");
   out.portalBase = sanitizePortalBase(out.portalBase, out.environment);
-  out.anonymized = Boolean(out.anonymized);
-  out.excludedScriptBodies = Boolean(out.excludedScriptBodies);
+  out.anonymized = out.anonymized === true;
+  out.excludedScriptBodies = out.excludedScriptBodies === true;
   out.fastMode = Boolean(out.fastMode);
   out.hygiene = (out.hygiene && typeof out.hygiene === "object" && !Array.isArray(out.hygiene)) ? out.hygiene : null;
   out.driftSummary = (out.driftSummary && typeof out.driftSummary === "object" && !Array.isArray(out.driftSummary)) ? out.driftSummary : null;
@@ -1612,13 +1613,6 @@ function anyConflicts() {
 function hasCompare() {
   return DATA.devices.length >= 2;
 }
-let ANY_CONFLICTS = anyConflicts();
-let HAS_COMPARE = hasCompare();
-function refreshGlobalFlags() {
-  ANY_CONFLICTS = anyConflicts();
-  HAS_COMPARE = hasCompare();
-}
-
 const PAGE_SIZE = 200;
 let cur = 0;
 let currentTab = "overview";
@@ -2569,8 +2563,7 @@ function searchableVal(v) {
   return parts.join(" ");
 }
 const scopeTagsText = x => lc(Array.isArray(x && x.ScopeTags) ? x.ScopeTags.join(" ") : (x && x.ScopeTags || ""));
-function fieldsOf(kind, x) {
-  const ck = kind + "|" + cur;
+function fieldsOf(kind, x, ck = kind + "|" + cur) {
   if (x.__F && x.__Fk === ck) return x.__F;
   let F;
   if (kind === "setting") {
@@ -2737,7 +2730,7 @@ const FIXED_ORDER = {
   int: ["required", "available", "uninstall", "availableWithoutEnrollment", "conflict", "none", "reported"]
 };
 
-function filterState() { return { groups: parseQuery(document.getElementById("q").value), f: FS, o: TS, area: AREA }; }
+function filterState() { return { groups: parseQuery(byId("q").value), f: FS, o: TS, area: AREA }; }
 const filtersActive = st => !!(
   st.groups.length ||
   FACETS.some(f => FS[f.id].size) ||
@@ -2801,7 +2794,7 @@ function facetHasValues(f) {
   return false;
 }
 function buildFacetRow() {
-  const row = document.getElementById("facetRow");
+  const row = byId("facetRow");
   row.innerHTML = ["stat", "fam", "int"].map(id => {
     const f = FACET_BY_ID[id];
     return '<div class="facet" data-fid="' + id + '"><button type="button" class="facet-btn" aria-expanded="false" aria-haspopup="dialog"><span class="fbl">' + esc(id === "int" ? "Intent" : f.label) + '</span><span aria-hidden="true">:</span><span class="fvalue">All</span><span class="fc"></span><span class="chev" aria-hidden="true">' + CHEV_DOWN_SVG + '</span></button></div>';
@@ -2818,14 +2811,14 @@ function syncFacetRow() {
     btn.querySelector(".fc").textContent = "";
     btn.setAttribute("aria-label", f.label + ": " + (sel.size ? [...sel].map(v => facetLabel(id, v)).join(", ") : "All") + ". Select one or more values.");
   });
-  document.getElementById("facetRow").hidden = !primary.length;
+  byId("facetRow").hidden = !primary.length;
   const advanced = advancedFilterIds(tab), count = advanced.reduce((n, id) => n + FS[id].size, 0) + TOGGLES.filter(t => t.tabs.includes(tab) && TS[t.id]).length;
-  const more = document.getElementById("moreFiltersBtn");
+  const more = byId("moreFiltersBtn");
   more.hidden = !advanced.length && !TOGGLES.some(t => t.tabs.includes(tab) && (!t.when || t.when() || TS[t.id]));
   more.classList.toggle("has", count > 0);
-  document.getElementById("moreFiltersCount").textContent = count ? "(" + count + ")" : "";
+  byId("moreFiltersCount").textContent = count ? "(" + count + ")" : "";
   more.setAttribute("aria-label", "More filters" + (count ? ", " + count + " selected" : ""));
-  document.getElementById("clearBtn").hidden = !filtersActive(filterState());
+  byId("clearBtn").hidden = !filtersActive(filterState());
   updateFacetPopCounts();
   updateFilterDrawer();
 }
@@ -2841,7 +2834,7 @@ function openFacetPop(fid) {
   const first = pop.querySelector("input,button"); if (first) first.focus();
 }
 function closeFacetPop(focusBtn) {
-  const pop = document.getElementById("facetPop");
+  const pop = byId("facetPop");
   if (pop) {
     const w = pop.parentElement; pop.remove();
     const b = w && w.querySelector(".facet-btn");
@@ -2851,7 +2844,7 @@ function closeFacetPop(focusBtn) {
   closeFilterDrawer(!!focusBtn);
 }
 function renderFacetPop() {
-  const pop = document.getElementById("facetPop"); if (!pop || !openFacet) return;
+  const pop = byId("facetPop"); if (!pop || !openFacet) return;
   const f = FACET_BY_ID[openFacet], { kind, counts } = facetCounts(openFacet);
   const previousQuery = pop.querySelector(".facet-q"), query = previousQuery ? previousQuery.value : "";
   const oldScroll = pop.querySelector(".facet-list"), scroll = oldScroll ? oldScroll.scrollTop : 0;
@@ -2865,7 +2858,7 @@ function renderFacetPop() {
 }
 function updateFacetPopCounts() {
   if (!openFacet) return;
-  const pop = document.getElementById("facetPop"); if (!pop) return;
+  const pop = byId("facetPop"); if (!pop) return;
   const { counts } = facetCounts(openFacet);
   pop.querySelectorAll("label.facet-opt").forEach(l => {
     const cb = l.querySelector("input"), v = cb.dataset.v, n = counts.get(v) || 0;
@@ -2878,7 +2871,7 @@ function clearFacet(fid) { if (fid === "opts") TOGGLES.forEach(t => TS[t.id] = f
 function clearNonPlatformFilters() {
   FACETS.forEach(f => { if (f.id !== "plat") FS[f.id].clear(); });
   TOGGLES.forEach(t => TS[t.id] = false);
-  const qEl = document.getElementById("q");
+  const qEl = byId("q");
   if (qEl) qEl.value = "";
 }
 function renderPills() {
@@ -2895,7 +2888,7 @@ function renderPills() {
     const inactive = !t.tabs.includes(tab);
     out.push('<span class="pill' + (inactive ? " inactive" : "") + '"><span class="pl">' + esc(t.label) + (inactive ? '<span class="pill-inactive"> · inactive here</span>' : "") + '</span><button type="button" class="px" data-pt="' + esc(t.id) + '" aria-label="Remove filter ' + esc(t.label) + '">×</button></span>');
   });
-  document.getElementById("pills").innerHTML = out.join("");
+  byId("pills").innerHTML = out.join("");
 }
 
 /* ---------- URL hash state (history pushState / popstate) ----------------------------------- */
@@ -2903,7 +2896,7 @@ let suppressHistory = false;
 function buildHashUrl() {
   const tab = activeTab();
   const area = (tab === "policies" || tab === "settings") ? AREA : "";
-  const s = { t: tab, d: cur, q: document.getElementById("q").value, f: {}, o: [], g: groupBy, a: area };
+  const s = { t: tab, d: cur, q: byId("q").value, f: {}, o: [], g: groupBy, a: area };
   FACETS.forEach(f => { if (FS[f.id].size) s.f[f.id] = [...FS[f.id]]; });
   TOGGLES.forEach(t => { if (TS[t.id]) s.o.push(t.id); });
   const prVal = typeof activeTriagePreset === "string" ? activeTriagePreset : "";
@@ -2916,7 +2909,7 @@ function buildHashUrl() {
     const defB = Math.min(1, DATA.devices.length - 1);
     const defMode = DATA.driftSummary ? "matrix" : "pairwise";
     const modeVal = (typeof cmpMode === "string" && (cmpMode === "matrix" || cmpMode === "pairwise")) ? cmpMode : "pairwise";
-    const coEl = document.getElementById("cmpChangesOnly"), cqEl = document.getElementById("cmpQ");
+    const coEl = byId("cmpChangesOnly"), cqEl = byId("cmpQ");
     const coVal = coEl ? (coEl.checked ? 1 : 0) : 1;
     const cqVal = cqEl ? cqEl.value : "";
     hasCmp = hasCmp || modeVal !== defMode || cmpIdxA !== 0 || cmpIdxB !== defB || cmpTab !== "policies" || !!cmpStatusFilter || coVal !== 1 || !!cqVal;
@@ -2948,7 +2941,7 @@ function loadState() {
 function applyStateObj(st0) {
   suppressHistory = true;
   try {
-    const reportSearch = document.getElementById("q"), gb = document.getElementById("groupBy"), sel = document.getElementById("devSel");
+    const reportSearch = byId("q"), gb = byId("groupBy"), sel = byId("devSel");
     const nextCur = (st0 && Number.isInteger(st0.d) && st0.d >= 0 && st0.d < DATA.devices.length) ? st0.d : 0;
     if (nextCur !== cur) {
       cur = nextCur; sel.value = String(cur); grpCollapsed.clear(); rebuildIndex();
@@ -2958,7 +2951,7 @@ function applyStateObj(st0) {
     reportSearch.value = "";
     if (typeof activeTriagePreset !== "undefined") activeTriagePreset = "";
     const nextPr = (st0 && typeof st0.pr === "string") ? st0.pr : "";
-    if (nextPr && typeof applyTriagePreset === "function") {
+    if (nextPr) {
       try { applyTriagePreset(nextPr, { noNav: true, silent: true }); } catch (e) { if (typeof activeTriagePreset !== "undefined") activeTriagePreset = nextPr; }
     } else if (typeof activeTriagePreset !== "undefined") {
       activeTriagePreset = nextPr;
@@ -2983,15 +2976,15 @@ function applyStateObj(st0) {
       cmpTab = (st0 && ["policies", "settings", "conflicts", "apps"].includes(st0.ct)) ? st0.ct : "policies";
       cmpStatusFilter = (st0 && ["changed", "added", "removed", "same"].includes(st0.ck)) ? st0.ck : "";
       if (typeof cmpMode !== "undefined") cmpMode = (st0 && (st0.cm === "pairwise" || st0.cm === "matrix")) ? st0.cm : defMode;
-      const cmpA = document.getElementById("cmpA"), cmpB = document.getElementById("cmpB");
-      const coEl = document.getElementById("cmpChangesOnly"), cqEl = document.getElementById("cmpQ");
+      const cmpA = byId("cmpA"), cmpB = byId("cmpB");
+      const coEl = byId("cmpChangesOnly"), cqEl = byId("cmpQ");
       if (cmpA) cmpA.value = String(cmpIdxA);
       if (cmpB) cmpB.value = String(cmpIdxB);
       if (coEl) coEl.checked = (st0 && st0.co !== undefined) ? Boolean(st0.co) : true;
       if (cqEl) cqEl.value = (st0 && typeof st0.cq === "string") ? st0.cq : "";
       cmpCache = null; cmpLimit = PAGE_SIZE;
     }
-    let startTab = (st0 && typeof st0.t === "string" && document.getElementById("pane-" + st0.t)) ? st0.t : (DATA.diffDefault && hasCompare() ? "compare" : "overview");
+    let startTab = (st0 && typeof st0.t === "string" && byId("pane-" + st0.t)) ? st0.t : (DATA.diffDefault && hasCompare() ? "compare" : "overview");
     AREA = (st0 && typeof st0.a === "string" && AREA_BY_ID[st0.a]) ? st0.a : "";
     if (startTab === "policies" && AREA === "appconfig") { startTab = "appconfigs"; AREA = ""; }
     resetPagination();
@@ -3001,9 +2994,6 @@ function applyStateObj(st0) {
 
 /* === Source: js/30-views-overview-tables.js === */
 /* ---------- Shared helpers: compare/conflict guards, portal URLs, rich values -------- */
-const isCompareReady = () => (typeof hasCompare === "function" ? hasCompare() : (typeof HAS_COMPARE !== "undefined" ? Boolean(HAS_COMPARE) : DATA.devices.length >= 2));
-const hasAnyConflicts = () => (typeof anyConflicts === "function" ? anyConflicts() : (typeof ANY_CONFLICTS !== "undefined" ? Boolean(ANY_CONFLICTS) : DATA.devices.some(dv => (dv.Conflicts || []).length > 0)));
-
 const PORTAL_GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PORTAL_MAM_ID_RE = /^(?:T_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SYNTHETIC_ID_RE = /^(?:reported|rep:|synthetic|virtual|all-|default-)/i;
@@ -3089,7 +3079,6 @@ function portalLinkHtml(url, label, iconOnly) {
 }
 
 function safeRichValueHtml(rawVal, ctx, fallbackHtml) {
-  if (typeof renderRichValue !== "function") return fallbackHtml;
   try {
     const res = renderRichValue(rawVal, ctx || {});
     const html = typeof res === "string" ? res : (res && typeof res === "object" && typeof res.html === "string" ? res.html : "");
@@ -3100,7 +3089,6 @@ function safeRichValueHtml(rawVal, ctx, fallbackHtml) {
 }
 
 function safeInlineDiffHtml(a, b, opts) {
-  if (typeof renderInlineDiff !== "function") return "";
   try {
     const res = renderInlineDiff(a, b, opts || {});
     if (typeof res === "string") return res;
@@ -3223,11 +3211,11 @@ function setSavedViews(list) {
 function openSaveViewInput() {
   saveViewFormOpen = true;
   renderTriageBar(cachedView);
-  const inp = document.getElementById("triageSaveName");
+  const inp = byId("triageSaveName");
   if (inp) { inp.focus(); inp.select(); }
 }
 function saveCurrentView(customName) {
-  const inp = document.getElementById("triageSaveName");
+  const inp = byId("triageSaveName");
   const name = String(customName != null ? customName : (inp ? inp.value : "")).trim();
   if (!name) { if (inp) inp.focus(); return; }
   const f = {};
@@ -3237,7 +3225,7 @@ function saveCurrentView(customName) {
     id: "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
     name: name.slice(0, 40),
     state: {
-      tab: activeTab(), area: AREA, q: (document.getElementById("q") || {}).value || "",
+      tab: activeTab(), area: AREA, q: (byId("q") || {}).value || "",
       f, o, g: groupBy, preset: activeTriagePreset, ckind: confKindFilter, hygiene: activeHygieneFilter
     }
   };
@@ -3246,7 +3234,7 @@ function saveCurrentView(customName) {
   setSavedViews(list);
   saveViewFormOpen = false;
   renderTriageBar(cachedView);
-  if (typeof appCopyAnnounce === "function") appCopyAnnounce('Saved view "' + viewObj.name + '"');
+  appCopyAnnounce('Saved view "' + viewObj.name + '"');
 }
 function applySavedView(id) {
   const v = getSavedViews().find(x => x.id === id);
@@ -3260,9 +3248,9 @@ function applySavedView(id) {
     });
   }
   if (Array.isArray(s.o)) s.o.forEach(tid => { if (tid in TS) TS[tid] = true; });
-  const qEl = document.getElementById("q");
+  const qEl = byId("q");
   if (qEl) qEl.value = typeof s.q === "string" ? s.q : "";
-  const gbEl = document.getElementById("groupBy");
+  const gbEl = byId("groupBy");
   groupBy = typeof s.g === "string" ? s.g : "";
   if (gbEl) gbEl.value = groupBy;
   activeTriagePreset = typeof s.preset === "string" ? s.preset : "";
@@ -3277,12 +3265,6 @@ function deleteSavedView(id) {
   const list = getSavedViews().filter(x => x.id !== id);
   setSavedViews(list);
   renderTriageBar(cachedView);
-}
-
-function clearTriagePreset() {
-  activeTriagePreset = "";
-  activeHygieneFilter = "";
-  renderAll(false);
 }
 
 function applyTriagePreset(id, opts) {
@@ -3306,7 +3288,7 @@ function applyTriagePreset(id, opts) {
     const appN = AP().filter(appHasErrorOrMismatch).length;
     targetTab = (polN === 0 && appN > 0) ? "apps" : "policies";
   } else if (id === "conflicts") {
-    if (hasAnyConflicts()) {
+    if (anyConflicts()) {
       confKindFilter = "conflict";
       targetTab = "conflicts";
     } else {
@@ -3343,7 +3325,7 @@ function setConflictKind(k) {
 }
 
 function renderTriageBar(vd) {
-  const bar = document.getElementById("triageBar");
+  const bar = byId("triageBar");
   if (!bar) return;
   const tab = activeTab();
   if (tab === "compare") { bar.hidden = true; return; }
@@ -3366,9 +3348,9 @@ function renderTriageBar(vd) {
   bar.innerHTML = '<span class="triage-lbl">Triage</span>' + chips + savedHtml + saveControl;
   bar.hidden = false;
   if (saveViewFormOpen) {
-    const confirmBtn = document.getElementById("triageSaveConfirm");
-    const cancelBtn = document.getElementById("triageSaveCancel");
-    const nameInp = document.getElementById("triageSaveName");
+    const confirmBtn = byId("triageSaveConfirm");
+    const cancelBtn = byId("triageSaveCancel");
+    const nameInp = byId("triageSaveName");
     if (confirmBtn) confirmBtn.addEventListener("click", () => saveCurrentView());
     if (cancelBtn) cancelBtn.addEventListener("click", () => { saveViewFormOpen = false; renderTriageBar(cachedView); });
     if (nameInp) nameInp.addEventListener("keydown", e => {
@@ -3382,6 +3364,23 @@ function renderTriageBar(vd) {
 function jumpToSecuritySetting(label) {
   const raw = String(label || "").trim();
   if (!raw) return;
+  // Labels belong to the entire report, including imported devices and shadow rows.
+  const exact = s => {
+    const name = cleanPolicyTitle(s.PolicyName).name;
+    const setting = String(s.Setting || "");
+    return lc(name + ": " + setting) === lc(raw) ||
+      lc(name + ": " + setting.replace(/^Custom OMA-URI:\s*/i, "")) === lc(raw);
+  };
+  let match = null;
+  for (let offset = 0; offset < DATA.devices.length; offset++) {
+    const idx = (cur + offset) % DATA.devices.length;
+    const dv = DATA.devices[idx];
+    match = dv.Settings.find(exact) || dv.Shadow.find(exact);
+    if (match) {
+      switchDeviceContext(idx, false);
+      break;
+    }
+  }
   const d = D();
   const omaM = /\(([^()]*\/[^()]+)\)\s*$/.exec(raw);
   const omaUri = omaM ? omaM[1].trim() : "";
@@ -3394,7 +3393,7 @@ function jumpToSecuritySetting(label) {
   const lcRaw = lc(raw), lcPol = lc(polHint), lcSet = lc(setHint);
   const polMatches = s => Boolean(lcPol && (lc(s.PolicyName) === lcPol || lc(cleanPolicyTitle(s.PolicyName).name) === lcPol || lc(s.PolicyName).includes(lcPol)));
   const omaMatches = s => Boolean(lcOma && (lc(s.Key) === lcOmaKey || lc(s.Key) === lcOma || lc(s.Key).includes(lcOma) || lc(s.Setting).includes(lcOma)));
-  let match = (lcOma && lcPol ? d.Settings.find(s => polMatches(s) && omaMatches(s)) : null)
+  match = match || (lcOma && lcPol ? d.Settings.find(s => polMatches(s) && omaMatches(s)) : null)
     || (lcOma ? d.Settings.find(omaMatches) : null)
     || (lcPol && lcSet ? d.Settings.find(s => polMatches(s) && (lc(s.Setting) === lcSet || lc(s.Key) === lcSet || lc(s.Setting).includes(lcSet))) : null)
     || d.Settings.find(s => lc(s.Setting) === lcSet || lc(s.Key) === lcSet || lc(s.Setting) === lcRaw || lc(s.Key) === lcRaw)
@@ -3403,15 +3402,15 @@ function jumpToSecuritySetting(label) {
   activeTriagePreset = "";
   activeHygieneFilter = "";
   if (match && match.PolicyId) setFacet("pol", [normId(match.PolicyId)]);
-  const qEl = document.getElementById("q");
+  const qEl = byId("q");
   if (qEl) qEl.value = match ? String(match.Setting || omaUri || setHint) : (omaUri || setHint);
   resetPagination();
   showTab("settings", false, true);
-  if (match && typeof openSettingInspector === "function") openSettingInspector(match);
+  if (match) openSettingInspector(match);
 }
 
 function renderModeBanner() {
-  const el = document.getElementById("simBanner");
+  const el = byId("simBanner");
   if (!el) return;
   const pills = [];
   const details = [];
@@ -3436,7 +3435,7 @@ function renderModeBanner() {
     const drifted = ds.DriftedDevices ?? ds.driftedDevices;
     const total = ds.TotalDevices ?? ds.totalDevices;
     if (drifted != null && total != null) details.push(esc(fmtNum(drifted) + " of " + fmtNum(total) + " devices drifted from baseline"));
-    if (isCompareReady()) details.push('<button type="button" class="linkish" data-nav-tab="compare">Open Compare / Fleet Matrix</button>');
+    if (hasCompare()) details.push('<button type="button" class="linkish" data-nav-tab="compare">Open Compare / Fleet Matrix</button>');
   }
   if (DATA.anonymized) {
     pills.push('<span class="sim-pill">Anonymized</span>');
@@ -3456,11 +3455,19 @@ function renderModeBanner() {
 }
 
 function renderSecurityBanner() {
-  const el = document.getElementById("securityBanner");
-  if (!el) return;
-  el.innerHTML = "";
-  el.hidden = true;
   renderModeBanner();
+  const el = byId("securityBanner");
+  if (!el) return;
+  const labels = DATA.decryptedOmaSettings;
+  el.hidden = !labels.length;
+  if (el.hidden) { el.replaceChildren(); return; }
+  const links = labels.map(label => '<li><button type="button" class="linkish" data-sec-label="' +
+    esc(label) + '">' + esc(label) + '</button></li>').join("");
+  el.innerHTML = '<div class="sec-banner" role="status"><span class="sec-banner-ico" aria-hidden="true"></span>' +
+    '<div class="sec-banner-body"><div class="sec-banner-title">This report contains decrypted OMA-URI values</div>' +
+    'Regenerate with <code>-RedactSecrets</code> before sharing.' +
+    '<details><summary>Review affected settings (' + fmtNum(labels.length) + ')</summary>' +
+    '<ul class="sec-banner-list">' + links + '</ul></details></div></div>';
 }
 
 /* ---------- areas & routing ----------------------------------------------------------------- */
@@ -3562,10 +3569,17 @@ function emptyResultsHtml(message, st) {
 }
 
 /* ---------- navigation, title & tabs -------------------------------------------------------- */
+function wrapTabFocus(e, elements) {
+  if (!elements.length) return;
+  const first = elements[0], last = elements[elements.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}
+
 function setNavOpen(open, restoreFocus) {
   const mobile = window.matchMedia("(max-width:1023px)").matches;
   open = !!open && mobile;
-  const wasOpen = document.body.classList.contains("nav-open"), nav = document.getElementById("sideNav");
+  const wasOpen = document.body.classList.contains("nav-open"), nav = byId("sideNav");
   const focusWasInNav = nav.contains(document.activeElement);
   if (open && !wasOpen) {
     navBackgroundState = [...document.querySelectorAll("#reportContent,.masthead > :not(#navToggle),.skip-link,#toTop")].map(el => ({ el, inert: el.inert }));
@@ -3574,8 +3588,8 @@ function setNavOpen(open, restoreFocus) {
     setQHelpOpen(false);
   }
   document.body.classList.toggle("nav-open", open);
-  document.getElementById("navBackdrop").hidden = !open;
-  const toggle = document.getElementById("navToggle");
+  byId("navBackdrop").hidden = !open;
+  const toggle = byId("navToggle");
   toggle.setAttribute("aria-expanded", open ? "true" : "false");
   toggle.setAttribute("aria-label", open ? "Hide navigation" : "Show navigation");
   if (open && !wasOpen) {
@@ -3604,19 +3618,19 @@ function syncNavActive(tab) {
 }
 
 function syncTitle(view) {
-  const tab = activeTab(), plat = document.getElementById("titlePlat");
+  const tab = activeTab(), plat = byId("titlePlat");
   const inArea = AREA && (tab === "policies" || tab === "settings"), area = inArea ? AREA_BY_ID[AREA] : null;
   const p = FS.plat.size === 1 && FACET_BY_ID.plat.tabs.includes(tab) ? [...FS.plat][0] : "";
   plat.hidden = !p; plat.textContent = p ? "| " + (PLAT_LABEL[p] || p) : "";
   const title = area ? area.label : (VIEW_TITLE[tab] || "Intune Lens"), group = area ? area.group : VIEW_GROUP[tab];
-  document.getElementById("viewTitle").textContent = title;
-  document.getElementById("crumbHere").textContent = (group ? group + " / " : "") + title;
+  byId("viewTitle").textContent = title;
+  byId("crumbHere").textContent = (group ? group + " / " : "") + title;
   const btn = syncNavActive(tab), ico = btn && btn.querySelector("svg");
-  document.getElementById("titleIco").innerHTML = ico ? ico.outerHTML : "";
-  const pv = document.getElementById("pivots"); pv.hidden = !inArea;
+  byId("titleIco").innerHTML = ico ? ico.outerHTML : "";
+  const pv = byId("pivots"); pv.hidden = !inArea;
   if (inArea && view) {
-    document.getElementById("pvPolicies").textContent = fmtNum(view.policies.length);
-    document.getElementById("pvSettings").textContent = fmtNum(view.settings.length);
+    byId("pvPolicies").textContent = fmtNum(view.policies.length);
+    byId("pvSettings").textContent = fmtNum(view.settings.length);
     pv.querySelectorAll(".pivot").forEach(b => {
       const on = b.dataset.pivot === tab;
       b.classList.toggle("active", on);
@@ -3649,25 +3663,25 @@ function renderPlatNav() {
     const na = k === "*" ? AP().length : (apps[k] || 0), lit = count || na;
     return '<button type="button" class="side-tab' + (sel === k ? ' active' : '') + (lit ? '' : ' plat-empty') + '" data-plat="' + k + '"' + (sel === k ? ' aria-current="page"' : '') + ' title="' + esc(count + (count === 1 ? ' policy' : ' policies') + (na ? ' and ' + na + (na === 1 ? ' app' : ' apps') : '')) + '"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + PLAT_ICON[k === "*" ? "all" : k] + '</svg><span>' + esc(label) + '</span><span class="side-count' + (count ? '' : ' zero') + '">' + fmtNum(count) + '</span></button>';
   };
-  document.getElementById("platNav").innerHTML = item("*", "All platforms", total) +
+  byId("platNav").innerHTML = item("*", "All platforms", total) +
     PLAT_ORDER.filter(k => k !== "other" || n.other || apps.other).map(k => item(k, PLAT_NAV_LABEL[k], n[k] || 0)).join("");
 }
 
 function showTab(name, keepArea, pushHistory) {
-  const emptyPane = document.getElementById("pane-empty");
+  const emptyPane = byId("pane-empty");
   if (!DATA.devices.length) {
     const target = name === "compare" ? "compare" : "overview";
     currentTab = target;
     setNavOpen(false);
     const btn = syncNavActive(target);
     ["overview", "settings", "policies", "apps", "appconfigs", "conflicts", "compare"].forEach(p => {
-      const pane = document.getElementById("pane-" + p);
+      const pane = byId("pane-" + p);
       if (pane) pane.hidden = p !== target || target === "overview";
     });
     if (emptyPane) emptyPane.hidden = target === "compare";
     const controls = document.querySelector(".card.controls");
     if (controls) controls.hidden = true;
-    const titleEl = document.getElementById("viewTitle"), crumbEl = document.getElementById("crumbHere"), subEl = document.getElementById("subline"), icoEl = document.getElementById("titleIco"), pvEl = document.getElementById("pivots"), platEl = document.getElementById("titlePlat");
+    const titleEl = byId("viewTitle"), crumbEl = byId("crumbHere"), subEl = byId("subline"), icoEl = byId("titleIco"), pvEl = byId("pivots"), platEl = byId("titlePlat");
     if (platEl) platEl.hidden = true;
     if (pvEl) pvEl.hidden = true;
     if (target === "compare") {
@@ -3675,7 +3689,7 @@ function showTab(name, keepArea, pushHistory) {
       if (crumbEl) crumbEl.textContent = "Reports / Compare";
       if (subEl) subEl.textContent = "Compare snapshots";
       if (icoEl) { const ico = btn && btn.querySelector("svg"); icoEl.innerHTML = ico ? ico.outerHTML : ""; icoEl.hidden = !ico; }
-      if (typeof renderCompare === "function") renderCompare();
+      renderCompare();
     } else {
       if (titleEl) titleEl.textContent = "Overview";
       if (crumbEl) crumbEl.textContent = "Overview";
@@ -3685,15 +3699,15 @@ function showTab(name, keepArea, pushHistory) {
     return;
   }
   if (emptyPane) emptyPane.hidden = true;
-  const titleIco = document.getElementById("titleIco");
+  const titleIco = byId("titleIco");
   if (titleIco) titleIco.hidden = false;
-  if (name === "conflicts" && !hasAnyConflicts()) name = "overview";
+  if (name === "conflicts" && !anyConflicts()) name = "overview";
   if (!keepArea) AREA = "";
   currentTab = name;
   setNavOpen(false);
   syncNavActive(name);
   ["overview", "settings", "policies", "apps", "appconfigs", "conflicts", "compare"].forEach(p => {
-    const pane = document.getElementById("pane-" + p);
+    const pane = byId("pane-" + p);
     if (pane) pane.hidden = p !== name;
   });
   const grid = document.querySelector(".filter-grid");
@@ -3703,12 +3717,12 @@ function showTab(name, keepArea, pushHistory) {
   const controls = document.querySelector(".card.controls");
   controls.classList.toggle("ov", name === "overview");
   controls.hidden = name === "compare";
-  document.getElementById("groupByField").hidden = name !== "settings";
+  byId("groupByField").hidden = name !== "settings";
   if (name !== "settings") document.querySelector("#tblSettings tbody").replaceChildren();
   closeFacetPop(false);
-  document.getElementById("csvLbl").textContent = "Export CSV";
-  document.getElementById("csvBtn").hidden = name === "overview" || name === "compare";
-  const dBtn = document.getElementById("densityBtn");
+  byId("csvLbl").textContent = "Export CSV";
+  byId("csvBtn").hidden = name === "overview" || name === "compare";
+  const dBtn = byId("densityBtn");
   if (dBtn) dBtn.hidden = name === "overview" || name === "compare";
   renderAll(pushHistory);
 }
@@ -3720,7 +3734,7 @@ function clearFilters() {
   activeHygieneFilter = "";
   confKindFilter = "all";
   saveViewFormOpen = false;
-  document.getElementById("q").value = "";
+  byId("q").value = "";
   resetPagination();
   closeFacetPop(false);
   renderAll(false);
@@ -3743,7 +3757,7 @@ function computeViewData() {
 }
 
 function appendExtraFilterPills() {
-  const pillsEl = document.getElementById("pills");
+  const pillsEl = byId("pills");
   if (!pillsEl) return;
   if (!pillsEl.dataset.triagePillBound) {
     pillsEl.dataset.triagePillBound = "1";
@@ -3782,26 +3796,26 @@ function renderAll(pushHistory) {
   cachedView = view;
   const { d, act } = view;
   const tab = activeTab();
-  document.getElementById("subline").textContent = (tab === "compare" && isCompareReady())
+  byId("subline").textContent = (tab === "compare" && hasCompare())
     ? scopeLabel((DATA.devices[cmpIdxA] || {}).Device) + " vs " + scopeLabel((DATA.devices[cmpIdxB] || {}).Device)
     : (tab === "compare" ? "Compare snapshots" : scopeLabel(d.Device));
-  document.getElementById("snSettings").textContent = fmtNum(view.settingsAll.length);
-  document.getElementById("snPolicies").textContent = fmtNum(view.policiesAll.length);
-  document.getElementById("snApps").textContent = fmtNum(view.apps.length);
-  document.getElementById("snConflicts").textContent = fmtNum(view.conflicts.length);
-  document.getElementById("snAppConfigs").textContent = fmtNum(view.appconfigs.length);
-  document.getElementById("sideConflicts").hidden = !hasAnyConflicts();
-  const sideCmp = document.getElementById("sideCompare");
+  byId("snSettings").textContent = fmtNum(view.settingsAll.length);
+  byId("snPolicies").textContent = fmtNum(view.policiesAll.length);
+  byId("snApps").textContent = fmtNum(view.apps.length);
+  byId("snConflicts").textContent = fmtNum(view.conflicts.length);
+  byId("snAppConfigs").textContent = fmtNum(view.appconfigs.length);
+  byId("sideConflicts").hidden = !anyConflicts();
+  const sideCmp = byId("sideCompare");
   if (sideCmp) sideCmp.hidden = false;
   const platOk = p => !FS.plat.size || FS.plat.has(normPlat(p.Platform));
   const per = {};
   d.Policies.forEach(p => { if (platOk(p)) { const a = areaOf(p); per[a] = (per[a] || 0) + 1; } });
   AREAS.forEach(a => {
-    const el = document.getElementById("sna-" + a.id);
+    const el = byId("sna-" + a.id);
     if (el) { el.textContent = fmtNum(per[a.id] || 0); el.classList.toggle("zero", !per[a.id]); }
   });
-  document.getElementById("sideOther").hidden = !per.other;
-  const secEl = document.getElementById("sideSecurity");
+  byId("sideOther").hidden = !per.other;
+  const secEl = byId("sideSecurity");
   if (secEl) secEl.hidden = !per.security;
   document.querySelectorAll(".side-count").forEach(el => {
     el.classList.toggle("zero", el.textContent === "0");
@@ -3809,7 +3823,7 @@ function renderAll(pushHistory) {
   syncFacetRow();
   renderPills();
   appendExtraFilterPills();
-  const clearBtn = document.getElementById("clearBtn");
+  const clearBtn = byId("clearBtn");
   if (clearBtn) { clearBtn.hidden = !act; clearBtn.disabled = !act; }
   renderTriageBar(view);
   renderPlatNav();
@@ -3936,27 +3950,6 @@ function downloadHygieneCsv() {
 }
 
 /* ---------- overview ------------------------------------------------------------------------ */
-function formatDefaultCompliance(dc) {
-  if (!dc) return "";
-  if (typeof dc === "string") return esc(dc);
-  if (dc.Summary) return esc(dc.Summary);
-  const parts = [];
-  if (typeof dc.SecureByDefault === "boolean") parts.push("No compliance policy assigned: " + (dc.SecureByDefault ? "Not compliant" : "Compliant"));
-  if (dc.CheckinThresholdDays != null) parts.push("Validity: " + dc.CheckinThresholdDays + "d");
-  if (typeof dc.EnhancedJailbreakDetection === "boolean") parts.push("Enhanced jailbreak detection: " + (dc.EnhancedJailbreakDetection ? "On" : "Off"));
-  return esc(parts.join(" · "));
-}
-
-function formatTelemetrySummary(t) {
-  if (!t || typeof t !== "object") return "";
-  const parts = [];
-  if (t.GraphCalls != null) parts.push(fmtNum(t.GraphCalls) + " calls" + (t.BatchedCalls ? " (" + fmtNum(t.BatchedCalls) + " batched)" : ""));
-  if (t.Retries) parts.push(fmtNum(t.Retries) + " retries");
-  if (t.ThrottledSeconds) parts.push(t.ThrottledSeconds + "s throttled");
-  if (t.CacheMode) parts.push("cache: " + t.CacheMode);
-  return parts.join(" · ");
-}
-
 function renderOverview() {
   const d = D(), g = d.Device, scope = deviceScope(g), isDev = scope === "device";
   const st = { groups: [], f: { plat: FS.plat }, o: {}, area: "" };
@@ -4033,11 +4026,11 @@ function renderOverview() {
   const metricStripHtml = '<div class="metric-strip">' +
     metricCell("Policies", fmtNum(pols.length), polSub + (changedN ? " · " + fmtNum(changedN) + " changed" : ""), "", "policies") +
     metricCell("Settings", fmtNum(sets.length), unsupCount ? fmtNum(unsupCount) + " not supported" : "Evaluated policy values", unsupCount ? "metric-warn" : "", "settings") +
-    metricCell("Conflicts", fmtNum(hardConfs.length), confs.length ? (confExtra || fmtNum(confs.length) + " total") : (isDev ? "No competing values" : "Target a device to evaluate"), hardConfs.length ? "metric-danger" : "", hasAnyConflicts() ? "conflicts" : "") +
+    metricCell("Conflicts", fmtNum(hardConfs.length), confs.length ? (confExtra || fmtNum(confs.length) + " total") : (isDev ? "No competing values" : "Target a device to evaluate"), hardConfs.length ? "metric-danger" : "", anyConflicts() ? "conflicts" : "") +
     metricCell("Apps", fmtNum(apps.length), AP().length ? fmtNum(appsOn) + (isDev ? " targeted" : " assigned") : "No apps in scope", apps.some(a => a.IntentConflict || a.Status === "RequirementNotMet") ? "metric-warn" : "", AP().length ? "apps" : "") +
     fifthMetric +
   '</div>';
-  const statEl = document.getElementById("statCards");
+  const statEl = byId("statCards");
   statEl.innerHTML = '<h2 id="essTitle" class="sr-only">Essentials</h2><div class="summary-panel">' + metricStripHtml + '<div class="summary-meta"><div class="ess-grid"><dl>' + leftMeta + '</dl><dl>' + right + '</dl></div></div></div>';
 
   // Policy status
@@ -4045,7 +4038,7 @@ function renderOverview() {
   const KEY = { applying: isDev ? "Applies" : "Assigned", excluded: "Excluded or filtered out", superseded: "Superseded by a higher priority", configmgr: "Managed by ConfigMgr", requirementnotmet: "Requirement not met", notapplicable: "Not applicable", nottargeted: "Not targeted", unknown: "Unknown or reported only", notassigned: "Not assigned" };
   const present = ORDER.filter(k => cnt[k]);
   const caption = !isDev && /^scope /i.test(g.OS || "") ? g.OS : "";
-  const tileStatus = document.getElementById("tileStatus");
+  const tileStatus = byId("tileStatus");
   tileStatus.innerHTML = head("Policy status", "", "", fmtNum(pols.length) + " " + (pols.length === 1 ? "policy" : "policies")) +
     (pols.length ? '<div class="strata-bar">' + present.map(k => '<button type="button" class="sw-' + k + '" data-flex="' + cnt[k] + '" data-apply-status="' + k + '" title="' + esc(KEY[k]) + ': ' + fmtNum(cnt[k]) + '" aria-label="Filter policies by ' + esc(KEY[k]) + ' (' + fmtNum(cnt[k]) + ')"></button>').join("") + '</div>' +
       '<table class="legend"><tbody>' + present.map(k => '<tr><td><button type="button" class="legend-btn" data-apply-status="' + k + '"><i class="sw sw-' + k + '" aria-hidden="true"></i>' + esc(KEY[k]) + '</button></td><td class="num">' + fmtNum(cnt[k]) + '</td></tr>').join("") + '</tbody></table>'
@@ -4062,7 +4055,7 @@ function renderOverview() {
     const rest = clean.slice(limit);
     return '<div>' + preview + '</div><details class="dev-groups-more"><summary>Show ' + fmtNum(rest.length) + ' more (' + fmtNum(clean.length) + ' total)</summary><div class="dev-groups-rest">' + rest.map(esc).join(", ") + '</div></details>';
   };
-  const tdev = document.getElementById("tileDevice"); tdev.hidden = !isDev;
+  const tdev = byId("tileDevice"); tdev.hidden = !isDev;
   if (isDev) {
     const devUrl = intunePortalUrl("device", g);
     const entraUrl = intunePortalUrl("entraDevice", g);
@@ -4099,11 +4092,11 @@ function renderOverview() {
       ["Device groups", renderGroupList(g.DeviceGroups, 5)],
       ["User groups", renderGroupList(g.UserGroups, 5)]
     ];
-    document.getElementById("devInfo").innerHTML = kv.filter(x => x[1]).map(x => '<div class="k">' + esc(x[0]) + '</div><div>' + x[1] + '</div>').join("");
+    byId("devInfo").innerHTML = kv.filter(x => x[1]).map(x => '<div class="k">' + esc(x[0]) + '</div><div>' + x[1] + '</div>').join("");
   }
 
   // Tenant Hygiene & Migration Readiness tile (for -All / tenant inventory mode)
-  const oh = document.getElementById("ovHygiene");
+  const oh = byId("ovHygiene");
   if (oh) {
     oh.hidden = isDev;
     if (!isDev) {
@@ -4135,7 +4128,7 @@ function renderOverview() {
   }
 
   // Conditional Access tile (when present)
-  const oca = document.getElementById("ovCa");
+  const oca = byId("ovCa");
   if (oca) {
     const caList = (Array.isArray(d.ConditionalAccess) && d.ConditionalAccess.length) ? d.ConditionalAccess : (Array.isArray(g.ConditionalAccess) ? g.ConditionalAccess : []);
     oca.hidden = !caList.length;
@@ -4158,7 +4151,7 @@ function renderOverview() {
   }
 
   // Conflicts tile
-  const oc = document.getElementById("ovConflicts"); oc.hidden = !confs.length;
+  const oc = byId("ovConflicts"); oc.hidden = !confs.length;
   oc.innerHTML = confs.length ? head("Conflicts", "View all conflicts", "conflicts") +
     confs.slice(0, 5).map(c => '<div class="conf-line"><span>' + esc(c.Setting) + (c.Kind === "compliance-union" ? ' <span class="mt info">Union / Most Restrictive</span>' : c.Kind === "additive-merge" ? ' <span class="mt info">Merged additively</span>' : '') + '</span><span class="small">' + (c.Sources || []).map(s => esc(s.Policy) + ": " + esc(String(s.Value == null ? "" : s.Value).slice(0, 60))).join("; ") + '</span></div>').join("") +
     (confs.length > 5 ? '<div class="small mt-8">5 of ' + fmtNum(confs.length) + ' shown.</div>' : '') : "";
@@ -4173,7 +4166,7 @@ function renderOverview() {
   });
   sets.forEach(s => { const a = areaOfSetting(s); if (per[a]) per[a].s++; });
   const groups = [...new Set(AREAS.map(a => a.group))].map(gr => ({ g: gr, areas: AREAS.filter(a => a.group === gr && per[a.id]) })).filter(x => x.areas.length);
-  const areaTile = document.getElementById("tileAreas");
+  const areaTile = byId("tileAreas");
   areaTile.innerHTML = head("Policies by area", "", "", fmtNum(pols.length) + " " + (pols.length === 1 ? "policy" : "policies")).replace("<h2>", '<h2 id="areasTitle">') +
     (groups.length ? '<table class="area-tbl"><thead><tr><th>Area</th><th class="num">Policies</th><th class="num">' + (isDev ? "Apply" : "Assigned") + '</th><th class="num">Settings</th></tr></thead><tbody>' +
       groups.map(x => '<tr class="area-grp-row"><th colspan="4" scope="colgroup">' + esc(x.g) + '</th></tr>' + x.areas.map(a => {
@@ -4183,7 +4176,7 @@ function renderOverview() {
       : '<div class="small">' + (FS.plat.size === 1 ? "No " + esc(PLAT_NAV_LABEL[[...FS.plat][0]] || "") + " policies in this report." : "No policies in this report.") + '</div>');
 
   // Apps by intent
-  const oa = document.getElementById("ovApps"); oa.hidden = !AP().length;
+  const oa = byId("ovApps"); oa.hidden = !AP().length;
   if (AP().length) {
     const rows = [["required", "Required", ac.required], ["available", "Available", ac.available], ["uninstall", "Uninstall", ac.uninstall]]
       .concat(ac.conflict ? [["conflict", "Intent conflicts", ac.conflict]] : [])
@@ -4194,7 +4187,7 @@ function renderOverview() {
   }
 
   // Run diagnostics
-  const ow = document.getElementById("ovWarnings");
+  const ow = byId("ovWarnings");
   const isReviewableDiag = w => {
     if (!w) return false;
     if (w.Level === "error" || w.Level === "warn") return true;
@@ -4246,9 +4239,9 @@ function mobileSortView() {
   return views[activeTab()] || null;
 }
 function syncMobileSort() {
-  const field = document.getElementById("mobileSortField"), view = mobileSortView();
+  const field = byId("mobileSortField"), view = mobileSortView();
   field.hidden = !view; if (!view) return;
-  const select = document.getElementById("mobileSort"), direction = document.getElementById("sortDirection");
+  const select = byId("mobileSort"), direction = byId("sortDirection");
   const headers = [...document.querySelectorAll("#" + view.table + " th[data-k]")].filter(th => !th.hidden && getComputedStyle(th).display !== "none");
   const validKeys = headers.map(th => th.dataset.k);
   const options = '<option value="">Default order</option>' + headers.map(th => '<option value="' + esc(th.dataset.k) + '">' + esc(th.dataset.k === "SettingCount" ? "Settings" : th.textContent.replace(/[▲▼]/g, "").trim()) + '</option>').join("");
@@ -4262,7 +4255,7 @@ function syncMobileSort() {
 }
 
 function updatePager(moreId, allId, remaining) {
-  const more = document.getElementById(moreId), allBtn = document.getElementById(allId);
+  const more = byId(moreId), allBtn = byId(allId);
   const active = document.activeElement;
   const moreHadFocus = Boolean(more && active === more), allHadFocus = Boolean(allBtn && active === allBtn);
   if (more) {
@@ -4401,11 +4394,11 @@ function renderSettings(preFiltered, st, appendOnly) {
   const tb = document.querySelector("#tblSettings tbody");
 
   if (!appendOnly || groupBy) {
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     const openVals = appendOnly ? new Set([...tb.querySelectorAll("tr[data-idx] .vwrap.open")].map(el => +el.closest("tr[data-idx]").dataset.idx)) : new Set();
     const rows = getSortedSettings(preFiltered, st);
     arrows("tblSettings", sortS);
-    const tblS = document.getElementById("tblSettings"), sharedBits = [];
+    const tblS = byId("tblSettings"), sharedBits = [];
     const hasBadges = restrictOn || rows.some(s => s.Conflict === "CONFLICT" || s.Conflict === "ComplianceUnion" || s.Conflict === "AdditiveMerge" || s.Conflict === "Duplicate" || s.Unsupported);
     tblS.classList.toggle("compact-go", !hasBadges);
     [["Category", 1, "Category"], ["PolicyName", 4, "Policy"], ["FamilyLabel", 5, "Type"]].forEach(([k, n, label]) => {
@@ -4421,7 +4414,7 @@ function renderSettings(preFiltered, st, appendOnly) {
         sharedBits.push('<span class="sc-tag" title="' + esc(label + ": " + v0) + '"><span class="sc-k">' + label + '</span><b>' + valHtml + '</b></span>');
       }
     });
-    const sharedEl = document.getElementById("settingsShared");
+    const sharedEl = byId("settingsShared");
     sharedEl.hidden = !sharedBits.length;
     sharedEl.innerHTML = sharedBits.length ? '<span class="sc-lead">All ' + fmtNum(rows.length) + ' settings share</span>' + sharedBits.join("") : "";
     const gcount = {}, gRendered = {}, gEls = {};
@@ -4466,12 +4459,12 @@ function renderSettings(preFiltered, st, appendOnly) {
     if (frag.childNodes.length) tb.appendChild(frag);
     else tb.innerHTML = '<tr class="empty-row"><td colspan="6">' + emptyResultsHtml(noMatch("settings"), st) + '</td></tr>';
     updatePager("loadMoreSettings", "showAllSettings", rows.length - i);
-    document.getElementById("rowCount").textContent = "Showing " + fmtNum(shown.length) + (collapsedRows ? " (+" + fmtNum(collapsedRows) + " in collapsed groups)" : "") + " of " + fmtNum(rows.length) + " matching settings" + (groupBy ? " · grouped by " + document.getElementById("groupBy").selectedOptions[0].textContent.toLowerCase() : "") + " · select a row for policy and assignment context";
+    byId("rowCount").textContent = "Showing " + fmtNum(shown.length) + (collapsedRows ? " (+" + fmtNum(collapsedRows) + " in collapsed groups)" : "") + " of " + fmtNum(rows.length) + " matching settings" + (groupBy ? " · grouped by " + byId("groupBy").selectedOptions[0].textContent.toLowerCase() : "") + " · select a row for policy and assignment context";
   } else {
     const rows = lastSettingsRows;
     const start = lastSettingsRenderedCount;
     const end = Math.min(rows.length, settingsLimit);
-    if (end - start > 800 && typeof renderSettingsChunked === "function") {
+    if (end - start > 800) {
       renderSettingsChunked(rows, tb, { start, end, groups: lastSettingsGroups, restrictOn });
       return;
     }
@@ -4482,7 +4475,7 @@ function renderSettings(preFiltered, st, appendOnly) {
     tb.appendChild(frag);
     lastSettingsRenderedCount = end;
     updatePager("loadMoreSettings", "showAllSettings", rows.length - end);
-    document.getElementById("rowCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching settings · select a row for policy and assignment context";
+    byId("rowCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching settings · select a row for policy and assignment context";
   }
 }
 
@@ -4525,7 +4518,7 @@ function renderPolicies(preFiltered, st, appendOnly) {
   if (!appendOnly) {
     const reported = d.Policies.some(p => p.Reported);
     if (!reported && sortP.k === "Reported") sortP = { k: "", d: 1 };
-    document.getElementById("tblPolicies").classList.toggle("no-reported", !reported);
+    byId("tblPolicies").classList.toggle("no-reported", !reported);
     const rows = policyRows(preFiltered, st);
     arrows("tblPolicies", sortP);
     lastPoliciesRows = rows;
@@ -4538,7 +4531,7 @@ function renderPolicies(preFiltered, st, appendOnly) {
     lastPoliciesRenderedCount = end;
     updatePager("loadMorePolicies", "showAllPolicies", rows.length - end);
     const base = AREA ? d.Policies.filter(p => areaOf(p) === AREA).length : d.Policies.length;
-    document.getElementById("polCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching policies (" + fmtNum(base) + " total). Select a policy for its targeting, assignments and filters.";
+    byId("polCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching policies (" + fmtNum(base) + " total). Select a policy for its targeting, assignments and filters.";
   } else {
     const rows = lastPoliciesRows, start = lastPoliciesRenderedCount, end = Math.min(rows.length, policiesLimit);
     const frag = document.createDocumentFragment();
@@ -4547,7 +4540,7 @@ function renderPolicies(preFiltered, st, appendOnly) {
     lastPoliciesRenderedCount = end;
     updatePager("loadMorePolicies", "showAllPolicies", rows.length - end);
     const base = AREA ? d.Policies.filter(p => areaOf(p) === AREA).length : d.Policies.length;
-    document.getElementById("polCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching policies (" + fmtNum(base) + " total). Select a policy for its targeting, assignments and filters.";
+    byId("polCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching policies (" + fmtNum(base) + " total). Select a policy for its targeting, assignments and filters.";
   }
 }
 
@@ -4671,7 +4664,7 @@ function renderApps(preFiltered, st, appendOnly) {
   const dev = isDevScope();
   st = st || filterState();
   const groups = st.groups;
-  const tbl = document.getElementById("tblApps"), tb = tbl.querySelector("tbody");
+  const tbl = byId("tblApps"), tb = tbl.querySelector("tbody");
   if (!appendOnly) {
     tbl.classList.toggle("device-scope", dev);
     tbl.querySelectorAll(".devcol").forEach(th => th.hidden = !dev);
@@ -4687,7 +4680,7 @@ function renderApps(preFiltered, st, appendOnly) {
     else tb.innerHTML = '<tr class="empty-row"><td colspan="' + (dev ? 5 : 4) + '">' + emptyResultsHtml(AP().length ? noMatch("apps") : "No app assignments in this report.", st) + '</td></tr>';
     lastAppsRenderedCount = end;
     updatePager("loadMoreApps", "showAllApps", rows.length - end);
-    document.getElementById("appCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching apps (" + fmtNum(AP().length) + " total).";
+    byId("appCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching apps (" + fmtNum(AP().length) + " total).";
   } else {
     const rows = lastAppRows, start = lastAppsRenderedCount, end = Math.min(rows.length, appsLimit);
     const frag = document.createDocumentFragment();
@@ -4695,7 +4688,7 @@ function renderApps(preFiltered, st, appendOnly) {
     tb.appendChild(frag);
     lastAppsRenderedCount = end;
     updatePager("loadMoreApps", "showAllApps", rows.length - end);
-    document.getElementById("appCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching apps (" + fmtNum(AP().length) + " total).";
+    byId("appCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching apps (" + fmtNum(AP().length) + " total).";
   }
 }
 
@@ -4705,7 +4698,7 @@ function conflictRows(preFiltered, st) {
   return preFiltered ? [...preFiltered] : D().Conflicts.filter(c => inScope("conflict", c, st, "conflicts") && matchesConflictKind(c, confKindFilter));
 }
 function renderConfKindBar(baseRows) {
-  const bar = document.getElementById("confKindBar");
+  const bar = byId("confKindBar");
   if (!bar) return;
   const rows = baseRows || D().Conflicts.filter(c => inScope("conflict", c, filterState(), "conflicts"));
   if (!D().Conflicts.length) { bar.innerHTML = ""; bar.hidden = true; return; }
@@ -4740,9 +4733,7 @@ function buildConflictRowsHtml(c, groups) {
     : c.Kind === "app" ? '<span class="mt">App intent</span>' : '';
   const inlineDiff = srcs.length >= 2 ? safeInlineDiffHtml(srcs[0].Value, srcs[1].Value, { compact: true, labelA: srcs[0].Policy, labelB: srcs[1].Policy }) : "";
   const diffBlock = inlineDiff ? '<div class="conf-inline-diff">' + inlineDiff + '</div>' : conflictDiffHint(c);
-  const pinHtml = typeof pinButtonHtml === "function"
-    ? pinButtonHtml("conflict", c.Key || c.Setting || "", c.Setting || c.Key || "Conflict", kindLabel + " · " + srcs.length + " sources", true)
-    : "";
+  const pinHtml = pinButtonHtml("conflict", c.Key || c.Setting || "", c.Setting || c.Key || "Conflict", kindLabel + " · " + srcs.length + " sources", true);
   return srcs.map((s, i) => {
     const fmt = formatDisplayValue(s.Value);
     const baseInner = (fmt.mono ? '<span class="mono">' : '') + hl(fmt.text, groups, "value") + (fmt.mono ? '</span>' : '');
@@ -4767,7 +4758,7 @@ function renderConflicts(preFiltered, st, appendOnly, baseRows) {
   const d = D();
   st = st || filterState();
   const groups = st.groups;
-  const cl = document.getElementById("confList");
+  const cl = byId("confList");
   const foot = document.querySelector("#pane-conflicts .table-footer");
   renderConfKindBar(baseRows);
   if (!d.Conflicts.length) {
@@ -4777,7 +4768,7 @@ function renderConflicts(preFiltered, st, appendOnly, baseRows) {
     cl.innerHTML = '<div class="conf-empty-ok"><div class="ok-line">' + esc(msg) + '</div></div>';
     if (foot) foot.hidden = true;
     updatePager("loadMoreConflicts", "showAllConflicts", 0);
-    document.getElementById("confCount").textContent = "";
+    byId("confCount").textContent = "";
     return;
   }
   if (!appendOnly) {
@@ -4791,16 +4782,16 @@ function renderConflicts(preFiltered, st, appendOnly, baseRows) {
         rows.slice(0, end).map(c => buildConflictRowsHtml(c, groups)).join("") + '</tbody></table></div>'
       : emptyResultsHtml(noMatch("conflicts"), st);
     updatePager("loadMoreConflicts", "showAllConflicts", rows.length - end);
-    document.getElementById("confCount").textContent = rows.length ? "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching entries." : "";
+    byId("confCount").textContent = rows.length ? "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching entries." : "";
   } else {
     const rows = lastConflictRows, start = lastConflictsRenderedCount, end = Math.min(rows.length, conflictsLimit);
     const tb = document.querySelector("#tblConflicts tbody");
     if (tb) tb.insertAdjacentHTML("beforeend", rows.slice(start, end).map(c => buildConflictRowsHtml(c, groups)).join(""));
     lastConflictsRenderedCount = end;
     updatePager("loadMoreConflicts", "showAllConflicts", rows.length - end);
-    document.getElementById("confCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching entries.";
+    byId("confCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching entries.";
   }
-  if (typeof updatePinButtons === "function") updatePinButtons();
+  updatePinButtons();
 }
 
 /* ---------- app configuration policies (with pagination) ------------------------------------ */
@@ -4856,13 +4847,13 @@ function renderAppConfigs(preFiltered, preAll, st, appendOnly) {
       ? rows.slice(0, end).map((p, i) => buildAppConfigRowHtml(p, i, groups)).join("")
       : '<tr class="empty-row"><td colspan="4">' + emptyResultsHtml(all.length ? "No app configurations match the current filters." : (isDevScope() ? "No app configuration policy targets this device." : "No app configuration policies were returned for this scope."), st) + '</td></tr>';
     updatePager("loadMoreAppConfigs", "showAllAppConfigs", rows.length - end);
-    document.getElementById("configCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching app configurations (" + fmtNum(all.length) + " total).";
+    byId("configCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching app configurations (" + fmtNum(all.length) + " total).";
   } else {
     const rows = lastAppConfigRows, start = lastAppConfigsRenderedCount, end = Math.min(rows.length, appConfigsLimit);
     tb.insertAdjacentHTML("beforeend", rows.slice(start, end).map((p, idx) => buildAppConfigRowHtml(p, start + idx, groups)).join(""));
     lastAppConfigsRenderedCount = end;
     updatePager("loadMoreAppConfigs", "showAllAppConfigs", rows.length - end);
-    document.getElementById("configCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching app configurations (" + fmtNum(all.length) + " total).";
+    byId("configCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching app configurations (" + fmtNum(all.length) + " total).";
   }
 }
 function downloadAppConfigsCsv() {
@@ -4985,7 +4976,7 @@ const isGroupTarget = t => !!(t && (t.GroupId || /^Group:/.test(String(t.Target 
 function targetHtml(t) {
   const n = targetName(t);
   if (!isGroupTarget(t)) return '<span class="ident-name">' + esc(n) + '</span>';
-  const gUrl = typeof intunePortalUrl === "function" ? intunePortalUrl("group", t) : "";
+  const gUrl = intunePortalUrl("group", t);
   return ident(esc(n), n, "group name") + (gUrl ? portalLinkHtml(gUrl, "Open group " + n + " in Entra", true) : "");
 }
 const FUNNEL_ICON = '<svg class="flt-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3h11L9.3 8.3v4.4l-2.6 1.1V8.3Z"/></svg>';
@@ -5033,7 +5024,7 @@ function appAssignmentCopyText(a) {
   return lines.filter(Boolean).join("\n") + "\n\n" + keys.map(k => appIntentCopyText(a, k)).join("\n\n");
 }
 function appCopyAnnounce(message) {
-  let toast = document.getElementById("appCopyToast");
+  let toast = byId("appCopyToast");
   if (!toast) { toast = document.createElement("div"); toast.id = "appCopyToast"; toast.className = "app-copy-toast"; toast.setAttribute("role", "status"); toast.setAttribute("aria-live", "polite"); document.body.appendChild(toast); }
   toast.textContent = message; toast.classList.add("visible");
   clearTimeout(appCopyToastTimer); appCopyToastTimer = setTimeout(() => toast.classList.remove("visible"), 2400);
@@ -5050,7 +5041,7 @@ async function copyAppText(value, trigger, label) {
   const previous = document.activeElement, text = document.createElement("textarea");
   text.value = value; text.setAttribute("readonly", ""); text.setAttribute("aria-label", "Clipboard copy");
   text.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none";
-  const host = document.getElementById("insp");
+  const host = byId("insp");
   (host && host.classList.contains("open") ? host : document.body).appendChild(text);
   let copied = false;
   try { text.focus({ preventScroll: true }); text.select(); text.setSelectionRange(0, text.value.length); copied = typeof document.execCommand === "function" && document.execCommand("copy"); } catch (error) {}
@@ -5060,7 +5051,7 @@ async function copyAppText(value, trigger, label) {
   showAppCopyFallback(value, trigger, label); return false;
 }
 function showAppCopyFallback(value, trigger, label) {
-  let dialog = document.getElementById("appCopyDialog");
+  let dialog = byId("appCopyDialog");
   if (!dialog) {
     dialog = document.createElement("dialog"); dialog.id = "appCopyDialog"; dialog.className = "app-copy-dialog"; dialog.setAttribute("aria-labelledby", "appCopyDialogTitle");
     dialog.innerHTML = '<form method="dialog"><div class="app-copy-dialog-head"><h3 id="appCopyDialogTitle">Copy</h3><button type="submit" class="xbtn" aria-label="Close" title="Close (Esc)">' + CLOSE_X_SVG + '</button></div><p id="appCopyDialogHint">Copy the selected text with Ctrl+C (or Cmd+C).</p><textarea id="appCopyFallbackText" aria-describedby="appCopyDialogHint" aria-label="Text to copy" readonly></textarea></form>';
@@ -5082,7 +5073,7 @@ function settingPinId(s) {
 }
 
 function pinButtonHtml(kind, id, title, sub, compact) {
-  const pinned = typeof isPinned === "function" && isPinned(kind, id, cur);
+  const pinned = isPinned(kind, id, cur);
   const label = pinned ? "Pinned" : "Pin";
   return '<button type="button" class="btn ghost sm pin-btn' + (pinned ? ' is-pinned' : '') + '" data-pin-kind="' + esc(kind) + '" data-pin-id="' + esc(id) + '" data-pin-title="' + esc(title) + '" data-pin-sub="' + esc(sub || "") + '" aria-pressed="' + (pinned ? "true" : "false") + '" aria-label="' + esc((pinned ? "Unpin " : "Pin ") + title) + '" title="' + esc(pinned ? "Pinned to investigation pinboard" : "Pin to investigation pinboard") + '">' + appIcon("pin") + (compact ? '' : '<span>' + label + '</span>') + '</button>';
 }
@@ -5409,7 +5400,7 @@ function setInspectorBackgroundInert(open) {
   }
 }
 function openInspector(head, body, historyEntry, isBack) {
-  const insp = document.getElementById("insp");
+  const insp = byId("insp");
   const wasOpen = insp.classList.contains("open");
   if (!wasOpen) {
     inspectorReturnFocus = document.activeElement;
@@ -5422,19 +5413,19 @@ function openInspector(head, body, historyEntry, isBack) {
     ? '<button type="button" class="insp-back" id="inspBack"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5"/></svg>Back to ' + esc(inspectorHistory[inspectorHistory.length - 1].label || "previous") + '</button>'
     : "";
   insp.classList.remove("app-inspector", "config-inspector");
-  document.getElementById("inspHead").innerHTML = backHtml + head;
-  document.getElementById("inspBody").innerHTML = body;
+  byId("inspHead").innerHTML = backHtml + head;
+  byId("inspBody").innerHTML = body;
   const title = document.querySelector("#inspHead h2");
   if (title) { title.id = "inspTitle"; title.tabIndex = -1; }
   insp.classList.add("open");
-  document.getElementById("inspBackdrop").classList.add("open");
+  byId("inspBackdrop").classList.add("open");
   document.body.classList.add("drawer-open");
   setInspectorBackgroundInert(true);
   insp.setAttribute("aria-hidden", "false");
-  document.getElementById("inspBody").scrollTop = 0;
-  if (typeof updatePinButtons === "function") updatePinButtons();
+  byId("inspBody").scrollTop = 0;
+  updatePinButtons();
   Promise.all(insp.getAnimations().map(a => a.finished.catch(() => {}))).then(() => {
-    if (insp.classList.contains("open") && !insp.contains(document.activeElement)) (title || document.getElementById("inspClose")).focus({ preventScroll: true });
+    if (insp.classList.contains("open") && !insp.contains(document.activeElement)) (title || byId("inspClose")).focus({ preventScroll: true });
   });
 }
 function goInspectorBack() {
@@ -5446,7 +5437,7 @@ let cmpPriorCur = null;
 function switchDeviceContext(idx, preserveFilters) {
   if (!Number.isInteger(idx) || idx < 0 || idx >= DATA.devices.length || idx === cur) return;
   cur = idx;
-  const sel = document.getElementById("devSel");
+  const sel = byId("devSel");
   if (sel) sel.value = String(cur);
   grpCollapsed.clear();
   rebuildIndex();
@@ -5461,10 +5452,10 @@ function markSelectedRow(tr) {
 }
 function closeInspector() {
   clearSelectedRows();
-  const insp = document.getElementById("insp");
+  const insp = byId("insp");
   const wasOpen = insp.classList.contains("open");
   insp.classList.remove("open");
-  document.getElementById("inspBackdrop").classList.remove("open");
+  byId("inspBackdrop").classList.remove("open");
   document.body.classList.remove("drawer-open");
   setInspectorBackgroundInert(false);
   insp.setAttribute("aria-hidden", "true");
@@ -5671,7 +5662,7 @@ function openAppInspector(aid, isBack) {
   if (details.length) b += '<h4>Details</h4><div class="kv">' + details.map(x => '<div class="k">' + esc(x[0]) + '</div><div>' + esc(x[1]) + '</div>').join("") + '</div>';
   b += '<h4>App id</h4><div class="small mono">' + ident(esc(a.AppId), a.AppId, "app id") + '</div>';
   openInspector(head, b, { label: a.Name || "App", open: back => { switchDeviceContext(devIdx, cmpPriorCur !== null); openAppInspector(realId, back); } }, isBack);
-  document.getElementById("insp").classList.add("app-inspector");
+  byId("insp").classList.add("app-inspector");
 }
 
 function learnUrlFor(s) {
@@ -5758,7 +5749,7 @@ function openConfigInspector(keyPid, isBack) {
   const appsHtml = apps.length ? '<ul class="plist">' + apps.map(t => '<li>' + (t.AppId && getApp(t.AppId) ? '<button type="button" class="linkish" data-open-app="' + esc(String(t.AppId)) + '">' + esc(t.Name || t.AppId) + '</button>' : esc(t.Name || t.AppId)) + '</li>').join("") + '</ul>' : '<div class="none">No app identifiers returned</div>';
   openInspector(head, renderDecisionWaterfall("policy", p) + '<h4>Targeted apps</h4>' + appsHtml + '<div class="sec-head"><h4>Assignments</h4>' + configCopyButton(realId, "assignments", null, "Copy assignments for " + p.Name, false) + '</div>' + asgTables(p) + '<h4>Configuration</h4>' + configSettingsTable(p) + '<h4>Policy id</h4><div class="small mono">' + ident(esc(realId), realId, "policy id") + '</div>',
     { label: p.Name || "App configuration", open: back => { switchDeviceContext(devIdx, cmpPriorCur !== null); openConfigInspector(realId, back); } }, isBack);
-  document.getElementById("insp").classList.add("config-inspector");
+  byId("insp").classList.add("config-inspector");
 }
 
 /* === Source: js/50-compare-diff.js === */
@@ -5776,7 +5767,7 @@ let cmpVisibleRows = [], cmpMatrixVisibleRows = [], cmpRenderedCount = 0, cmpTot
 const FM_MISSING_SIG = "__INTUNELENS_MISSING__";
 
 function cmpNotify(msg) {
-  if (typeof appCopyAnnounce === "function") appCopyAnnounce(msg);
+  appCopyAnnounce(msg);
 }
 
 function parseSnapshotTimestamp(stamp) {
@@ -5804,9 +5795,9 @@ function shortSnapshotTag(payload, fileName) {
 }
 
 function refreshScopeSelects() {
-  const sel = document.getElementById("devSel");
-  const cmpA = document.getElementById("cmpA");
-  const cmpB = document.getElementById("cmpB");
+  const sel = byId("devSel");
+  const cmpA = byId("cmpA");
+  const cmpB = byId("cmpB");
   const populate = el => {
     if (!el) return;
     el.replaceChildren();
@@ -5882,6 +5873,11 @@ async function importSnapshotFiles(fileList) {
       continue;
     }
 
+    // Sharing indicators apply to the whole workspace, never just the first file.
+    for (const flag of ["anonymized", "excludedScriptBodies", "redactedSecrets"]) {
+      DATA[flag] = (!DATA.devices.length || DATA[flag]) && norm[flag];
+    }
+    DATA.decryptedOmaSettings = [...new Set([...DATA.decryptedOmaSettings, ...norm.decryptedOmaSettings])];
     const snapTag = shortSnapshotTag(norm, fileName);
     const fileTag = fileName.replace(/\.(?:json|html?)$/i, "").slice(0, 40) || "import";
 
@@ -5925,15 +5921,15 @@ async function importSnapshotFiles(fileList) {
   }
 
   DATA_ERROR = "";
-  refreshGlobalFlags();
+  renderSecurityBanner();
 
   // If the report originally opened empty, unhide standard workspace chrome
   if (prevCount === 0) {
-    const emptyPane = document.getElementById("pane-empty");
+    const emptyPane = byId("pane-empty");
     if (emptyPane) emptyPane.hidden = true;
-    const titleIco = document.getElementById("titleIco");
+    const titleIco = byId("titleIco");
     if (titleIco) titleIco.hidden = false;
-    const sideLinks = document.getElementById("sideLinks");
+    const sideLinks = byId("sideLinks");
     if (sideLinks) sideLinks.querySelectorAll("[hidden]").forEach(el => {
       if (el.id !== "sideOther" && el.id !== "sideSecurity") el.hidden = false;
     });
@@ -5962,15 +5958,13 @@ async function importSnapshotFiles(fileList) {
   cmpStatusFilter = "";
   cmpLimit = PAGE_SIZE;
 
-  const sc = document.getElementById("sideCompare");
+  const sc = byId("sideCompare");
   if (sc) sc.hidden = false;
 
-  if (typeof showTab === "function" && activeTab() !== "compare") {
+  if (activeTab() !== "compare") {
     showTab("compare", false, true);
-  } else if (typeof renderAll === "function") {
-    renderAll(false);
   } else {
-    renderCompare(false);
+    renderAll(false);
   }
 
   const msg = "Loaded " + fmtNum(addedCount) + (addedCount === 1 ? " scope" : " scopes") +
@@ -6281,7 +6275,7 @@ function computeDiffData() {
       const valA = a ? (a.Value == null ? "" : String(a.Value)) : "";
       const valB = b ? (b.Value == null ? "" : String(b.Value)) : "";
       let listDiff = null;
-      if (a && b && valA !== valB && typeof splitRichListItems === "function") {
+      if (a && b && valA !== valB) {
         const lA = splitRichListItems(valA), lB = splitRichListItems(valB);
         if ((lA && lA.length >= 2) || (lB && lB.length >= 2)) {
           const dTok = diffTokenSets(lA || (valA ? [valA] : []), lB || (valB ? [valB] : []));
@@ -6561,7 +6555,7 @@ function renderCmpAsgDeltaRows(asgDiff, showIntent) {
     rows.map(r => '<tr><td><span class="cmp-tag ' + r.tagCls + '">' + esc(r.tag) + '</span></td>' +
       (showIntent ? '<td>' + esc(r.intent) + '</td>' : '') +
       '<td>' + esc(r.mode) + '</td>' +
-      '<td>' + (typeof ident === "function" ? ident(esc(r.target), r.copyTarget || r.target, "group") : esc(r.target)) + '</td>' +
+      '<td>' + ident(esc(r.target), r.copyTarget || r.target, "group") + '</td>' +
       '<td class="small">' + esc(r.detail) + '</td></tr>').join("") +
     '</tbody></table></div>';
 }
@@ -6595,7 +6589,7 @@ function openCompareDiffInspector(rowIdx, isBack) {
   const r = cmpVisibleRows[rowIdx];
   if (!r) return;
   const rowTr = document.querySelector('#tblCompare tr[data-cmp-row="' + rowIdx + '"]');
-  if (rowTr && typeof markSelectedRow === "function") markSelectedRow(rowTr);
+  if (rowTr) markSelectedRow(rowTr);
   const lblA = cmpCache ? scopeLabel(cmpCache.devA.Device) : "Baseline (A)";
   const lblB = cmpCache ? scopeLabel(cmpCache.devB.Device) : "Target (B)";
   const kindMap = { policy: "Policy comparison", setting: "Setting comparison", app: "App comparison", conflict: "Conflict comparison" };
@@ -7209,15 +7203,15 @@ function buildFleetMatrixRowHtml(r, devices, qTerm, refPrefix) {
 }
 
 function renderFleetMatrix(appendOnly) {
-  const wrap = document.getElementById("cmpMatrixWrap");
+  const wrap = byId("cmpMatrixWrap");
   if (!wrap) return;
   if (!hasCompare()) {
     wrap.hidden = true;
     wrap.innerHTML = "";
     return;
   }
-  const qStr = lc((document.getElementById("cmpQ") && document.getElementById("cmpQ").value || "").trim());
-  const driftOnlyEl = document.getElementById("cmpChangesOnly");
+  const qStr = lc((byId("cmpQ") && byId("cmpQ").value || "").trim());
+  const driftOnlyEl = byId("cmpChangesOnly");
   const driftOnly = driftOnlyEl ? driftOnlyEl.checked : true;
 
   if (!cmpFleetCache) cmpFleetCache = computeFleetMatrix();
@@ -7228,7 +7222,7 @@ function renderFleetMatrix(appendOnly) {
   const filterMat = arr => arr.filter(r => (!qStr || r.searchBlob.includes(qStr)) && (!driftOnly || r.outlierCount > 0 || r.hasConflict));
   const countDrifts = arr => arr.filter(r => (!qStr || r.searchBlob.includes(qStr)) && (r.outlierCount > 0 || r.hasConflict)).length;
 
-  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  const setTxt = (id, v) => { const el = byId(id); if (el) el.textContent = v; };
   setTxt("cmpNPolicies", fmtNum(countDrifts(fm.policies)));
   setTxt("cmpNSettings", fmtNum(countDrifts(fm.settings)));
   setTxt("cmpNConflicts", fmtNum(countDrifts(fm.conflicts)));
@@ -7242,7 +7236,7 @@ function renderFleetMatrix(appendOnly) {
   });
 
   if (activeTab() === "compare") {
-    const sub = document.getElementById("subline");
+    const sub = byId("subline");
     if (sub) sub.textContent = fmtNum(devices.length) + " scopes · Fleet Drift Matrix";
   }
 
@@ -7325,7 +7319,7 @@ function openFleetMatrixCompare(devIdx) {
   const refIdx = (cmpFleetCache && Number.isInteger(cmpFleetCache.refIdx)) ? cmpFleetCache.refIdx : 0;
   cmpIdxA = refIdx;
   cmpIdxB = idx;
-  const cmpA = document.getElementById("cmpA"), cmpB = document.getElementById("cmpB");
+  const cmpA = byId("cmpA"), cmpB = byId("cmpB");
   if (cmpA) cmpA.value = String(cmpIdxA);
   if (cmpB) cmpB.value = String(cmpIdxB);
   cmpCache = null;
@@ -7358,22 +7352,22 @@ function openFleetMatrixInspect(devIdx, kind, id, rowKey) {
 
 /* ---------- main Compare renderer (empty dropzone, Pairwise Diff & Fleet Matrix) ------------ */
 function syncCompareChrome(active) {
-  const dropEmpty = document.getElementById("cmpDropEmpty");
-  const modeSwitch = document.getElementById("cmpModeSwitch");
-  const modePair = document.getElementById("cmpModePair");
-  const modeMatrix = document.getElementById("cmpModeMatrix");
+  const dropEmpty = byId("cmpDropEmpty");
+  const modeSwitch = byId("cmpModeSwitch");
+  const modePair = byId("cmpModePair");
+  const modeMatrix = byId("cmpModeMatrix");
   const pickers = document.querySelector("#pane-compare .cmp-pickers");
-  const cmpTabs = document.getElementById("cmpTabs");
-  const cmpSummary = document.getElementById("cmpSummary");
-  const cmpPanel = document.getElementById("cmpPanel");
-  const cmpBody = document.getElementById("cmpBody");
-  const cmpMatrix = document.getElementById("cmpMatrixWrap");
+  const cmpTabs = byId("cmpTabs");
+  const cmpSummary = byId("cmpSummary");
+  const cmpPanel = byId("cmpPanel");
+  const cmpBody = byId("cmpBody");
+  const cmpMatrix = byId("cmpMatrixWrap");
   const cmpFooter = document.querySelector("#pane-compare .table-footer");
   const cmpSearch = document.querySelector("#pane-compare .cmp-search");
   const cmpChk = document.querySelector("#pane-compare .cmp-chk");
-  const cmpExport = document.getElementById("cmpExportCsv");
-  const cmpCopyMd = document.getElementById("cmpCopyMd");
-  const sc = document.getElementById("sideCompare");
+  const cmpExport = byId("cmpExportCsv");
+  const cmpCopyMd = byId("cmpCopyMd");
+  const sc = byId("sideCompare");
   if (sc) sc.hidden = false;
 
   if (!active) {
@@ -7431,7 +7425,7 @@ function renderCompare(appendOnly) {
   syncCompareChrome(ready);
   if (!ready) {
     if (activeTab() === "compare") {
-      const sub = document.getElementById("subline");
+      const sub = byId("subline");
       if (sub) sub.textContent = DATA.devices.length ? scopeLabel(D().Device) + " · Load a snapshot to compare" : "Load snapshots to compare";
     }
     return;
@@ -7442,23 +7436,23 @@ function renderCompare(appendOnly) {
     return;
   }
 
-  const qStr = lc((document.getElementById("cmpQ").value || "").trim());
-  const changesOnly = document.getElementById("cmpChangesOnly").checked;
+  const qStr = lc((byId("cmpQ").value || "").trim());
+  const changesOnly = byId("cmpChangesOnly").checked;
   if (!appendOnly || !cmpCache) {
     cmpCache = computeDiffData();
     cmpLastQStr = qStr;
     const countDiffs = arr => filterCmpRowsByQuery(arr, qStr).filter(r => r.change !== "same").length;
-    document.getElementById("cmpNPolicies").textContent = fmtNum(countDiffs(cmpCache.policies));
-    document.getElementById("cmpNSettings").textContent = fmtNum(countDiffs(cmpCache.settings));
-    document.getElementById("cmpNConflicts").textContent = fmtNum(countDiffs(cmpCache.conflicts));
-    document.getElementById("cmpNApps").textContent = fmtNum(countDiffs(cmpCache.apps));
+    byId("cmpNPolicies").textContent = fmtNum(countDiffs(cmpCache.policies));
+    byId("cmpNSettings").textContent = fmtNum(countDiffs(cmpCache.settings));
+    byId("cmpNConflicts").textContent = fmtNum(countDiffs(cmpCache.conflicts));
+    byId("cmpNApps").textContent = fmtNum(countDiffs(cmpCache.apps));
     document.querySelectorAll("#cmpTabs .pivot").forEach(b => {
       const on = b.dataset.cmpTab === cmpTab;
       b.classList.toggle("active", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
       b.tabIndex = on ? 0 : -1;
     });
-    const cmpBody = document.getElementById("cmpBody");
+    const cmpBody = byId("cmpBody");
     cmpBody.setAttribute("aria-labelledby", "cmpTab-" + cmpTab);
     const raw = cmpCache[cmpTab] || [];
     cmpTotalCompared = raw.length;
@@ -7466,7 +7460,7 @@ function renderCompare(appendOnly) {
     const cnt = { added: 0, removed: 0, changed: 0, same: 0 };
     byQuery.forEach(r => cnt[r.change]++);
     const chip = (k, label, n) => '<button type="button" class="cmp-chip" data-cmp-status="' + k + '" aria-pressed="' + (cmpStatusFilter === k ? "true" : "false") + '"><span class="cmp-dot dot-' + k + '" aria-hidden="true"></span><span>' + esc(label) + '</span><span class="cn">' + fmtNum(n) + '</span></button>';
-    document.getElementById("cmpSummary").innerHTML = chip("changed", "Changed", cnt.changed) + chip("added", "Added", cnt.added) + chip("removed", "Removed", cnt.removed) + chip("same", "Same", cnt.same);
+    byId("cmpSummary").innerHTML = chip("changed", "Changed", cnt.changed) + chip("added", "Added", cnt.added) + chip("removed", "Removed", cnt.removed) + chip("same", "Same", cnt.same);
 
     cmpVisibleRows = byQuery.filter(r => {
       if (cmpStatusFilter) return r.change === cmpStatusFilter;
@@ -7475,10 +7469,10 @@ function renderCompare(appendOnly) {
     const end = Math.min(cmpVisibleRows.length, cmpLimit);
     cmpRenderedCount = end;
     const lblA = scopeLabel(cmpCache.devA.Device), lblB = scopeLabel(cmpCache.devB.Device);
-    if (activeTab() === "compare") document.getElementById("subline").textContent = lblA + " vs " + lblB;
+    if (activeTab() === "compare") byId("subline").textContent = lblA + " vs " + lblB;
     const colLabel = { policies: "Policy", settings: "Setting", conflicts: "Conflict", apps: "App" }[cmpTab] || "Item";
     const tabTitle = { policies: "Policies", settings: "Settings", conflicts: "Conflicts", apps: "Apps" }[cmpTab] || cmpTab;
-    const printSub = document.getElementById("cmpPrintSub");
+    const printSub = byId("cmpPrintSub");
     if (printSub) printSub.textContent = "Baseline (A): " + lblA + "  vs  Target (B): " + lblB + " · " + tabTitle + (cmpStatusFilter ? " (" + cmpStatusFilter + " only)" : changesOnly ? " (changes only)" : "");
     const sameScopeBanner = cmpIdxA === cmpIdxB
       ? '<div class="pnote info cmp-same-note" role="status">Baseline (A) and Target (B) both point to <strong>' + esc(lblA) + '</strong>. Select two different scopes above to compare differences.</div>'
@@ -7488,14 +7482,14 @@ function renderCompare(appendOnly) {
         cmpVisibleRows.slice(0, end).map((r, idx) => buildCompareRowHtml(r, idx, cmpLastQStr)).join("") + '</tbody></table></div>'
       : '<div class="empty-state"><strong>' + (cmpIdxA === cmpIdxB && changesOnly && !cmpStatusFilter ? "Comparing " + esc(lblA) + " against itself." : changesOnly && !cmpStatusFilter && !qStr ? "No differences found in " + esc(cmpTab) + "." : "No comparison rows match the current filter.") + '</strong>' + (changesOnly && !cmpStatusFilter ? '<p>Uncheck "Changes only" to inspect unchanged items.</p>' : '') + '</div>');
     updatePager("cmpLoadMore", "cmpShowAll", cmpVisibleRows.length - end);
-    document.getElementById("cmpCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(cmpVisibleRows.length) + " " + cmpTab + " (" + fmtNum(cmpTotalCompared) + " compared) · click any row for full diff.";
+    byId("cmpCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(cmpVisibleRows.length) + " " + cmpTab + " (" + fmtNum(cmpTotalCompared) + " compared) · click any row for full diff.";
   } else {
     const start = cmpRenderedCount, end = Math.min(cmpVisibleRows.length, cmpLimit);
     const tb = document.querySelector("#tblCompare tbody");
     if (tb) tb.insertAdjacentHTML("beforeend", cmpVisibleRows.slice(start, end).map((r, idx) => buildCompareRowHtml(r, start + idx, cmpLastQStr)).join(""));
     cmpRenderedCount = end;
     updatePager("cmpLoadMore", "cmpShowAll", cmpVisibleRows.length - end);
-    document.getElementById("cmpCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(cmpVisibleRows.length) + " " + cmpTab + " (" + fmtNum(cmpTotalCompared) + " compared) · click any row for full diff.";
+    byId("cmpCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(cmpVisibleRows.length) + " " + cmpTab + " (" + fmtNum(cmpTotalCompared) + " compared) · click any row for full diff.";
   }
 }
 
@@ -7504,7 +7498,7 @@ const mdCell = v => String(v == null ? "" : v).replace(/\|/g, "\\|").replace(/\r
 
 function copyCompareMarkdown(trigger) {
   if (!hasCompare()) { cmpNotify("Load at least two scopes to copy comparison Markdown."); return; }
-  const btn = trigger || document.getElementById("cmpCopyMd");
+  const btn = trigger || byId("cmpCopyMd");
   const tabTitle = { policies: "Policies", settings: "Settings", conflicts: "Conflicts", apps: "Apps" }[cmpTab] || cmpTab;
   const maxRows = 200;
   let md = "";
@@ -7567,11 +7561,7 @@ function copyCompareMarkdown(trigger) {
     md = lines.join("\n");
   }
 
-  if (typeof copyAppText === "function") {
-    void copyAppText(md, btn, cmpMode === "matrix" ? "Fleet matrix Markdown" : "Comparison Markdown");
-  } else if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-    navigator.clipboard.writeText(md).then(() => cmpNotify("Comparison Markdown copied")).catch(() => {});
-  }
+  void copyAppText(md, btn, cmpMode === "matrix" ? "Fleet matrix Markdown" : "Comparison Markdown");
 }
 
 function downloadCompareCsv() {
@@ -7598,14 +7588,6 @@ function downloadCompareCsv() {
 /* === Source: js/55-palette-pinboard-scale.js === */
 /* ---------- Command Palette, Investigation Pinboard, Executive Print & Scale Engine --- */
 
-function canCompareSnapshots() {
-  return typeof hasCompare === "function" ? hasCompare() : (Array.isArray(DATA.devices) && DATA.devices.length >= 2);
-}
-
-function canShowConflicts() {
-  return typeof anyConflicts === "function" ? anyConflicts() : Boolean(typeof ANY_CONFLICTS !== "undefined" && ANY_CONFLICTS);
-}
-
 /* ---------- 1. Enterprise Scale Engine (Idle Search Index Warmup + Chunked RAF Render) ------ */
 let searchWarmupGen = 0;
 let searchWarmupHandle = 0;
@@ -7627,97 +7609,6 @@ function cancelSearchIndexWarmup() {
     searchWarmupHandle = 0;
     searchWarmupIsIdle = false;
   }
-}
-
-function buildLightSearchFields(kind, x, ck) {
-  if (!x || typeof x !== "object") return null;
-  if (x.__F && x.__Fk === ck) return x.__F;
-  let F;
-  if (kind === "setting") {
-    const pm = PMETA[x.PolicyId] || {}, p = POLBYID[x.PolicyId] || {};
-    const rawVal = x.Value == null ? "" : String(x.Value);
-    F = {
-      setting: lc(x.Setting),
-      value: typeof searchableVal === "function" ? searchableVal(x.Value) : lc(rawVal),
-      policy: lc(x.PolicyName),
-      type: lc(x.FamilyLabel),
-      cat: lc(x.Category),
-      key: lc(x.Key),
-      via: lc(x.Via),
-      group: pm.grpS || "",
-      filter: pm.fltS || "",
-      status: lc(x.Status || p.Status),
-      intent: "",
-      publisher: "",
-      scope: scopeTagsText(p)
-    };
-    F.all = [F.cat, F.setting, F.value, F.policy, F.type, F.via, F.key, F.group, F.filter, F.scope].join(" ");
-  } else if (kind === "policy") {
-    const pm = PMETA[x.PolicyId] || {};
-    F = {
-      setting: "",
-      value: "",
-      policy: lc(x.Name),
-      type: lc(x.FamilyLabel),
-      cat: lc([...(MAPS.cats[x.PolicyId] || [])].join(" ")),
-      key: lc(x.PolicyId),
-      via: lc(x.Via),
-      group: pm.grpS || "",
-      filter: pm.fltS || "",
-      status: lc(x.Status) + " " + lc(typeof statusText === "function" ? statusText(x.Status) : x.Status),
-      intent: "",
-      publisher: "",
-      scope: scopeTagsText(x)
-    };
-    if (typeof isAppConfigPolicy === "function" && isAppConfigPolicy(x)) {
-      const cfg = typeof configSettings === "function" ? configSettings(x.PolicyId) : [];
-      F.setting = lc(cfg.map(s => s.Setting || s.Key).join(" "));
-      F.value = cfg.map(s => typeof searchableVal === "function" ? searchableVal(s.Value) : lc(s.Value == null ? "" : String(s.Value))).join(" ");
-      F.key += " " + lc(cfg.map(s => s.Key).join(" "));
-    }
-    F.all = [F.policy, F.type, F.via, F.group, F.filter, F.setting, F.value, F.scope, lc(x.Detail), lc(x.Desc), lc(x.Assignment), lc(x.CoManagementWorkload), lc((x.TargetApps || []).map(t => t.Name).join(" "))].join(" ");
-  } else if (kind === "app") {
-    const am = AMETA[x.AppId] || {};
-    F = {
-      setting: am.infoS || "",
-      value: am.infoS || "",
-      policy: lc(x.Name),
-      type: lc(x.Type),
-      cat: "",
-      key: lc(x.AppId),
-      via: lc(x.Resolution),
-      group: am.grpS || "",
-      filter: am.fltS || "",
-      status: lc(x.Status) + " " + lc(x.EffectiveLabel),
-      intent: am.intS || "",
-      publisher: lc(x.Publisher),
-      scope: scopeTagsText(x)
-    };
-    F.all = [F.policy, F.publisher, F.type, lc(x.Version), F.intent, F.group, F.filter, F.via, F.scope, am.infoS || ""].join(" ");
-  } else {
-    const srcs = x.Sources || [];
-    F = {
-      setting: lc(x.Setting),
-      value: srcs.map(s => typeof searchableVal === "function" ? searchableVal(s.Value) : lc(s.Value == null ? "" : String(s.Value))).join(" "),
-      policy: lc(srcs.map(s => s.Policy).join(" ")),
-      type: lc(x.Kind),
-      cat: lc(KEYCAT[x.Key]),
-      key: lc(x.Key),
-      via: "",
-      group: "",
-      filter: "",
-      status: lc(x.Kind),
-      intent: "",
-      publisher: "",
-      scope: ""
-    };
-    F.all = [F.setting, F.policy, F.value, F.key, F.type].join(" ");
-  }
-  try {
-    Object.defineProperty(x, "__F", { value: F, writable: true, configurable: true, enumerable: false });
-    Object.defineProperty(x, "__Fk", { value: ck, writable: true, configurable: true, enumerable: false });
-  } catch (e) {}
-  return F;
 }
 
 function scheduleSearchIndexWarmup() {
@@ -7759,8 +7650,8 @@ function scheduleSearchIndexWarmup() {
         continue;
       }
       const item = q.list[itemIdx++];
-      if (item && (!item.__F || item.__Fk !== q.ck)) {
-        buildLightSearchFields(q.kind, item, q.ck);
+      if (item && typeof item === "object" && (!item.__F || item.__Fk !== q.ck)) {
+        fieldsOf(q.kind, item, q.ck);
         processed++;
       }
     }
@@ -7783,7 +7674,7 @@ function cancelChunkedRender() {
     chunkRenderRaf = 0;
     chunkRenderIsRaf = false;
   }
-  const rc = document.getElementById("rowCount");
+  const rc = byId("rowCount");
   if (rc) rc.classList.remove("render-progress");
 }
 
@@ -7795,7 +7686,7 @@ function renderSettingsChunked(rows, container, opts) {
   const end = Math.min(rows.length, cfg.end != null ? Number(cfg.end) : rows.length);
   const groups = cfg.groups != null ? cfg.groups : (lastSettingsGroups || []);
   const restrictOn = cfg.restrictOn != null ? Boolean(cfg.restrictOn) : Boolean(TS && TS.restrict);
-  const countEl = cfg.countEl || document.getElementById("rowCount");
+  const countEl = cfg.countEl || byId("rowCount");
   let idx = Math.max(0, cfg.start != null ? Number(cfg.start) : (lastSettingsRenderedCount || 0));
 
   if (idx >= end) {
@@ -7805,8 +7696,8 @@ function renderSettingsChunked(rows, container, opts) {
   }
 
   const myGen = chunkRenderGen;
-  const moreBtn = document.getElementById("loadMoreSettings");
-  const allBtn = document.getElementById("showAllSettings");
+  const moreBtn = byId("loadMoreSettings");
+  const allBtn = byId("showAllSettings");
   if (moreBtn) moreBtn.hidden = true;
   if (allBtn) allBtn.hidden = true;
   if (countEl) countEl.classList.add("render-progress");
@@ -7852,7 +7743,7 @@ function renderSettingsChunked(rows, container, opts) {
 
 function installSettingsAutoLoad() {
   if (settingsAutoLoadObs || typeof IntersectionObserver !== "function") return;
-  const sentinel = document.getElementById("loadMoreSettings");
+  const sentinel = byId("loadMoreSettings");
   if (!sentinel) return;
   settingsAutoLoadObs = new IntersectionObserver(entries => {
     if (!entries.some(e => e.isIntersecting)) return;
@@ -7912,8 +7803,8 @@ function isPinned(kind, id, devIdx) {
 }
 
 function updatePinBadge() {
-  const badge = document.getElementById("pinBadge");
-  const btn = document.getElementById("pinBtn");
+  const badge = byId("pinBadge");
+  const btn = byId("pinBtn");
   const n = pinItems.length;
   if (badge) {
     badge.textContent = String(n);
@@ -8037,7 +7928,6 @@ function resolvePinTarget(pin) {
 }
 
 function pinPortalLinkFor(pin) {
-  if (typeof intunePortalUrl !== "function") return "";
   const { kind, obj, dv } = resolvePinTarget(pin);
   if (!obj) return "";
   if (kind === "policy" || kind === "appconfig") return intunePortalUrl("policy", obj) || "";
@@ -8092,7 +7982,7 @@ function jumpToItemInspector(kind, id, devIdx, preserveCompareReturn) {
       if (src) { openAnyInspector(src.PolicyId); return true; }
     }
     clearNonPlatformFilters();
-    const qEl = document.getElementById("q");
+    const qEl = byId("q");
     if (qEl) qEl.value = String(id || "");
     showTab("conflicts", false, true);
     return true;
@@ -8124,9 +8014,9 @@ function pinKindLabel(kind) {
 }
 
 function renderPinboard() {
-  const list = document.getElementById("pinList");
-  const copyBtn = document.getElementById("pinCopyMd");
-  const clearBtn = document.getElementById("pinClear");
+  const list = byId("pinList");
+  const copyBtn = byId("pinCopyMd");
+  const clearBtn = byId("pinClear");
   updatePinBadge();
   if (copyBtn) copyBtn.disabled = pinItems.length === 0;
   if (clearBtn) clearBtn.disabled = pinItems.length === 0;
@@ -8222,32 +8112,32 @@ function copyPinboardMarkdown(trigger) {
   });
 
   const md = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
-  void copyAppText(md, trigger || document.getElementById("pinCopyMd"), "Investigation report Markdown");
+  void copyAppText(md, trigger || byId("pinCopyMd"), "Investigation report Markdown");
   return md;
 }
 
 function openPinDrawer() {
-  const dlg = document.getElementById("pinDrawer");
+  const dlg = byId("pinDrawer");
   if (!dlg || dlg.open) return;
   closeFacetPop(false);
-  if (typeof closeCommandPalette === "function") closeCommandPalette(false);
-  if (typeof setQHelpOpen === "function") setQHelpOpen(false, false);
+  closeCommandPalette(false);
+  setQHelpOpen(false, false);
   pinReturnFocus = document.activeElement;
   renderPinboard();
   dlg.showModal();
   document.body.classList.add("pin-drawer-open");
-  const btn = document.getElementById("pinBtn");
+  const btn = byId("pinBtn");
   if (btn) btn.setAttribute("aria-expanded", "true");
   const closeEl = dlg.querySelector("#pinClose, .fd-close, .xbtn, button");
   if (closeEl) closeEl.focus({ preventScroll: true });
 }
 
 function closePinDrawer(restoreFocus) {
-  const dlg = document.getElementById("pinDrawer");
+  const dlg = byId("pinDrawer");
   if (!dlg || !dlg.open) return;
   dlg.close();
   document.body.classList.remove("pin-drawer-open");
-  const btn = document.getElementById("pinBtn");
+  const btn = byId("pinBtn");
   if (btn) btn.setAttribute("aria-expanded", "false");
   const target = pinReturnFocus;
   pinReturnFocus = null;
@@ -8255,21 +8145,21 @@ function closePinDrawer(restoreFocus) {
 }
 
 function installPinDrawer() {
-  const dlg = document.getElementById("pinDrawer");
+  const dlg = byId("pinDrawer");
   if (!dlg || pinDrawerBound) return;
   pinDrawerBound = true;
 
   const closeBtn = dlg.querySelector("#pinClose, [data-pin-close], .fd-close, .xbtn");
   if (closeBtn) closeBtn.addEventListener("click", () => closePinDrawer(true));
-  const copyBtn = document.getElementById("pinCopyMd");
+  const copyBtn = byId("pinCopyMd");
   if (copyBtn) copyBtn.addEventListener("click", () => copyPinboardMarkdown(copyBtn));
-  const clearBtn = document.getElementById("pinClear");
+  const clearBtn = byId("pinClear");
   if (clearBtn) clearBtn.addEventListener("click", clearPinboard);
 
   dlg.addEventListener("cancel", e => { e.preventDefault(); closePinDrawer(true); });
   dlg.addEventListener("close", () => {
     document.body.classList.remove("pin-drawer-open");
-    const btn = document.getElementById("pinBtn");
+    const btn = byId("pinBtn");
     if (btn) btn.setAttribute("aria-expanded", "false");
   });
   dlg.addEventListener("click", e => {
@@ -8294,10 +8184,7 @@ function installPinDrawer() {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePinDrawer(true); return; }
     if (e.key !== "Tab") return;
     const focusable = [...dlg.querySelectorAll('a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),[tabindex="0"]')].filter(el => !el.hidden && el.getClientRects().length);
-    if (!focusable.length) return;
-    const first = focusable[0], last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    wrapTabFocus(e, focusable);
   });
 }
 
@@ -8351,23 +8238,6 @@ function scoreCmdText(qTokens, rawQuery, title, sub, keywords) {
   return score;
 }
 
-function runTriageFromPalette(preferredId, labelRx, fallbackFn) {
-  const bar = document.getElementById("triageBar");
-  if (bar) {
-    const btns = [...bar.querySelectorAll("[data-triage]")];
-    const found = btns.find(b => b.dataset.triage === preferredId) || btns.find(b => labelRx && labelRx.test(b.textContent || ""));
-    if (found && typeof applyTriagePreset === "function") {
-      applyTriagePreset(found.dataset.triage);
-      return;
-    }
-  }
-  if (typeof applyTriagePreset === "function" && typeof TRIAGE_PRESETS !== "undefined" && Array.isArray(TRIAGE_PRESETS)) {
-    const match = TRIAGE_PRESETS.find(p => p.id === preferredId || (labelRx && labelRx.test(p.label || "")));
-    if (match) { applyTriagePreset(match.id); return; }
-  }
-  if (typeof fallbackFn === "function") fallbackFn();
-}
-
 function buildCmdResults(rawQuery) {
   const q = lc(String(rawQuery || "").trim());
   const qTokens = q ? q.split(/\s+/).filter(Boolean) : [];
@@ -8394,7 +8264,7 @@ function buildCmdResults(rawQuery) {
       run: () => {
         if (idx === cur) return;
         cancelChunkedRender();
-        const sel = document.getElementById("devSel");
+        const sel = byId("devSel");
         cur = idx;
         if (sel) sel.value = String(cur);
         resetPagination();
@@ -8418,7 +8288,7 @@ function buildCmdResults(rawQuery) {
       kw: "import drop file compare snapshot json html",
       boost: 35,
       run: () => {
-        const inp = document.getElementById("cmpFileInput");
+        const inp = byId("cmpFileInput");
         if (inp) { inp.value = ""; inp.click(); }
         else showTab("compare", false, true);
       }
@@ -8430,9 +8300,9 @@ function buildCmdResults(rawQuery) {
       boost: 30,
       run: () => {
         const tab = activeTab();
-        if (tab === "compare" && typeof downloadCompareCsv === "function") downloadCompareCsv();
-        else if (tab === "overview" && typeof downloadPoliciesCsv === "function") downloadPoliciesCsv();
-        else if (typeof downloadCurrentViewCsv === "function") downloadCurrentViewCsv();
+        if (tab === "compare") downloadCompareCsv();
+        else if (tab === "overview") downloadPoliciesCsv();
+        else downloadCurrentViewCsv();
       }
     },
     {
@@ -8440,7 +8310,7 @@ function buildCmdResults(rawQuery) {
       sub: "Cycle between System, Light, and Dark colour themes",
       kw: "dark light mode appearance color colour",
       boost: 25,
-      run: () => { if (typeof toggleTheme === "function") toggleTheme(); }
+      run: () => { toggleTheme(); }
     },
     {
       title: "Open Investigation Pinboard",
@@ -8464,83 +8334,15 @@ function buildCmdResults(rawQuery) {
       run: () => { cancelChunkedRender(); clearFilters(); }
     }
   ];
-  out.push(...pushScored("Quick Actions", actionItems, q ? 6 : 6));
+  out.push(...pushScored("Quick Actions", actionItems, 6));
 
   // 3. Triage Presets
-  const presetDefs = (typeof TRIAGE_PRESETS !== "undefined" && Array.isArray(TRIAGE_PRESETS) && TRIAGE_PRESETS.length)
-    ? TRIAGE_PRESETS.map(p => ({
-        title: p.label || p.id,
-        sub: p.desc || "One-click triage preset",
-        kw: "triage preset filter " + (p.id || "") + " " + (p.label || ""),
-        run: () => { cancelChunkedRender(); if (typeof applyTriagePreset === "function") applyTriagePreset(p.id); }
-      }))
-    : [
-        {
-          title: "Errors & mismatches",
-          sub: "Policies with reported errors, missing check-ins, or app intent mismatches",
-          kw: "triage preset error fail mismatch not reported",
-          run: () => runTriageFromPalette("errors", /error|mismatch/i, () => {
-            clearNonPlatformFilters();
-            TS.notRep = true;
-            resetPagination();
-            showTab("policies", false, true);
-          })
-        },
-        {
-          title: "Hard conflicts",
-          sub: "True setting or app intent conflicts (excluding compliance union & additive merges)",
-          kw: "triage preset hard conflict competing",
-          run: () => runTriageFromPalette("hard-conflicts", /hard conflict|conflict/i, () => {
-            clearNonPlatformFilters();
-            if (typeof setConflictKind === "function") setConflictKind("conflict");
-            resetPagination();
-            showTab(canShowConflicts() ? "conflicts" : "settings", false, true);
-          })
-        },
-        {
-          title: "Changed after check-in",
-          sub: "Policies modified in Intune after the device last synced",
-          kw: "triage preset changed sync check-in stale pending",
-          run: () => runTriageFromPalette("changed", /changed|check-in/i, () => {
-            clearNonPlatformFilters();
-            TS.chg = true;
-            resetPagination();
-            showTab("policies", false, true);
-          })
-        },
-        {
-          title: "Deleted groups",
-          sub: "Policies and apps referencing deleted or unresolved Entra group GUIDs",
-          kw: "triage preset deleted group orphan guid",
-          run: () => runTriageFromPalette("deleted-groups", /deleted group/i, () => {
-            clearNonPlatformFilters();
-            const qEl = document.getElementById("q");
-            if (qEl) qEl.value = 'group:"deleted group"';
-            resetPagination();
-            showTab("policies", false, true);
-          })
-        },
-        {
-          title: "Unsupported",
-          sub: "Settings not supported on this device's OS edition or version",
-          kw: "triage preset unsupported edition sku version",
-          run: () => runTriageFromPalette("unsupported", /unsupported/i, () => {
-            clearNonPlatformFilters();
-            TS.unsup = true;
-            resetPagination();
-            showTab("settings", false, true);
-          })
-        },
-        {
-          title: "Scripts & secrets",
-          sub: "PowerShell/shell scripts, remediations, and decrypted/redacted secret settings",
-          kw: "triage preset scripts secrets oma remediation powershell",
-          run: () => runTriageFromPalette("scripts-secrets", /script|secret/i, () => {
-            clearNonPlatformFilters();
-            openArea("scripts");
-          })
-        }
-      ];
+  const presetDefs = TRIAGE_PRESETS.map(p => ({
+    title: p.label || p.id,
+    sub: p.desc || "One-click triage preset",
+    kw: "triage preset filter " + (p.id || "") + " " + (p.label || ""),
+    run: () => { cancelChunkedRender(); applyTriagePreset(p.id); }
+  }));
   out.push(...pushScored("Triage Presets", presetDefs, q ? 6 : 4));
 
   // 4. Areas & Views
@@ -8553,7 +8355,7 @@ function buildCmdResults(rawQuery) {
     { title: "Conflicts", sub: fmtNum(d.Conflicts.length) + " conflicts & informational merges", kw: "conflicts collisions tab view", run: () => { cancelChunkedRender(); showTab("conflicts", false, true); } },
     {
       title: "Compare (Pairwise Diff)",
-      sub: canCompareSnapshots() ? "Side-by-side comparison across loaded scopes" : "Load a second snapshot to compare side by side",
+      sub: hasCompare() ? "Side-by-side comparison across loaded scopes" : "Load a second snapshot to compare side by side",
       kw: "compare diff baseline pairwise tab view",
       run: () => {
         cancelChunkedRender();
@@ -8564,7 +8366,7 @@ function buildCmdResults(rawQuery) {
     },
     {
       title: "Fleet Matrix",
-      sub: canCompareSnapshots() ? "Multi-device consensus heatmap & outlier leaderboard" : "Load multiple snapshots to inspect fleet drift",
+      sub: hasCompare() ? "Multi-device consensus heatmap & outlier leaderboard" : "Load multiple snapshots to inspect fleet drift",
       kw: "fleet matrix drift outlier heatmap consensus compare view",
       run: () => {
         cancelChunkedRender();
@@ -8603,7 +8405,7 @@ function buildCmdResults(rawQuery) {
         title,
         sub,
         run: () => {
-          if (typeof isAppConfigPolicy === "function" && isAppConfigPolicy(p)) openConfigInspector(p.PolicyId);
+          if (isAppConfigPolicy(p)) openConfigInspector(p.PolicyId);
           else openPolicyInspector(p.PolicyId);
         }
       });
@@ -8669,13 +8471,13 @@ function buildCmdResults(rawQuery) {
 function setCmdActive(nextIdx, scrollIntoView) {
   if (!cmdMatches.length) {
     cmdActiveIdx = -1;
-    const inp = document.getElementById("cmdInput");
+    const inp = byId("cmdInput");
     if (inp) inp.removeAttribute("aria-activedescendant");
     return;
   }
   cmdActiveIdx = ((nextIdx % cmdMatches.length) + cmdMatches.length) % cmdMatches.length;
-  const res = document.getElementById("cmdResults");
-  const inp = document.getElementById("cmdInput");
+  const res = byId("cmdResults");
+  const inp = byId("cmdInput");
   if (!res) return;
   let activeEl = null;
   res.querySelectorAll("[data-cmd-idx]").forEach(el => {
@@ -8691,13 +8493,13 @@ function setCmdActive(nextIdx, scrollIntoView) {
 }
 
 function renderCmdResults(query) {
-  const res = document.getElementById("cmdResults");
+  const res = byId("cmdResults");
   if (!res) return;
   cmdMatches = buildCmdResults(query);
   cmdActiveIdx = cmdMatches.length ? 0 : -1;
   if (!cmdMatches.length) {
     res.innerHTML = '<div class="cmd-empty">No matching scopes, policies, settings, apps, views, or actions.</div>';
-    const inp = document.getElementById("cmdInput");
+    const inp = byId("cmdInput");
     if (inp) inp.removeAttribute("aria-activedescendant");
     return;
   }
@@ -8721,7 +8523,7 @@ function renderCmdResults(query) {
     );
   });
   res.innerHTML = chunks.join("");
-  const inp = document.getElementById("cmdInput");
+  const inp = byId("cmdInput");
   if (inp && cmdActiveIdx >= 0) inp.setAttribute("aria-activedescendant", "cmd-opt-" + cmdActiveIdx);
 }
 
@@ -8733,17 +8535,17 @@ function executeCmdItem(idx) {
 }
 
 function openCommandPalette() {
-  const dlg = document.getElementById("cmdPalette");
+  const dlg = byId("cmdPalette");
   if (!dlg) return;
   if (dlg.open) { closeCommandPalette(true); return; }
   closeFacetPop(false);
   closePinDrawer(false);
-  if (typeof setQHelpOpen === "function") setQHelpOpen(false, false);
-  if (document.body.classList.contains("nav-open") && typeof setNavOpen === "function") setNavOpen(false, false);
+  setQHelpOpen(false, false);
+  if (document.body.classList.contains("nav-open")) setNavOpen(false, false);
   cmdReturnFocus = document.activeElement;
   dlg.showModal();
   document.body.classList.add("cmd-open");
-  const inp = document.getElementById("cmdInput");
+  const inp = byId("cmdInput");
   if (inp) {
     inp.value = "";
     inp.setAttribute("role", "combobox");
@@ -8751,19 +8553,19 @@ function openCommandPalette() {
     inp.setAttribute("aria-expanded", "true");
     inp.setAttribute("aria-controls", "cmdResults");
   }
-  const res = document.getElementById("cmdResults");
+  const res = byId("cmdResults");
   if (res) res.setAttribute("role", "listbox");
   renderCmdResults("");
   if (inp) inp.focus({ preventScroll: true });
 }
 
 function closeCommandPalette(restoreFocus) {
-  const dlg = document.getElementById("cmdPalette");
+  const dlg = byId("cmdPalette");
   if (!dlg || !dlg.open) return;
   clearTimeout(cmdInputTimer);
   dlg.close();
   document.body.classList.remove("cmd-open");
-  const inp = document.getElementById("cmdInput");
+  const inp = byId("cmdInput");
   if (inp) inp.setAttribute("aria-expanded", "false");
   const target = cmdReturnFocus;
   cmdReturnFocus = null;
@@ -8771,11 +8573,11 @@ function closeCommandPalette(restoreFocus) {
 }
 
 function installCommandPalette() {
-  const dlg = document.getElementById("cmdPalette");
+  const dlg = byId("cmdPalette");
   if (!dlg || cmdPaletteBound) return;
   cmdPaletteBound = true;
-  const inp = document.getElementById("cmdInput");
-  const res = document.getElementById("cmdResults");
+  const inp = byId("cmdInput");
+  const res = byId("cmdResults");
   const closeBtn = dlg.querySelector("#cmdClose, [data-cmd-close], .xbtn, .fd-close");
 
   if (closeBtn) closeBtn.addEventListener("click", () => closeCommandPalette(true));
@@ -8847,31 +8649,6 @@ function installCommandPalette() {
 /* ---------- 4. Executive Summary Print Mode & Safe Normal Print ----------------------------- */
 let savedPrintLimits = null;
 let execPrintActive = false;
-
-function computeFallbackHygiene(d) {
-  if (typeof computeHygieneData === "function") return computeHygieneData(d);
-  if (DATA.hygiene && typeof DATA.hygiene === "object") return DATA.hygiene;
-  const pols = d.Policies || [], apps = d.Apps || [];
-  const delGroupRx = /\(deleted group\?\)|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
-  const nameCounts = new Map();
-  pols.forEach(p => {
-    const n = lc(cleanPolicyTitle(p.Name).name);
-    if (n) nameCounts.set(n, (nameCounts.get(n) || 0) + 1);
-  });
-  return {
-    UnassignedPolicies: pols.filter(p => p.Status === "NotAssigned"),
-    UnassignedApps: apps.filter(a => a.Status === "NotAssigned"),
-    DeletedGroupRefs: pols.filter(p => (p.AssignmentDetail || []).some(a => delGroupRx.test(String(a.Target || "")))),
-    ExcludeOnlyPolicies: pols.filter(p => {
-      const det = p.AssignmentDetail || [];
-      return det.length > 0 && det.every(a => a.Mode === "Exclude");
-    }),
-    EmptyPolicies: pols.filter(p => Number(p.SettingCount || 0) === 0 && !["scripts", "enrollment"].includes(areaOf(p))),
-    DuplicatePolicyNames: pols.filter(p => (nameCounts.get(lc(cleanPolicyTitle(p.Name).name)) || 0) > 1),
-    LegacyMigrationCandidates: pols.filter(p => /^Template - /i.test(p.FamilyLabel || "")),
-    StalePolicies: pols.filter(p => modBuckets(p.Modified).includes("old"))
-  };
-}
 
 function buildExecBriefHtml() {
   const d = D(), g = d.Device || {}, isDev = isDevScope();
@@ -8946,7 +8723,7 @@ function buildExecBriefHtml() {
         devRows.map(r => '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>').join("") + '</dl></section>';
     }
   } else {
-    const hyg = computeFallbackHygiene(d) || {};
+    const hyg = computeHygieneData(d) || {};
     const cntOf = v => Array.isArray(v) ? v.length : Number(v || 0);
     const hygRows = [
       ["Unassigned policies", hyg.unassignedPoliciesCount != null ? hyg.unassignedPoliciesCount : cntOf(hyg.UnassignedPolicies)],
@@ -9058,7 +8835,7 @@ function buildExecBriefHtml() {
 function cleanupExecutivePrint() {
   execPrintActive = false;
   document.body.classList.remove("print-exec");
-  const root = document.getElementById("execPrintBrief");
+  const root = byId("execPrintBrief");
   if (root) {
     root.hidden = true;
     root.innerHTML = "";
@@ -9070,7 +8847,7 @@ function printExecutiveBrief() {
   cancelChunkedRender();
   closeCommandPalette(false);
   closePinDrawer(false);
-  let root = document.getElementById("execPrintBrief");
+  let root = byId("execPrintBrief");
   if (!root) {
     root = document.createElement("section");
     root.id = "execPrintBrief";
@@ -9093,7 +8870,7 @@ function handleBeforePrint() {
   if (execPrintActive || document.body.classList.contains("print-exec")) return;
   savedPrintLimits = { settingsLimit, policiesLimit, appsLimit, appConfigsLimit, conflictsLimit, cmpLimit };
   const tab = activeTab();
-  const prevTrunc = document.getElementById("printTruncNote");
+  const prevTrunc = byId("printTruncNote");
   if (prevTrunc) prevTrunc.remove();
 
   if (tab === "settings") {
@@ -9101,7 +8878,7 @@ function handleBeforePrint() {
     const userClickedShowAll = settingsLimit === Infinity;
     if (activeCount > 1000 && !userClickedShowAll) {
       settingsLimit = 2000;
-      const pane = document.getElementById("pane-settings");
+      const pane = byId("pane-settings");
       if (pane) {
         const note = document.createElement("div");
         note.id = "printTruncNote";
@@ -9120,7 +8897,7 @@ function handleBeforePrint() {
 }
 
 function handleAfterPrint() {
-  const trunc = document.getElementById("printTruncNote");
+  const trunc = byId("printTruncNote");
   if (trunc) trunc.remove();
   if (execPrintActive || document.body.classList.contains("print-exec")) {
     cleanupExecutivePrint();
@@ -9143,7 +8920,7 @@ function syncThemeButton() {
   const explicit = document.documentElement.dataset.theme || "";
   const iconKey = explicit === "dark" ? "dark" : explicit === "light" ? "light" : "system";
   const label = explicit === "dark" ? "Dark" : explicit === "light" ? "Light" : "System (" + (osPrefersDark() ? "Dark" : "Light") + ")";
-  const btn = document.getElementById("themeBtn");
+  const btn = byId("themeBtn");
   if (!btn) return;
   btn.dataset.mode = iconKey;
   btn.innerHTML = THEME_ICON[iconKey];
@@ -9226,9 +9003,9 @@ function viewFilterSummary(view) {
   return { shown, total, noun, text: "Showing " + fmtNum(shown) + " of " + fmtNum(total) + " " + noun + (active ? " (filtered)" : "") };
 }
 function renderFilterSummary(view) {
-  const summary = viewFilterSummary(view), note = document.getElementById("filterNote");
+  const summary = viewFilterSummary(view), note = byId("filterNote");
   note.style.display = ""; note.textContent = summary.text;
-  const search = document.getElementById("q"), tab = activeTab();
+  const search = byId("q"), tab = activeTab();
   search.placeholder = tab === "apps" ? "Search apps, groups, assignments…" : tab === "appconfigs" ? "Search configurations, apps, groups…" : tab === "settings" ? "Search settings, policies, values…" : "Search this section…";
 }
 function filterFacetIcon(fid) {
@@ -9261,30 +9038,30 @@ function filterDrawerSearch(input) {
   section.querySelector(".drawer-search-empty").hidden = visible > 0;
 }
 function installFilterDrawer() {
-  const dialog = document.getElementById("filterDrawer"); if (!dialog || dialog.dataset.ready) return;
+  const dialog = byId("filterDrawer"); if (!dialog || dialog.dataset.ready) return;
   dialog.dataset.ready = "1";
-  document.getElementById("moreFiltersBtn").addEventListener("click", openFilterDrawer);
-  document.getElementById("filterDrawerClose").addEventListener("click", () => closeFilterDrawer(true));
-  document.getElementById("filterDrawerDone").addEventListener("click", () => closeFilterDrawer(true));
-  document.getElementById("filterDrawerClear").addEventListener("click", () => {
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+  byId("moreFiltersBtn").addEventListener("click", openFilterDrawer);
+  byId("filterDrawerClose").addEventListener("click", () => closeFilterDrawer(true));
+  byId("filterDrawerDone").addEventListener("click", () => closeFilterDrawer(true));
+  byId("filterDrawerClear").addEventListener("click", () => {
+    cancelChunkedRender();
     dialog.querySelectorAll(".drawer-facet-q").forEach(inp => { inp.value = ""; filterDrawerSearch(inp); });
     clearFilters();
   });
   dialog.addEventListener("cancel", e => { e.preventDefault(); closeFilterDrawer(true); });
   dialog.addEventListener("close", () => {
     document.body.classList.remove("filter-drawer-open");
-    document.getElementById("moreFiltersBtn").setAttribute("aria-expanded", "false");
+    byId("moreFiltersBtn").setAttribute("aria-expanded", "false");
   });
   dialog.addEventListener("click", e => {
     const r = dialog.getBoundingClientRect();
     if (e.target === dialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) { closeFilterDrawer(true); return; }
     const clear = e.target.closest("[data-fclear]");
-    if (clear) { if (typeof cancelChunkedRender === "function") cancelChunkedRender(); clearFacet(clear.dataset.fclear); resetPagination(); renderAll(false); }
+    if (clear) { cancelChunkedRender(); clearFacet(clear.dataset.fclear); resetPagination(); renderAll(false); }
   });
   dialog.addEventListener("change", e => {
     const cb = e.target.closest("input[type=checkbox]"); if (!cb) return;
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     if (cb.dataset.toggle) TS[cb.dataset.toggle] = cb.checked;
     else {
       const section = cb.closest("[data-fid]"), sel = section && FS[section.dataset.fid]; if (!sel) return;
@@ -9300,33 +9077,30 @@ function installFilterDrawer() {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeFilterDrawer(true); return; }
     if (e.key !== "Tab") return;
     const visible = [...dialog.querySelectorAll('button:not([disabled]),input:not([disabled]),summary,[tabindex="0"]')].filter(el => !el.hidden && el.getClientRects().length);
-    if (!visible.length) return;
-    const first = visible[0], last = visible[visible.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    wrapTabFocus(e, visible);
   });
 }
 function openFilterDrawer() {
-  const dialog = document.getElementById("filterDrawer"); if (!dialog || dialog.open) return;
+  const dialog = byId("filterDrawer"); if (!dialog || dialog.open) return;
   closeFacetPop(false);
-  if (typeof closeCommandPalette === "function") closeCommandPalette(false);
-  if (typeof closePinDrawer === "function") closePinDrawer(false);
-  if (document.getElementById("insp").classList.contains("open")) closeInspector();
+  closeCommandPalette(false);
+  closePinDrawer(false);
+  if (byId("insp").classList.contains("open")) closeInspector();
   filterDrawerReturnFocus = document.activeElement;
-  document.getElementById("filterDrawerBody").innerHTML = advancedFilterIds(activeTab()).map(filterSectionHtml).join("") + filterOptionsSectionHtml();
+  byId("filterDrawerBody").innerHTML = advancedFilterIds(activeTab()).map(filterSectionHtml).join("") + filterOptionsSectionHtml();
   dialog.showModal(); document.body.classList.add("filter-drawer-open");
-  document.getElementById("moreFiltersBtn").setAttribute("aria-expanded", "true");
-  updateFilterDrawer(); document.getElementById("filterDrawerClose").focus();
+  byId("moreFiltersBtn").setAttribute("aria-expanded", "true");
+  updateFilterDrawer(); byId("filterDrawerClose").focus();
 }
 function closeFilterDrawer(restoreFocus) {
-  const dialog = document.getElementById("filterDrawer"); if (!dialog || !dialog.open) return;
+  const dialog = byId("filterDrawer"); if (!dialog || !dialog.open) return;
   dialog.close(); document.body.classList.remove("filter-drawer-open");
-  document.getElementById("moreFiltersBtn").setAttribute("aria-expanded", "false");
+  byId("moreFiltersBtn").setAttribute("aria-expanded", "false");
   const returnTarget = filterDrawerReturnFocus; filterDrawerReturnFocus = null;
   if (restoreFocus && returnTarget && returnTarget.isConnected && !returnTarget.hidden) returnTarget.focus();
 }
 function updateFilterDrawer() {
-  const dialog = document.getElementById("filterDrawer"); if (!dialog || !dialog.open) return;
+  const dialog = byId("filterDrawer"); if (!dialog || !dialog.open) return;
   dialog.querySelectorAll(".fd-section").forEach(section => {
     const fid = section.dataset.fid;
     if (fid === "opts") {
@@ -9345,14 +9119,14 @@ function updateFilterDrawer() {
     });
   });
   const summary = viewFilterSummary(cachedView);
-  document.getElementById("filterDrawerDone").textContent = "Done · " + fmtNum(summary.shown) + " " + summary.noun;
-  document.getElementById("filterDrawerMatches").textContent = summary.text;
-  document.getElementById("filterDrawerClear").disabled = !filtersActive(filterState());
+  byId("filterDrawerDone").textContent = "Done · " + fmtNum(summary.shown) + " " + summary.noun;
+  byId("filterDrawerMatches").textContent = summary.text;
+  byId("filterDrawerClear").disabled = !filtersActive(filterState());
 }
 
 /* ---------- QHelp dialog helpers ------------------------------------------------------------ */
 function setQHelpOpen(open, restoreFocus) {
-  const qHelp = document.getElementById("qHelp"), qHelpBtn = document.getElementById("qHelpBtn");
+  const qHelp = byId("qHelp"), qHelpBtn = byId("qHelpBtn");
   if (!qHelp || !qHelpBtn) return;
   qHelp.hidden = !open;
   qHelpBtn.setAttribute("aria-expanded", open ? "true" : "false");
@@ -9384,7 +9158,7 @@ function pruneDeviceFilters() {
 
 /* ---------- global drag-and-drop snapshot overlay ------------------------------------------- */
 function bindGlobalDragDrop() {
-  const overlay = document.getElementById("dropOverlay");
+  const overlay = byId("dropOverlay");
   let dragDepth = 0;
   const isFileDrag = e => {
     const dt = e.dataTransfer;
@@ -9418,7 +9192,7 @@ function bindGlobalDragDrop() {
     if (!hadFiles) return;
     e.preventDefault();
     const files = e.dataTransfer && e.dataTransfer.files;
-    if (files && files.length && typeof importSnapshotFiles === "function") {
+    if (files && files.length) {
       void importSnapshotFiles(files);
     }
   });
@@ -9451,48 +9225,27 @@ function bindGlobalDelegation() {
     const diffExp = t.closest("[data-diff-expand]");
     if (diffExp) {
       event.preventDefault(); event.stopPropagation();
-      if (typeof toggleDiffHunk === "function") toggleDiffHunk(diffExp);
-      else {
-        const next = diffExp.nextElementSibling;
-        if (next && next.hidden) { next.hidden = false; diffExp.hidden = true; }
-        else {
-          const wrap = diffExp.closest(".diff-collapsed") || diffExp.parentElement;
-          if (wrap) {
-            const open = wrap.classList.toggle("expanded");
-            wrap.querySelectorAll("[hidden]").forEach(el => { el.hidden = false; });
-            diffExp.setAttribute("aria-expanded", open ? "true" : "false");
-          }
-        }
-      }
+      toggleDiffHunk(diffExp);
       return;
     }
 
     const diffTog = t.closest("[data-diff-toggle]");
     if (diffTog) {
       event.preventDefault(); event.stopPropagation();
-      if (typeof toggleDiffViewMode === "function") toggleDiffViewMode(diffTog);
-      else {
-        const box = diffTog.closest(".diff-wrap, .diff-box, td") || diffTog.parentElement;
-        if (box) {
-          const on = box.classList.toggle("diff-full-mode");
-          diffTog.setAttribute("aria-pressed", on ? "true" : "false");
-        }
-      }
+      toggleDiffViewMode(diffTog);
       return;
     }
 
     const pinBtn = t.closest("[data-pin-kind]");
     if (pinBtn) {
       event.preventDefault(); event.stopPropagation();
-      if (typeof togglePin === "function") {
-        togglePin({
-          kind: pinBtn.dataset.pinKind,
-          id: pinBtn.dataset.pinId || "",
-          devIdx: pinBtn.dataset.pinDevIdx != null && pinBtn.dataset.pinDevIdx !== "" ? Number(pinBtn.dataset.pinDevIdx) : cur,
-          title: pinBtn.dataset.pinTitle || "",
-          subtitle: pinBtn.dataset.pinSub || pinBtn.dataset.pinSubtitle || ""
-        });
-      }
+      togglePin({
+        kind: pinBtn.dataset.pinKind,
+        id: pinBtn.dataset.pinId || "",
+        devIdx: pinBtn.dataset.pinDevIdx != null && pinBtn.dataset.pinDevIdx !== "" ? Number(pinBtn.dataset.pinDevIdx) : cur,
+        title: pinBtn.dataset.pinTitle || "",
+        subtitle: pinBtn.dataset.pinSub || pinBtn.dataset.pinSubtitle || ""
+      });
       return;
     }
 
@@ -9501,57 +9254,44 @@ function bindGlobalDelegation() {
       event.preventDefault(); event.stopPropagation();
       const kind = copyMd.dataset.mdKind || copyMd.dataset.copyMd || "";
       const id = copyMd.dataset.mdId || copyMd.dataset.copyMdId || "";
-      if (typeof copyMarkdownSummary === "function") {
-        copyMarkdownSummary(kind, id, copyMd);
-      } else if (typeof buildMarkdownSummary === "function") {
-        const obj = lc(kind) === "app" ? getApp(id) : (lc(kind) === "policy" || lc(kind) === "appconfig") ? getPol(id) : null;
-        const md = obj ? buildMarkdownSummary(kind, obj) : "";
-        if (md) void copyAppText(md, copyMd, "Markdown summary");
-      }
+      copyMarkdownSummary(kind, id, copyMd);
       return;
     }
 
     const triageBtn = t.closest("[data-triage]");
     if (triageBtn) {
       event.preventDefault();
-      if (typeof cancelChunkedRender === "function") cancelChunkedRender();
-      if (typeof applyTriagePreset === "function") applyTriagePreset(triageBtn.dataset.triage);
+      cancelChunkedRender();
+      applyTriagePreset(triageBtn.dataset.triage);
       return;
     }
 
     const saveViewBtn = t.closest("[data-save-view]");
     if (saveViewBtn) {
       event.preventDefault();
-      if (typeof openSaveViewInput === "function") openSaveViewInput();
-      else if (typeof saveCurrentView === "function") saveCurrentView();
+      openSaveViewInput();
       return;
     }
 
     const delViewBtn = t.closest("[data-del-view]");
     if (delViewBtn) {
       event.preventDefault(); event.stopPropagation();
-      if (typeof deleteSavedView === "function") deleteSavedView(delViewBtn.dataset.delView);
+      deleteSavedView(delViewBtn.dataset.delView);
       return;
     }
 
     const savedViewBtn = t.closest("[data-saved-view]");
     if (savedViewBtn) {
       event.preventDefault();
-      if (typeof cancelChunkedRender === "function") cancelChunkedRender();
-      if (typeof applySavedView === "function") applySavedView(savedViewBtn.dataset.savedView);
+      cancelChunkedRender();
+      applySavedView(savedViewBtn.dataset.savedView);
       return;
     }
 
     const confKindBtn = t.closest("[data-conf-kind]");
     if (confKindBtn) {
       event.preventDefault();
-      if (typeof setConflictKind === "function") setConflictKind(confKindBtn.dataset.confKind);
-      else if (typeof confKindFilter !== "undefined") {
-        confKindFilter = confKindBtn.dataset.confKind || "all";
-        resetPagination();
-        renderConflicts();
-        saveState(true);
-      }
+      setConflictKind(confKindBtn.dataset.confKind);
       return;
     }
 
@@ -9559,33 +9299,22 @@ function bindGlobalDelegation() {
     if (secBtn) {
       event.preventDefault();
       const label = secBtn.dataset.secLabel || "";
-      if (typeof jumpToSecuritySetting === "function") {
-        jumpToSecuritySetting(label);
-      } else {
-        if (typeof cancelChunkedRender === "function") cancelChunkedRender();
-        clearNonPlatformFilters();
-        const found = D().Settings.find(s => lc(s.Setting) === lc(label) || lc((s.PolicyName || "") + ": " + (s.Setting || "")) === lc(label) || lc(s.Setting || "").includes(lc(label)));
-        const qEl = document.getElementById("q");
-        if (qEl) qEl.value = found ? String(found.Setting || label) : label;
-        resetPagination();
-        showTab("settings", false, true);
-        if (found) openSettingInspector(found);
-      }
+      jumpToSecuritySetting(label);
       return;
     }
 
     const hygCsv = t.closest("[data-hygiene-csv]");
     if (hygCsv) {
       event.preventDefault();
-      if (typeof downloadHygieneCsv === "function") downloadHygieneCsv();
+      downloadHygieneCsv();
       return;
     }
 
     const hygFlt = t.closest("[data-hygiene-filter]");
     if (hygFlt) {
       event.preventDefault();
-      if (typeof cancelChunkedRender === "function") cancelChunkedRender();
-      if (typeof applyHygieneFilter === "function") applyHygieneFilter(hygFlt.dataset.hygieneFilter);
+      cancelChunkedRender();
+      applyHygieneFilter(hygFlt.dataset.hygieneFilter);
       return;
     }
 
@@ -9593,17 +9322,7 @@ function bindGlobalDelegation() {
     if (fmCmp) {
       event.preventDefault();
       const idx = parseInt(fmCmp.dataset.fmCompareIdx, 10);
-      if (typeof openFleetMatrixCompare === "function") {
-        openFleetMatrixCompare(idx);
-      } else if (Number.isInteger(idx) && idx >= 0 && idx < DATA.devices.length) {
-        cmpIdxA = idx === 0 ? Math.min(1, DATA.devices.length - 1) : 0;
-        cmpIdxB = idx;
-        const cmpAEl = document.getElementById("cmpA"), cmpBEl = document.getElementById("cmpB");
-        if (cmpAEl) cmpAEl.value = String(cmpIdxA);
-        if (cmpBEl) cmpBEl.value = String(cmpIdxB);
-        if (typeof setCompareMode === "function") setCompareMode("pairwise");
-        else { if (typeof cmpMode !== "undefined") cmpMode = "pairwise"; cmpLimit = PAGE_SIZE; cmpCache = null; renderCompare(false); saveState(true); }
-      }
+      openFleetMatrixCompare(idx);
       return;
     }
 
@@ -9613,15 +9332,14 @@ function bindGlobalDelegation() {
       const devIdx = parseInt(fmInsp.dataset.fmInspectDev, 10);
       const kind = fmInsp.dataset.fmInspectKind || "";
       const id = fmInsp.dataset.fmInspectId || "";
-      if (typeof openFleetMatrixInspect === "function") openFleetMatrixInspect(devIdx, kind, id);
-      else if (typeof jumpToItemInspector === "function") jumpToItemInspector(kind, id, devIdx, true);
+      openFleetMatrixInspect(devIdx, kind, id);
       return;
     }
 
     const cmpLoadTrigger = t.closest("[data-cmp-load]");
     if (cmpLoadTrigger) {
       event.preventDefault();
-      const fileInput = document.getElementById("cmpFileInput");
+      const fileInput = byId("cmpFileInput");
       if (fileInput) { fileInput.value = ""; fileInput.click(); }
       return;
     }
@@ -9643,7 +9361,7 @@ function bindGlobalDelegation() {
 
     const cfgBtn = t.closest("button[data-config-action]");
     if (cfgBtn) {
-      if (cfgBtn.dataset.configAction === "reset") { if (typeof cancelChunkedRender === "function") cancelChunkedRender(); clearFilters(); return; }
+      if (cfgBtn.dataset.configAction === "reset") { cancelChunkedRender(); clearFilters(); return; }
       const p = getPol(cfgBtn.dataset.configId); if (!p) return;
       if (cfgBtn.dataset.configAction === "details") { openConfigInspector(p.PolicyId); return; }
       if (cfgBtn.dataset.configAction === "expand") {
@@ -9669,7 +9387,7 @@ function bindGlobalDelegation() {
     if (openAny) { event.preventDefault(); event.stopPropagation(); openAnyInspector(openAny.dataset.openAny); return; }
 
     const filterPol = t.closest("[data-filter-policy]");
-    if (filterPol) { event.preventDefault(); if (typeof cancelChunkedRender === "function") cancelChunkedRender(); cmpPriorCur = null; filterByPolicy(filterPol.dataset.filterPolicy); return; }
+    if (filterPol) { event.preventDefault(); cancelChunkedRender(); cmpPriorCur = null; filterByPolicy(filterPol.dataset.filterPolicy); return; }
 
     const goConf = t.closest("[data-go-conflicts]");
     if (goConf) { event.preventDefault(); inspGoConflicts(goConf.dataset.goConflicts); return; }
@@ -9680,7 +9398,7 @@ function bindGlobalDelegation() {
     const ovToggle = t.closest("[data-ov-toggle]");
     if (ovToggle) {
       event.preventDefault();
-      if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+      cancelChunkedRender();
       clearNonPlatformFilters();
       const tid = ovToggle.dataset.ovToggle;
       if (tid in TS) TS[tid] = true;
@@ -9690,25 +9408,25 @@ function bindGlobalDelegation() {
     }
 
     const navTab = t.closest("[data-nav-tab]");
-    if (navTab) { event.preventDefault(); if (typeof cancelChunkedRender === "function") cancelChunkedRender(); showTab(navTab.dataset.navTab, false, true); return; }
+    if (navTab) { event.preventDefault(); cancelChunkedRender(); showTab(navTab.dataset.navTab, false, true); return; }
 
     const openAr = t.closest("[data-open-area]");
-    if (openAr) { event.preventDefault(); if (typeof cancelChunkedRender === "function") cancelChunkedRender(); cmpPriorCur = null; closeInspector(); openArea(openAr.dataset.openArea); return; }
+    if (openAr) { event.preventDefault(); cancelChunkedRender(); cmpPriorCur = null; closeInspector(); openArea(openAr.dataset.openArea); return; }
 
-    if (t.closest("[data-reset-filters]")) { if (typeof cancelChunkedRender === "function") cancelChunkedRender(); clearFilters(); document.getElementById("q").focus({ preventScroll: true }); }
+    if (t.closest("[data-reset-filters]")) { cancelChunkedRender(); clearFilters(); byId("q").focus({ preventScroll: true }); }
   });
 }
 
 function initEmptyOrErrorState() {
   document.querySelector(".card.controls").hidden = true;
-  document.getElementById("pane-overview").hidden = true;
-  document.getElementById("titleIco").hidden = true;
-  const sideLinks = document.getElementById("sideLinks");
+  byId("pane-overview").hidden = true;
+  byId("titleIco").hidden = true;
+  const sideLinks = byId("sideLinks");
   sideLinks.querySelectorAll(".side-count").forEach(el => el.textContent = "");
   sideLinks.querySelectorAll(".nav-head,#platNav,.side-tab:not([data-side-tab='overview']):not([data-side-tab='compare'])").forEach(el => el.hidden = true);
-  const sideCompare = document.getElementById("sideCompare");
+  const sideCompare = byId("sideCompare");
   if (sideCompare) sideCompare.hidden = Boolean(DATA_ERROR);
-  const emptyPane = document.getElementById("pane-empty");
+  const emptyPane = byId("pane-empty");
   emptyPane.hidden = false;
   if (DATA_ERROR) {
     emptyPane.innerHTML = '<div class="tile"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg><strong>Could not load report data</strong><p>' + esc(DATA_ERROR) + '</p></div></div>';
@@ -9724,41 +9442,41 @@ function init() {
   if (uiChromeBound) return;
   uiChromeBound = true;
   const tenantName = DATA.tenantName || "", tenantDomain = DATA.tenantDomain || "";
-  const tm = document.getElementById("tenantMeta");
+  const tm = byId("tenantMeta");
   if (tenantName || tenantDomain) {
     tm.innerHTML = (tenantName ? '<b>' + esc(tenantName) + '</b>' : '') + (tenantDomain ? '<span>' + esc(tenantDomain) + '</span>' : '');
     tm.title = "Tenant id " + (DATA.tenant || "unknown") + (DATA.account ? ", signed in as " + DATA.account : "");
     tm.hidden = false;
   }
-  document.getElementById("subline").textContent = REPORT_QUERY || "Intune Lens";
-  const snap = document.getElementById("snapshotMeta");
+  byId("subline").textContent = REPORT_QUERY || "Intune Lens";
+  const snap = byId("snapshotMeta");
   snap.textContent = GEN_STAMP ? "Snapshot " + GEN_STAMP : "";
   snap.title = "Read-only snapshot: changes made in Intune after this time are not shown";
-  document.getElementById("footer").innerHTML =
+  byId("footer").innerHTML =
     '<div>Intune Lens ' + esc(DATA.version || "") + (REPORT_QUERY ? ' · ' + esc(REPORT_QUERY) : '') + (GEN_STAMP ? ' · generated ' + esc(GEN_STAMP) : '') + (DATA.account ? ' by ' + esc(DATA.account) : '') + '</div>' +
     '<div>' + [tenantName, tenantDomain, DATA.tenant ? "tenant id " + DATA.tenant : ""].filter(Boolean).map(esc).join(" · ") +
     (tenantName || tenantDomain || DATA.tenant ? ' · ' : '') + 'Read-only snapshot: changes made in Intune after it was generated are not shown.</div>';
 
   renderSecurityBanner();
   syncThemeButton();
-  const themeBtn = document.getElementById("themeBtn");
+  const themeBtn = byId("themeBtn");
   if (themeBtn) themeBtn.addEventListener("click", toggleTheme);
   const systemTheme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
   if (systemTheme && systemTheme.addEventListener) systemTheme.addEventListener("change", () => { if (!document.documentElement.dataset.theme) syncThemeButton(); });
 
-  const navToggle = document.getElementById("navToggle"), navBackdrop = document.getElementById("navBackdrop");
+  const navToggle = byId("navToggle"), navBackdrop = byId("navBackdrop");
   if (navToggle) navToggle.addEventListener("click", () => setNavOpen(!document.body.classList.contains("nav-open")));
   if (navBackdrop) navBackdrop.addEventListener("click", () => setNavOpen(false, true));
   const mobileNav = window.matchMedia("(max-width:1023px)");
   if (mobileNav.addEventListener) mobileNav.addEventListener("change", () => { if (!mobileNav.matches) setNavOpen(false); });
 
   // Masthead power-user buttons
-  const cmdKBtn = document.getElementById("cmdKBtn");
-  if (cmdKBtn) cmdKBtn.addEventListener("click", () => { if (typeof openCommandPalette === "function") openCommandPalette(); });
-  const pinBtn = document.getElementById("pinBtn");
-  if (pinBtn) pinBtn.addEventListener("click", () => { if (typeof openPinDrawer === "function") openPinDrawer(); });
-  const printExecBtn = document.getElementById("printExecBtn");
-  if (printExecBtn) printExecBtn.addEventListener("click", () => { if (typeof printExecutiveBrief === "function") printExecutiveBrief(); });
+  const cmdKBtn = byId("cmdKBtn");
+  if (cmdKBtn) cmdKBtn.addEventListener("click", () => { openCommandPalette(); });
+  const pinBtn = byId("pinBtn");
+  if (pinBtn) pinBtn.addEventListener("click", () => { openPinDrawer(); });
+  const printExecBtn = byId("printExecBtn");
+  if (printExecBtn) printExecBtn.addEventListener("click", () => { printExecutiveBrief(); });
 
   if (DATA_ERROR) {
     initEmptyOrErrorState();
@@ -9767,25 +9485,25 @@ function init() {
 
   bindGlobalDelegation();
   bindGlobalDragDrop();
-  if (typeof installCommandPalette === "function") installCommandPalette();
-  if (typeof initPinboard === "function") initPinboard();
+  installCommandPalette();
+  initPinboard();
 
-  const sel = document.getElementById("devSel");
+  const sel = byId("devSel");
   DATA.devices.forEach((d, i) => {
     const o = document.createElement("option");
     o.value = i; o.textContent = scopeLabel(d.Device);
     sel.appendChild(o);
   });
   sel.addEventListener("change", () => {
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     cur = parseInt(sel.value, 10) || 0;
     resetPagination(); grpCollapsed.clear(); rebuildIndex(); pruneDeviceFilters();
     closeInspector(); closeFacetPop(false); renderAll(true);
-    if (typeof scheduleSearchIndexWarmup === "function") scheduleSearchIndexWarmup();
+    scheduleSearchIndexWarmup();
   });
 
   // Compare pickers, mode switch, snapshot loader & events (bound unconditionally so drag-and-drop works on 1-device reports!)
-  const cmpA = document.getElementById("cmpA"), cmpB = document.getElementById("cmpB");
+  const cmpA = byId("cmpA"), cmpB = byId("cmpB");
   if (cmpA && cmpB) {
     DATA.devices.forEach((d, i) => {
       const lbl = scopeLabel(d.Device);
@@ -9797,47 +9515,45 @@ function init() {
     const refreshCmp = push => { cmpLimit = PAGE_SIZE; cmpCache = null; renderCompare(false); saveState(Boolean(push)); };
     cmpA.addEventListener("change", () => { cmpIdxA = parseInt(cmpA.value, 10) || 0; refreshCmp(true); });
     cmpB.addEventListener("change", () => { cmpIdxB = parseInt(cmpB.value, 10) || 0; refreshCmp(true); });
-    const cmpSwap = document.getElementById("cmpSwap");
+    const cmpSwap = byId("cmpSwap");
     if (cmpSwap) cmpSwap.addEventListener("click", () => {
       const tmp = cmpIdxA; cmpIdxA = cmpIdxB; cmpIdxB = tmp;
       cmpA.value = String(cmpIdxA); cmpB.value = String(cmpIdxB); refreshCmp(true);
     });
   }
-  const cmpChangesOnly = document.getElementById("cmpChangesOnly");
+  const cmpChangesOnly = byId("cmpChangesOnly");
   if (cmpChangesOnly) cmpChangesOnly.addEventListener("change", () => { cmpLimit = PAGE_SIZE; renderCompare(false); saveState(false); });
   let cmpTimer = null;
-  const cmpQ = document.getElementById("cmpQ");
+  const cmpQ = byId("cmpQ");
   if (cmpQ) cmpQ.addEventListener("input", () => { clearTimeout(cmpTimer); cmpTimer = setTimeout(() => { cmpLimit = PAGE_SIZE; renderCompare(false); saveState(false); }, 110); });
-  const cmpQClear = document.getElementById("cmpQClear");
+  const cmpQClear = byId("cmpQClear");
   if (cmpQClear) cmpQClear.addEventListener("click", () => { if (cmpQ) cmpQ.value = ""; cmpLimit = PAGE_SIZE; renderCompare(false); saveState(false); if (cmpQ) cmpQ.focus(); });
-  const cmpExportCsv = document.getElementById("cmpExportCsv");
+  const cmpExportCsv = byId("cmpExportCsv");
   if (cmpExportCsv) cmpExportCsv.addEventListener("click", downloadCompareCsv);
-  const cmpCopyMd = document.getElementById("cmpCopyMd");
-  if (cmpCopyMd) cmpCopyMd.addEventListener("click", () => { if (typeof copyCompareMarkdown === "function") copyCompareMarkdown(cmpCopyMd); });
-  const cmpModePair = document.getElementById("cmpModePair");
+  const cmpCopyMd = byId("cmpCopyMd");
+  if (cmpCopyMd) cmpCopyMd.addEventListener("click", () => { copyCompareMarkdown(cmpCopyMd); });
+  const cmpModePair = byId("cmpModePair");
   if (cmpModePair) cmpModePair.addEventListener("click", () => {
-    if (typeof setCompareMode === "function") setCompareMode("pairwise");
-    else { if (typeof cmpMode !== "undefined") cmpMode = "pairwise"; cmpLimit = PAGE_SIZE; renderCompare(false); saveState(true); }
+    setCompareMode("pairwise");
   });
-  const cmpModeMatrix = document.getElementById("cmpModeMatrix");
+  const cmpModeMatrix = byId("cmpModeMatrix");
   if (cmpModeMatrix) cmpModeMatrix.addEventListener("click", () => {
-    if (typeof setCompareMode === "function") setCompareMode("matrix");
-    else { if (typeof cmpMode !== "undefined") cmpMode = "matrix"; cmpLimit = PAGE_SIZE; renderCompare(false); saveState(true); }
+    setCompareMode("matrix");
   });
-  const cmpLoadBtn = document.getElementById("cmpLoadBtn");
-  const cmpFileInput = document.getElementById("cmpFileInput");
+  const cmpLoadBtn = byId("cmpLoadBtn");
+  const cmpFileInput = byId("cmpFileInput");
   if (cmpLoadBtn && cmpFileInput) {
     cmpLoadBtn.addEventListener("click", () => { cmpFileInput.value = ""; cmpFileInput.click(); });
   }
   if (cmpFileInput) {
     cmpFileInput.addEventListener("change", () => {
-      if (cmpFileInput.files && cmpFileInput.files.length && typeof importSnapshotFiles === "function") {
+      if (cmpFileInput.files && cmpFileInput.files.length) {
         void importSnapshotFiles(cmpFileInput.files);
       }
       cmpFileInput.value = "";
     });
   }
-  const cmpTabs = document.getElementById("cmpTabs");
+  const cmpTabs = byId("cmpTabs");
   if (cmpTabs) {
     cmpTabs.addEventListener("click", e => {
       const b = e.target.closest("[data-cmp-tab]"); if (!b) return;
@@ -9852,7 +9568,7 @@ function init() {
       cmpTab = tabs[next].dataset.cmpTab; cmpStatusFilter = ""; cmpLimit = PAGE_SIZE; renderCompare(false); saveState(true); tabs[next].focus();
     });
   }
-  const cmpSummary = document.getElementById("cmpSummary");
+  const cmpSummary = byId("cmpSummary");
   if (cmpSummary) {
     cmpSummary.addEventListener("click", e => {
       const chip = e.target.closest("[data-cmp-status]"); if (!chip) return;
@@ -9861,36 +9577,33 @@ function init() {
       cmpLimit = PAGE_SIZE; renderCompare(false); saveState(true);
     });
   }
-  const cmpLoadMore = document.getElementById("cmpLoadMore");
+  const cmpLoadMore = byId("cmpLoadMore");
   if (cmpLoadMore) cmpLoadMore.addEventListener("click", () => { cmpLimit += PAGE_SIZE; renderCompare(true); });
-  const cmpShowAll = document.getElementById("cmpShowAll");
+  const cmpShowAll = byId("cmpShowAll");
   if (cmpShowAll) cmpShowAll.addEventListener("click", () => { cmpLimit = Infinity; renderCompare(true); });
 
-  const reportSearch = document.getElementById("q");
+  const reportSearch = byId("q");
   reportSearch.addEventListener("input", () => {
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     resetPagination(); clearTimeout(searchTimer); searchTimer = setTimeout(() => renderAll(false), 110);
   });
-  document.getElementById("qClear").addEventListener("click", () => {
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+  byId("qClear").addEventListener("click", () => {
+    cancelChunkedRender();
     reportSearch.value = ""; resetPagination(); renderAll(false); reportSearch.focus();
   });
-  const qHelp = document.getElementById("qHelp"), qHelpBtn = document.getElementById("qHelpBtn");
+  const qHelp = byId("qHelp"), qHelpBtn = byId("qHelpBtn");
   qHelpBtn.addEventListener("click", e => { e.stopPropagation(); setQHelpOpen(qHelp.hidden, false); });
   qHelp.addEventListener("click", e => {
     const ex = e.target.closest("[data-ex]");
     if (ex) {
-      if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+      cancelChunkedRender();
       reportSearch.value = ex.dataset.ex; setQHelpOpen(false, false); resetPagination(); renderAll(false); reportSearch.focus();
     }
   });
   qHelp.addEventListener("keydown", e => {
     if (e.key !== "Tab") return;
     const focusable = [...qHelp.querySelectorAll("button:not([disabled]),a[href],[tabindex='0']")].filter(x => x.offsetParent !== null);
-    if (!focusable.length) return;
-    const first = focusable[0], last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    wrapTabFocus(e, focusable);
   });
   document.addEventListener("mousedown", e => {
     if (!qHelp.hidden && !e.target.closest("#qHelp") && !e.target.closest("#qHelpBtn")) setQHelpOpen(false, false);
@@ -9898,19 +9611,19 @@ function init() {
   });
 
   buildFacetRow();
-  const facetRow = document.getElementById("facetRow");
+  const facetRow = byId("facetRow");
   facetRow.addEventListener("click", e => {
     const btn = e.target.closest(".facet-btn");
     if (btn) { const fid = btn.parentElement.dataset.fid; if (openFacet === fid) closeFacetPop(true); else openFacetPop(fid); return; }
     const act = e.target.closest("[data-act]");
     if (act) {
-      if (act.dataset.act === "clear") { if (typeof cancelChunkedRender === "function") cancelChunkedRender(); clearFacet(openFacet); resetPagination(); renderAll(false); renderFacetPop(); }
+      if (act.dataset.act === "clear") { cancelChunkedRender(); clearFacet(openFacet); resetPagination(); renderAll(false); renderFacetPop(); }
       else closeFacetPop(true);
     }
   });
   facetRow.addEventListener("change", e => {
     const cb = e.target.closest("input[type=checkbox][data-v]"); if (!cb || !openFacet) return;
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     const s = FS[openFacet];
     if (cb.checked) s.add(cb.dataset.v); else s.delete(cb.dataset.v);
     resetPagination(); renderAll(false); updateFacetPopCounts();
@@ -9921,14 +9634,10 @@ function init() {
     e.target.parentElement.querySelectorAll("label.facet-opt").forEach(l => { l.hidden = !!q && !l.dataset.l.includes(q); });
   });
   facetRow.addEventListener("keydown", e => {
-    const pop = document.getElementById("facetPop"); if (!pop || !pop.contains(e.target)) return;
+    const pop = byId("facetPop"); if (!pop || !pop.contains(e.target)) return;
     if (e.key === "Tab") {
       const focusable = [...pop.querySelectorAll("input:not([disabled]),button:not([disabled])")].filter(x => x.offsetParent !== null);
-      if (focusable.length) {
-        const first = focusable[0], last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      }
+      wrapTabFocus(e, focusable);
       return;
     }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -9937,9 +9646,9 @@ function init() {
     e.preventDefault(); const n = boxes[Math.max(0, Math.min(boxes.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]; if (n) n.focus();
   });
 
-  document.getElementById("pills").addEventListener("click", e => {
+  byId("pills").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     if (b.dataset.pclear) { clearFilters(); return; }
     if (b.dataset.pf) FS[b.dataset.pf].delete(b.dataset.pv);
     else if (b.dataset.pt) {
@@ -9952,8 +9661,8 @@ function init() {
     const next = document.querySelector("#pills .px"); if (next) next.focus(); else reportSearch.focus();
   });
 
-  document.getElementById("clearBtn").addEventListener("click", () => { if (typeof cancelChunkedRender === "function") cancelChunkedRender(); clearFilters(); });
-  const densityBtn = document.getElementById("densityBtn");
+  byId("clearBtn").addEventListener("click", () => { cancelChunkedRender(); clearFilters(); });
+  const densityBtn = byId("densityBtn");
   if (densityBtn) {
     const applyDensity = on => {
       document.body.classList.toggle("density-compact", Boolean(on));
@@ -9966,37 +9675,37 @@ function init() {
       const next = !document.body.classList.contains("density-compact");
       applyDensity(next);
       try { if (next) localStorage.setItem("intuneLensDensity", "compact"); else localStorage.removeItem("intuneLensDensity"); } catch (e) {}
-      if (typeof appCopyAnnounce === "function") appCopyAnnounce(next ? "Compact row density enabled" : "Default row density enabled");
+      appCopyAnnounce(next ? "Compact row density enabled" : "Default row density enabled");
     });
   }
-  document.getElementById("csvBtn").addEventListener("click", downloadCurrentViewCsv);
-  document.getElementById("mobileSort").addEventListener("change", e => {
+  byId("csvBtn").addEventListener("click", downloadCurrentViewCsv);
+  byId("mobileSort").addEventListener("change", e => {
     const view = mobileSortView(); if (!view) return;
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     view.set({ k: e.target.value, d: 1 }); resetPagination(); renderVisiblePane(activeTab());
   });
-  document.getElementById("sortDirection").addEventListener("click", () => {
+  byId("sortDirection").addEventListener("click", () => {
     const view = mobileSortView(); if (!view || !view.sort.k) return;
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     view.set({ k: view.sort.k, d: -view.sort.d }); renderVisiblePane(activeTab());
   });
-  document.getElementById("subline").addEventListener("click", () => { if (typeof cancelChunkedRender === "function") cancelChunkedRender(); showTab("overview", false, true); });
-  document.getElementById("platNav").addEventListener("click", e => {
+  byId("subline").addEventListener("click", () => { cancelChunkedRender(); showTab("overview", false, true); });
+  byId("platNav").addEventListener("click", e => {
     const b = e.target.closest("[data-plat]"); if (!b) return;
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     const navWasOpen = document.body.classList.contains("nav-open");
     if (b.dataset.plat === "*") FS.plat.clear(); else setFacet("plat", [b.dataset.plat]);
     resetPagination(); closeInspector(); setNavOpen(false);
     if (!FACET_BY_ID.plat.tabs.includes(activeTab())) showTab("policies", false, true); else renderAll(true);
-    if (navWasOpen) { const title = document.getElementById("viewTitle"); title.tabIndex = -1; title.focus({ preventScroll: true }); }
+    if (navWasOpen) { const title = byId("viewTitle"); title.tabIndex = -1; title.focus({ preventScroll: true }); }
   });
 
   // Pagination buttons (append-only + chunked RAF render on large Settings "Show all")
-  document.getElementById("loadMoreSettings").addEventListener("click", () => { settingsLimit += PAGE_SIZE; renderSettings(null, null, true); });
-  document.getElementById("showAllSettings").addEventListener("click", () => {
+  byId("loadMoreSettings").addEventListener("click", () => { settingsLimit += PAGE_SIZE; renderSettings(null, null, true); });
+  byId("showAllSettings").addEventListener("click", () => {
     const remaining = lastSettingsRows.length - lastSettingsRenderedCount;
     settingsLimit = Infinity;
-    if (!groupBy && remaining > 800 && typeof renderSettingsChunked === "function") {
+    if (!groupBy && remaining > 800) {
       renderSettingsChunked(lastSettingsRows, document.querySelector("#tblSettings tbody"), {
         start: lastSettingsRenderedCount,
         end: lastSettingsRows.length,
@@ -10007,20 +9716,20 @@ function init() {
       renderSettings(null, null, true);
     }
   });
-  document.getElementById("loadMorePolicies").addEventListener("click", () => { policiesLimit += PAGE_SIZE; renderPolicies(null, null, true); });
-  document.getElementById("showAllPolicies").addEventListener("click", () => { policiesLimit = Infinity; renderPolicies(null, null, true); });
-  document.getElementById("loadMoreApps").addEventListener("click", () => { appsLimit += PAGE_SIZE; renderApps(null, null, true); });
-  document.getElementById("showAllApps").addEventListener("click", () => { appsLimit = Infinity; renderApps(null, null, true); });
-  document.getElementById("loadMoreAppConfigs").addEventListener("click", () => { appConfigsLimit += PAGE_SIZE; renderAppConfigs(null, null, null, true); });
-  document.getElementById("showAllAppConfigs").addEventListener("click", () => { appConfigsLimit = Infinity; renderAppConfigs(null, null, null, true); });
-  document.getElementById("loadMoreConflicts").addEventListener("click", () => { conflictsLimit += PAGE_SIZE; renderConflicts(null, null, true); });
-  document.getElementById("showAllConflicts").addEventListener("click", () => { conflictsLimit = Infinity; renderConflicts(null, null, true); });
+  byId("loadMorePolicies").addEventListener("click", () => { policiesLimit += PAGE_SIZE; renderPolicies(null, null, true); });
+  byId("showAllPolicies").addEventListener("click", () => { policiesLimit = Infinity; renderPolicies(null, null, true); });
+  byId("loadMoreApps").addEventListener("click", () => { appsLimit += PAGE_SIZE; renderApps(null, null, true); });
+  byId("showAllApps").addEventListener("click", () => { appsLimit = Infinity; renderApps(null, null, true); });
+  byId("loadMoreAppConfigs").addEventListener("click", () => { appConfigsLimit += PAGE_SIZE; renderAppConfigs(null, null, null, true); });
+  byId("showAllAppConfigs").addEventListener("click", () => { appConfigsLimit = Infinity; renderAppConfigs(null, null, null, true); });
+  byId("loadMoreConflicts").addEventListener("click", () => { conflictsLimit += PAGE_SIZE; renderConflicts(null, null, true); });
+  byId("showAllConflicts").addEventListener("click", () => { conflictsLimit = Infinity; renderConflicts(null, null, true); });
 
-  document.getElementById("inspClose").addEventListener("click", closeInspector);
-  document.getElementById("inspBackdrop").addEventListener("click", closeInspector);
-  const gb = document.getElementById("groupBy");
+  byId("inspClose").addEventListener("click", closeInspector);
+  byId("inspBackdrop").addEventListener("click", closeInspector);
+  const gb = byId("groupBy");
   gb.addEventListener("change", () => {
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     groupBy = gb.value; grpCollapsed.clear(); settingsLimit = PAGE_SIZE; renderSettings(); saveState(false);
   });
 
@@ -10076,45 +9785,45 @@ function init() {
       if (tr && tr.dataset.aid) openAppInspector(tr.dataset.aid);
     });
   }
-  const cmpBodyEl = document.getElementById("cmpBody");
+  const cmpBodyEl = byId("cmpBody");
   if (cmpBodyEl) {
     cmpBodyEl.addEventListener("click", e => {
       if (hasTextSelection()) return;
       if (e.target.closest && e.target.closest("button,a[href]")) return;
       const tr = e.target.closest("tr[data-cmp-row]");
-      if (tr && typeof openCompareDiffInspector === "function") openCompareDiffInspector(+tr.dataset.cmpRow);
+      if (tr) openCompareDiffInspector(+tr.dataset.cmpRow);
     });
     cmpBodyEl.addEventListener("keydown", e => {
       if (e.key !== "Enter" && e.key !== " ") return;
       if (e.target.closest && e.target.closest("button,a[href]")) return;
       const tr = e.target.closest("tr[data-cmp-row]");
-      if (tr && typeof openCompareDiffInspector === "function") {
+      if (tr) {
         e.preventDefault();
         openCompareDiffInspector(+tr.dataset.cmpRow);
       }
     });
   }
-  document.getElementById("ovApps").addEventListener("click", e => {
+  byId("ovApps").addEventListener("click", e => {
     const r = e.target.closest("[data-int]"); if (r) applyIntent(r.dataset.int);
   });
-  document.getElementById("sideLinks").addEventListener("click", e => {
+  byId("sideLinks").addEventListener("click", e => {
     const b = e.target.closest("[data-side-tab]"); if (!b) return;
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     const navWasOpen = document.body.classList.contains("nav-open");
     if (b.dataset.area) openArea(b.dataset.area); else showTab(b.dataset.sideTab, false, true);
-    if (navWasOpen) { const title = document.getElementById("viewTitle"); title.tabIndex = -1; title.focus({ preventScroll: true }); }
+    if (navWasOpen) { const title = byId("viewTitle"); title.tabIndex = -1; title.focus({ preventScroll: true }); }
   });
 
   // Area pivots with ARIA keyboard navigation
-  const pivotsEl = document.getElementById("pivots");
-  pivotsEl.addEventListener("click", e => { const b = e.target.closest("[data-pivot]"); if (b) { if (typeof cancelChunkedRender === "function") cancelChunkedRender(); showTab(b.dataset.pivot, true, true); } });
+  const pivotsEl = byId("pivots");
+  pivotsEl.addEventListener("click", e => { const b = e.target.closest("[data-pivot]"); if (b) { cancelChunkedRender(); showTab(b.dataset.pivot, true, true); } });
   pivotsEl.addEventListener("keydown", e => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     const tabs = [...pivotsEl.querySelectorAll("[data-pivot]")];
     const i = tabs.indexOf(e.target.closest("[data-pivot]")); if (i < 0) return;
     e.preventDefault();
     const next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
-    if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+    cancelChunkedRender();
     showTab(tabs[next].dataset.pivot, true, true);
     tabs[next].focus();
   });
@@ -10132,24 +9841,24 @@ function init() {
     return false;
   };
   document.addEventListener("keydown", e => {
-    const cd = document.getElementById("appCopyDialog");
+    const cd = byId("appCopyDialog");
     // Ctrl+K / Cmd+K opens/toggles Command Palette from anywhere (except copy fallback modal)
     if ((e.ctrlKey || e.metaKey) && !e.altKey && lc(e.key) === "k") {
       if (cd && cd.open) return;
       e.preventDefault();
-      if (typeof openCommandPalette === "function") openCommandPalette();
+      openCommandPalette();
       return;
     }
-    const insp = document.getElementById("insp");
-    const fd = document.getElementById("filterDrawer");
-    const cp = document.getElementById("cmdPalette");
-    const pd = document.getElementById("pinDrawer");
+    const insp = byId("insp");
+    const fd = byId("filterDrawer");
+    const cp = byId("cmdPalette");
+    const pd = byId("pinDrawer");
     if ((fd && fd.open) || (cd && cd.open) || (cp && cp.open) || (pd && pd.open)) return;
     if (document.body.classList.contains("nav-open")) {
       if (e.key === "Escape") { e.preventDefault(); setNavOpen(false, true); return; }
       if (e.key === "Tab") {
-        const nav = document.getElementById("sideNav");
-        const focusable = [document.getElementById("navToggle"), ...nav.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])')].filter(x => x.getClientRects().length && !x.closest("[inert]"));
+        const nav = byId("sideNav");
+        const focusable = [byId("navToggle"), ...nav.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])')].filter(x => x.getClientRects().length && !x.closest("[inert]"));
         if (focusable.length) {
           const first = focusable[0], last = focusable[focusable.length - 1], i = focusable.indexOf(document.activeElement);
           if (e.shiftKey && i <= 0) { e.preventDefault(); last.focus(); }
@@ -10176,7 +9885,7 @@ function init() {
       e.preventDefault();
       if (!qHelp.hidden) setQHelpOpen(false, false);
       if (openFacet) closeFacetPop(false);
-      if (activeTab() === "compare") { const cmpQEl = document.getElementById("cmpQ"); if (cmpQEl) cmpQEl.focus(); return; }
+      if (activeTab() === "compare") { const cmpQEl = byId("cmpQ"); if (cmpQEl) cmpQEl.focus(); return; }
       if (activeTab() === "overview") showTab("settings", false, true);
       reportSearch.focus();
       return;
@@ -10190,7 +9899,7 @@ function init() {
 
   // Passive throttled scroll listener for #toTop
   let toTopShown = false;
-  const toTopBtn = document.getElementById("toTop");
+  const toTopBtn = byId("toTop");
   window.addEventListener("scroll", () => {
     const show = window.scrollY > 500;
     if (show !== toTopShown) { toTopShown = show; toTopBtn.classList.toggle("visible", show); }
@@ -10199,10 +9908,10 @@ function init() {
 
   // Print lifecycle: executive brief mode + large-settings freeze protection
   window.addEventListener("beforeprint", () => {
-    if (typeof handleBeforePrint === "function") handleBeforePrint();
+    handleBeforePrint();
   });
   window.addEventListener("afterprint", () => {
-    if (typeof handleAfterPrint === "function") handleAfterPrint();
+    handleAfterPrint();
   });
 
   // Keep sticky table headers aligned below sticky filter bar
@@ -10215,7 +9924,7 @@ function init() {
   const sortable = (tbl, getSt, setSt, render) => document.querySelectorAll("#" + tbl + " th[data-k]").forEach(th => {
     th.tabIndex = 0; th.setAttribute("aria-sort", "none");
     th.addEventListener("click", () => {
-      if (typeof cancelChunkedRender === "function") cancelChunkedRender();
+      cancelChunkedRender();
       const s = getSt(); setSt({ k: th.dataset.k, d: s.k === th.dataset.k ? -s.d : 1 }); resetPagination(); render();
     });
     th.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); th.click(); } });
@@ -10229,12 +9938,12 @@ function init() {
   if (mobileTables.addEventListener) mobileTables.addEventListener("change", syncSortableFocus);
   syncSortableFocus();
 
-  window.addEventListener("popstate", () => { if (typeof cancelChunkedRender === "function") cancelChunkedRender(); applyStateObj(loadState()); });
-  window.addEventListener("hashchange", () => { if (typeof cancelChunkedRender === "function") cancelChunkedRender(); applyStateObj(loadState()); });
+  window.addEventListener("popstate", () => { cancelChunkedRender(); applyStateObj(loadState()); });
+  window.addEventListener("hashchange", () => { cancelChunkedRender(); applyStateObj(loadState()); });
 
   if (!DATA.devices.length) {
     initEmptyOrErrorState();
-    if (typeof renderCompare === "function") renderCompare(false);
+    renderCompare(false);
     return;
   }
 
@@ -10243,8 +9952,8 @@ function init() {
   sel.value = String(cur);
   rebuildIndex();
   applyStateObj(st0);
-  if (typeof scheduleSearchIndexWarmup === "function") scheduleSearchIndexWarmup();
-  if (typeof installSettingsAutoLoad === "function") installSettingsAutoLoad();
+  scheduleSearchIndexWarmup();
+  installSettingsAutoLoad();
 }
 
 init();

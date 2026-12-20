@@ -34,7 +34,7 @@ It answers: *"What are ALL the policies, settings, conflicts, scripts, remediati
   ```
 - Save both download files, `IntuneLens.ps1` and `IntuneLens.html`, in the same directory.
 - **Read-only operations & smart defaults** (**Delegated** for interactive / `-UseDeviceCode`; **Application** for `-CertificateThumbprint` / `-Identity` / app-only `-AccessToken`):
-  - **Intune**: `DeviceManagementConfiguration.Read.All`, `DeviceManagementManagedDevices.Read.All`, `DeviceManagementApps.Read.All`, `DeviceManagementScripts.Read.All`, `DeviceManagementServiceConfig.Read.All`, `DeviceManagementRBAC.Read.All` *(delegated interactive runs also request `DeviceManagementConfiguration.ReadWrite.All` by default so encrypted Custom OMA-URI values decrypt out of the box without needing CLI switches; pass `-RedactSecrets` or toggle Redact in the interactive `[O]` Options menu to keep tokens strictly on `Read.All`)*
+  - **Intune**: `DeviceManagementConfiguration.Read.All`, `DeviceManagementManagedDevices.Read.All`, `DeviceManagementApps.Read.All`, `DeviceManagementScripts.Read.All`, `DeviceManagementServiceConfig.Read.All`, `DeviceManagementRBAC.Read.All`. New delegated sign-ins also request `DeviceManagementConfiguration.ReadWrite.All` for OMA-URI decryption by default. Start with `-RedactSecrets` to skip this request. Changing the option after sign-in does not remove existing permissions.
   - **Entra ID**: `Group.Read.All`, `GroupMember.Read.All`, `Device.Read.All`, `User.Read.All`, `Organization.Read.All` *(an existing session with `Directory.Read.All` also satisfies all five)*
   - **Optional / License-gated**:
     - `CloudPC.Read.All` — Windows 365 Cloud PC records, provisioning policies & user settings *(Intune Lens checks `v1.0/subscribedSkus` first and skips Windows 365 endpoints cleanly when no active Windows 365 license is present)*
@@ -73,7 +73,7 @@ Import-Csv ./targets.csv | ./IntuneLens.ps1 -Fast -ExportHtml fleet.html
 
 # Shareable anonymized & redacted report (live or offline)
 ./IntuneLens.ps1 -Group "Sales Laptops" -RedactSecrets -ExcludeScriptBodies -Anonymize -ExportHtml ./shareable.html
-./IntuneLens.ps1 -FromJson ./snapshot.json -RedactSecrets -Anonymize -ExportHtml ./shareable.html
+./IntuneLens.ps1 -FromJson ./snapshot.json -RedactSecrets -ExcludeScriptBodies -Anonymize -ExportHtml ./shareable.html
 
 # Offline side-by-side comparison of two saved snapshots with CI drift gate
 ./IntuneLens.ps1 -Compare ./before.json,./after.json -ExportHtml ./diff.html -ExportDiffJson ./diff.json -FailOnDrift
@@ -113,7 +113,7 @@ Import-Csv ./targets.csv | ./IntuneLens.ps1 -Fast -ExportHtml fleet.html
 | `-SimulateGroupTarget <string>` | Whether `-SimulateAddGroup` / `-SimulateRemoveGroup` modify `Device` (default) or `User` group membership. |
 | `-Fast` | Skip per-device reported status, script runs, `exportJobs`, certificates, failing-setting drilldowns, and reported app states for fast assignment-only evaluation (alias `-SkipReported`). |
 | `-ExcludeWorkloads <string[]>` | Skip selected corpus workload families: `Apps`, `Scripts`, `Updates`, `TenantItems`, `AppProtection`, `AppConfig`, `Compliance`, `Enrollment`. |
-| `-ExcludeScriptBodies` | Omit decoded script bodies from outputs and emit a deterministic diffable metadata stub (filename, line/byte counts, SHA-256 prefix) instead. |
+| `-ExcludeScriptBodies` | Replace script bodies with metadata before exporting or comparing live results and saved snapshots. When text is available, metadata includes line and byte counts and a SHA-256 prefix. |
 | `-IncludeConditionalAccess` | Fetch Entra Conditional Access policies (`Policy.Read.All`; degrades cleanly if absent) and evaluate device/app grant controls (`compliantDevice`, `domainJoinedDevice`, `approvedApplication`, `compliantApplication`). |
 | `-IncludeCloudPc` | Opt-in switch to request `CloudPC.Read.All` during Graph sign-in so Windows 365 Cloud PC provisioning policies, user settings, and Cloud PC records can be read on tenants with Windows 365 licenses and Cloud PC / Intune RBAC read rights (degrades cleanly as a capture gap if absent or unlicensed). |
 
@@ -130,7 +130,7 @@ Import-Csv ./targets.csv | ./IntuneLens.ps1 -Fast -ExportHtml fleet.html
 | `-Open` | Automatically open the generated HTML report in the default browser. |
 | `-PassThru` | Emit the resolved per-device result objects to the PowerShell pipeline. |
 | `-RedactSecrets` | Skip decrypting encrypted Custom OMA-URI values on live runs (without poisoning the corpus cache), or scrub decrypted OMA-URI secrets, script literals, and app command lines offline in `-FromJson` / `-Compare`. |
-| `-AllowOmaReadWriteScope` | Opt-in switch (alias `-DecryptOmaSecrets`, or press `[O]` in the interactive menu) that adds `DeviceManagementConfiguration.ReadWrite.All` during `Connect-MgGraph` (and requires it when reusing an existing session) so Intune's `getOmaSettingPlainTextValue` endpoint can decrypt encrypted Custom OMA-URI settings when `Read.All` returns HTTP 403. Intune Lens never performs write operations; omit this flag (or pass `-RedactSecrets`) to keep tokens strictly read-only. |
+| `-AllowOmaReadWriteScope` | Compatibility switch (alias `-DecryptOmaSecrets`). Delegated runs already request this scope by default. `-RedactSecrets` takes precedence even if both switches are passed. |
 | `-Anonymize` | Deterministically pseudonymize tenant ID/name/domain, operator, device names (`Device-01`), serials (`SN-0001`), GUIDs, UPNs (`user-01@example.invalid`), and groups (`Group-001`) using per-run salted SHA-256 while preserving all cross-links and public Microsoft ASR GUIDs (works live & offline). |
 | `-AuditLog <string>` | Append one owner-only (`0600`/NTFS ACL) JSONL record per run with timestamp, operator, tenant, mode, target count, redaction/anonymization flags, decrypted secret count, exit code, and SHA-256 hashes of all written output files. |
 | `-FailOnDrift` | CI gate: exit with code `2` when drift is detected in `-Compare`, `-Baseline`, or Group What-If mode. |
@@ -163,6 +163,8 @@ Import-Csv ./targets.csv | ./IntuneLens.ps1 -Fast -ExportHtml fleet.html
 ## Security & Secret Handling
 
 - **Read-only**: Intune Lens performs only `GET` and read-only report `POST` calls; it never modifies tenant state.
-- **Encrypted Custom OMA-URI values**: Decrypted values are never written to the on-disk corpus cache (`omaSecrets` references are cached instead so `-RedactSecrets` never poisons subsequent unredacted runs). Delegated runs include `DeviceManagementConfiguration.ReadWrite.All` by default so `getOmaSettingPlainTextValue` decrypts without extra CLI flags; pass `-RedactSecrets` (or toggle Redact under interactive `[O] Options`) to skip decryption and stay strictly on `Read.All`. Any decrypted values surface a console warning and a clickable `#securityBanner` in the HTML report.
+- **Encrypted Custom OMA-URI values** are stored as references in the policy cache. If a report contains decrypted settings, the console and HTML warn you. Expand **Review affected settings** to inspect a setting. Regenerate with `-RedactSecrets` before sharing.
+- **Offline script exclusion** applies to `-FromJson`, `-Compare` and `-Baseline`, including pipeline results and diff JSON. Offline hashes describe the saved text, which may have been truncated or scrubbed. If a Win32 detection or requirement list contains script text, the entire list is replaced because the saved format has no reliable separator between scripts and adjacent rules.
+- **Older reports** may say script bodies were excluded while still containing code. Re-export from the original JSON with the sharing switches above. Check the new file before sharing. Importing a file in the HTML viewer only updates the comparison and its indicators.
 - **Script body, command-line & device stdout scrubbing**: `Protect-LensScriptBody` and `Protect-LensCommandLine` scrub hardcoded credentials, PEM keys, Bearer tokens, and nested `ConvertTo-SecureString` literals across platform scripts, remediations, Win32 rules, AND device-reported script stdout (`preRemediationDetectionScriptOutput`, `resultMessage`, `errorDescription`) while keeping `$var` references intact.
 - **Private permissions & report hardening**: Cache files, temp downloads, audit logs, and HTML/CSV/JSON exports are created with owner-only permissions (`0600` on macOS/Linux; protected NTFS ACL restricted to current user / `SYSTEM` / `Administrators` on Windows). Generated HTML enforces strict CSP (`default-src 'none'`), zero inline event handlers or `style=` attributes, trusted HTTPS portal URL validation, and CSV formula neutralization.
