@@ -11,6 +11,21 @@ It answers: *"What are ALL the policies, settings, conflicts, scripts, remediati
 
 ---
 
+## Export for AI
+
+Already have an Intune Lens report? Use your browser to turn it into a compact Markdown (`.md`) file for an AI chat. Conversion runs locally without PowerShell or a Graph sign-in.
+
+1. **Open your saved HTML report.** If you see **Export for AI** at the top right, skip to step 3.
+2. **For an older report or a JSON snapshot**, [download the latest ZIP](https://github.com/JordanIRL/IntuneLens/archive/refs/heads/main.zip), extract it and double-click `IntuneLens.html`. Click **Choose reports** and select your saved `.html` or `.json` file. The **Export for AI** button appears after the report loads.
+3. **Choose what to share.** On **Overview**, click **Export for AI**. For a first review, leave **Mode** on **Full** and check that **Scope** shows the device or inventory you want. Keep identity masking on and review the preview for sensitive names or values.
+4. **Send the Markdown to your approved AI tool.** Click **Copy for AI** and paste the text into your chat, or click **Download Markdown** and attach `IntuneLens-Full.md`. Intune Lens never sends the report to an AI service for you.
+
+**Try a focused review.** Open **All settings**, search for `BitLocker`, then click **Export for AI**. Leave **Scope** on **Current filtered view** and copy the preview. Ask your AI tool the following question.
+
+> Which policies configure BitLocker? Show the policy reference and value for each setting. Separate what the policy requires from what the device reported, and flag anything the export cannot confirm.
+
+[See the export dialog, other modes, split files and PowerShell commands](#ai-export-options)
+
 ## Key Capabilities
 
 - **Full Intune & Entra workload coverage**: Settings Catalog (with deep expansion of **Reusable Policy Settings**), Endpoint Security & Security Baselines (modern & legacy intents), classic Device Configuration templates (including Custom OMA-URI & linked certificates), Administrative Templates (ADMX), Compliance policies (classic, Settings Catalog, discovery scripts, and **Tenant Default Compliance** `secureByDefault`), Windows Update (Rings, Feature, Quality/Expedite, Hotpatch, Drivers), Platform Scripts, Custom Attributes & Linux scripts, Remediations, Applications (intent conflicts, supersedence, `autoInstall` dependencies, and local **Win32 hardware/OS requirement evaluation** -> `RequirementNotMet`), App Configuration (MDM & MAM), App Protection (MAM/WIP), Enrollment configurations (ESP, WHfB, restrictions, device limits, co-management, Apple ADE, Android Enterprise enrollment profiles), Autopilot v1 & **Autopilot Device Preparation (v2)** GUID resolution, **Policy Set** name resolution, Windows 365 Cloud PCs, BIOS configurations, WDAC/App Control, Properties Catalog, and optional **Conditional Access** device-grant evaluation (`-IncludeConditionalAccess`).
@@ -48,7 +63,7 @@ It answers: *"What are ALL the policies, settings, conflicts, scripts, remediati
 ```powershell
 ./IntuneLens.ps1
 ```
-Everything is available interactively: target by serial, device name, Entra group, assignment filter, or tenant-wide inventory (`[1]`–`[5]`), run **Compare / Baseline / Group & User What-If** (`[6]`), or toggle **Fast mode, RedactSecrets, ExcludeScriptBodies, Conditional Access, Scope Tag filters, MaxDevices, and OMA-URI reconnection** under `[O] Options & settings`.
+Use the menu to target by serial, device name, Entra group, assignment filter, or tenant-wide inventory (`[1]`–`[5]`), run **Compare / Baseline / Group & User What-If** (`[6]`), or toggle **Fast mode, RedactSecrets, ExcludeScriptBodies, Conditional Access, Scope Tag filters, MaxDevices, and OMA-URI reconnection** under `[O] Options & settings`.
 
 ### Common CLI Examples
 
@@ -84,13 +99,13 @@ Import-Csv ./targets.csv | ./IntuneLens.ps1 -Fast -ExportHtml fleet.html
 
 ---
 
-## Export for AI
+## AI export options
 
-Open **IntuneLens.html** directly and choose or drop a saved Intune Lens HTML report or JSON snapshot. You can also use **Export for AI** in reports generated with this template. Everything runs locally. No LLM account, network request or Graph sign-in is needed to convert a saved report.
+![Intune Lens showing the Export for AI button at the top right, the Markdown preview for a sample device, and the copy and download buttons](assets/export-for-ai.png)
 
-1. Choose **Export for AI** near the page title. Start on **Overview** for the current scope or filter a table first. The filtered option uses all matching rows across pages. Settings include parent policy context. Policies and app configurations include their settings.
-2. Select a mode and review the Markdown preview. Select **All scopes** to combine devices. In **Changes**, choose the before and after scopes independently of the Compare table filters.
-3. Choose **Copy for AI** or **Download Markdown**. For split reports, select each part to copy or download it separately. The preview shows UTF-8 bytes and estimated tokens for the selected part. Browser downloads use your browser's normal file permissions.
+- **Only seeing part of the report?** Table views default to **Current filtered view**. This includes all matching rows across pages. Settings include parent policy context. Policies and app configurations include their settings. Select the current device or **All scopes** to export beyond the filtered table.
+- **Comparing two reports?** Load both files with **Choose reports**. Select **Export for AI** and set **Mode** to **Changes**. Check **Before** and **After**. These selections are independent of the Compare table filters. Changes needs at least two loaded scopes.
+- **Seeing “Part 1 of 3”?** Select each part in order and use **Copy part** or **Download part** for each. You can also set **Split near** to **One file** if your AI tool can accept the full export. The preview shows the byte count and estimated tokens for the selected part. Browser downloads use your browser's normal file permissions.
 
 | Mode | Included |
 |---|---|
@@ -101,8 +116,10 @@ Open **IntuneLens.html** directly and choose or drop a saved Intune Lens HTML re
 
 ### PowerShell examples
 
+For an offline conversion, open PowerShell 7.4 or later in the folder containing `IntuneLens.ps1`. Copy your saved report into that folder and replace `report.html` in the first command with its filename. The command writes `review.md` in the same folder. Use quotes around paths with spaces.
+
 ```powershell
-# Convert an existing report offline. JSON works with the same command.
+# Convert an existing HTML or JSON report offline. Both use -FromJson.
 ./IntuneLens.ps1 -FromJson ./report.html -ExportLLM ./review.md -LLMAnonymize -NoHtml
 
 # Compare the first scope from each snapshot offline
