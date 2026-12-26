@@ -29,14 +29,14 @@ Already have an Intune Lens report? Use your browser to turn it into a compact M
 ## Key Capabilities
 
 - **Full Intune & Entra workload coverage**: Settings Catalog (with deep expansion of **Reusable Policy Settings**), Endpoint Security & Security Baselines (modern & legacy intents), classic Device Configuration templates (including Custom OMA-URI & linked certificates), Administrative Templates (ADMX), Compliance policies (classic, Settings Catalog, discovery scripts, and **Tenant Default Compliance** `secureByDefault`), Windows Update (Rings, Feature, Quality/Expedite, Hotpatch, Drivers), Platform Scripts, Custom Attributes & Linux scripts, Remediations, Applications (intent conflicts, supersedence, `autoInstall` dependencies, and local **Win32 hardware/OS requirement evaluation** -> `RequirementNotMet`), App Configuration (MDM & MAM), App Protection (MAM/WIP), Enrollment configurations (ESP, WHfB, restrictions, device limits, co-management, Apple ADE, Android Enterprise enrollment profiles), Autopilot v1 & **Autopilot Device Preparation (v2)** GUID resolution, **Policy Set** name resolution, Windows 365 Cloud PCs, BIOS configurations, WDAC/App Control, Properties Catalog, and optional **Conditional Access** device-grant evaluation (`-IncludeConditionalAccess`).
-- **Faithful Intune targeting & cross-type conflict engine**: Transitive Entra device/user group resolution, same-kind exclusion isolation, Intune assignment filter precedence (`Exclude` > `No filter` > `Include`), priority winners (ESP, restrictions, limits, Autopilot), per-setting Windows SKU/version support checks, Co-Management workload awareness (`ManagedByConfigMgr`), and a **157-entry Legacy Template & Intent ↔ Settings Catalog CSP bridge** separating hard CSP conflicts (`conflict`), Compliance union (`compliance-union`), additive Defender AV/ASR exclusions (`additive-merge`), and additive Trusted Root/Intermediate certificates.
-- **Enterprise Speed & Graph Resilience**: Centralized 70-endpoint Graph registry with missing-scope HTTP 403 hints, sovereign cloud support (`Global`, `USGov`, `USGovDoD`, `China`), **split 7-day static definitions cache** + **incremental tenant corpus refresh** + **lazy single-device cold-cache hydration**, multi-device batched prefetch (`POST v1.0/$batch` `getMemberGroups` + parallel `reports/exportJobs`), **AIMD throttle recovery** with ±15% retry jitter, ETA progress bars, and Graph telemetry summaries.
-- **What-If, Drift Detection, CI Gates & Export Controls**:
-  - **Group What-If Simulation** (`-SimulateAddGroup` / `-SimulateRemoveGroup` / `-SimulateGroupTarget`) & User What-If (`-User`) without modifying Entra ID or Intune.
-  - **Golden Baseline Drift** (`-Baseline`) & structured diff JSON (`-ExportDiffJson`) with **CI exit-code gates** (`-FailOnDrift`, `-FailOnConflict`, `-FailOnReportedError` -> exit code `2`).
+- **Faithful Intune targeting & cross-type conflict engine**: Transitive Entra device/user group resolution, same-kind exclusion isolation, Intune assignment filter precedence (`Exclude` > `No filter` > `Include`), priority winners (ESP, restrictions, limits, Autopilot), per-setting Windows SKU/version support checks, Co-Management workload awareness (`ManagedByConfigMgr`), and a **157-entry Legacy Template & Intent ↔ Settings Catalog CSP bridge** separating **Hard conflict** (`conflict` / `CONFLICT`), **Compliance union** (`compliance-union` / `ComplianceUnion`), **Merged additively** Defender AV and attack surface reduction exclusions (`additive-merge` / `AdditiveMerge`), agreeing duplicates (`Duplicate`), and additive Trusted Root/Intermediate certificates — counting only `CONFLICT` toward conflict totals.
+- **Enterprise speed & Graph resilience**: Centralized 70-endpoint Graph registry with missing-scope HTTP 403 hints, sovereign cloud support (`Global`, `USGov`, `USGovDoD`, `China`), **split 7-day static definitions cache** + **incremental tenant corpus refresh** + **lazy single-device cold-cache hydration**, multi-device batched prefetch (`POST v1.0/$batch` `getMemberGroups` + parallel `reports/exportJobs`), bounded HTTP 429 `Retry-After` backoff, **AIMD throttle recovery** with ±15% retry jitter, bounded timeouts and circuit breakers on throttled reporting endpoints, ETA progress bars, and Graph telemetry summaries.
+- **What-If, drift detection, CI gates & export controls**:
+  - **Group What-If simulation** (`-SimulateAddGroup` / `-SimulateRemoveGroup` / `-SimulateGroupTarget`) & User What-If (`-User`) without modifying Entra ID or Intune.
+  - **Golden baseline drift** (`-Baseline`) & structured diff JSON (`-ExportDiffJson`) with **CI exit-code gates** (`-FailOnDrift`, `-FailOnConflict`, `-FailOnReportedError` -> exit code `2`).
   - **Bulk targeting**: `-InputFile` (auto-detecting CSV or TXT) and PowerShell pipeline input (`ValueFromPipelineByPropertyName`).
-  - **Redaction & auditing**: `-RedactSecrets`, `-ExcludeScriptBodies`, automatic device script stdout secret scrubbing, and owner-only JSONL `-AuditLog` with output SHA-256 digests.
-- **Interactive HTML Workbench (Schema v9)**: Strict CSP (`default-src 'none'`), inert JSON data island, zero inline event handlers or `style=` attributes, Fluent 2 Light/Dark/System themes, **One-Click Triage Presets & Saved Views**, **Tenant Hygiene & Migration Readiness** dashboard (`-All`), **sovereign Intune & Entra portal deep-links**, **5-step visual Decision Waterfall**, **Copy Markdown** ticket summaries, **client-side drag-and-drop `.json`/`.html` Compare**, **Fleet Drift & Outlier Matrix** heatmap, zero-dep **inline word/line diff**, rich values (CSP-safe SVG color swatches, 19 Defender ASR GUID names, humanized Graph enums, pure-JS PowerShell/JSON/XML syntax highlighting), and chunked `requestAnimationFrame` enterprise rendering.
+  - **AI Markdown, redaction & auditing**: Offline Markdown **Export for AI** (`-ExportLLM`, `-LLMMode`, `-LLMAnonymize`, `-LLMMaxTokens`), `-RedactSecrets`, `-ExcludeScriptBodies`, automatic device script stdout secret scrubbing, and owner-only JSONL `-AuditLog` with output SHA-256 digests.
+- **Interactive HTML workbench (Schema v9)**: Strict CSP (`default-src 'none'`), inert JSON data island, zero inline event handlers or `style=` attributes, Fluent 2 Light/Dark/System themes (with light print styling), sentence-case UI and device-reported statuses, `"iOS/iPadOS"` platform labels, dynamic hiding of empty navigation sections, **triage presets & saved views**, **Tenant hygiene & migration readiness** dashboard (`-All`, named by the tenant alone with **Assigned** status wording), **Export for AI** dialog and standalone **Choose reports** offline viewer, **sovereign Intune & Entra portal deep-links**, **5-step decision waterfall**, **Copy as Markdown** summaries, **client-side drag-and-drop `.json`/`.html` Compare** (**Side by side** and **All scopes** views, plus **Export differences (CSV)**), zero-dependency **inline word/line diff**, rich values (CSP-safe SVG color swatches, 19 Defender ASR GUID names, humanized Graph enums, pure-JS PowerShell/JSON/XML syntax highlighting), and chunked `requestAnimationFrame` rendering.
 
 ---
 
@@ -63,7 +63,7 @@ Already have an Intune Lens report? Use your browser to turn it into a compact M
 ```powershell
 ./IntuneLens.ps1
 ```
-Use the menu to target by serial, device name, Entra group, assignment filter, or tenant-wide inventory (`[1]`–`[5]`), run **Compare / Baseline / Group & User What-If** (`[6]`), or toggle **Fast mode, RedactSecrets, ExcludeScriptBodies, Conditional Access, Scope Tag filters, MaxDevices, and OMA-URI reconnection** under `[O] Options & settings`.
+Use the menu to target by serial, device name, Entra group, assignment filter, or whole tenant (`[1]`–`[5]`), run **Compare / Baseline / Group & User What-If** (`[6]`), or toggle **Fast mode, RedactSecrets, ExcludeScriptBodies, Conditional Access, Scope Tag filters, MaxDevices, and OMA-URI reconnection** under `[O] Options & settings`.
 
 ### Common CLI Examples
 
@@ -82,7 +82,7 @@ Import-Csv ./targets.csv | ./IntuneLens.ps1 -Fast -ExportHtml fleet.html
 # Fleet drift check against a golden baseline with CI exit-code gates & JSONL audit log
 ./IntuneLens.ps1 -InputFile ./fleet.csv -Baseline ./golden-win11.json -ExportDiffJson ./drift.json -FailOnDrift -FailOnConflict -AuditLog ./intunelens-audit.jsonl
 
-# Tenant-wide inventory with Tenant Hygiene analytics (optionally scoped or workload-filtered)
+# Whole-tenant inventory with tenant hygiene analytics (named by tenant, optionally scoped or workload-filtered)
 ./IntuneLens.ps1 -All -IncludeConditionalAccess
 ./IntuneLens.ps1 -All -ScopeGroup "Finance Devices" -ScopeTag "EMEA-Workstations" -ExcludeWorkloads Apps,Updates
 
@@ -122,14 +122,14 @@ For an offline conversion, open PowerShell 7.4 or later in the folder containing
 # Convert an existing HTML or JSON report offline. Both use -FromJson.
 ./IntuneLens.ps1 -FromJson ./report.html -ExportLLM ./review.md -LLMAnonymize -NoHtml
 
-# Compare the first scope from each snapshot offline
+# Compare matching scopes across two snapshots offline
 ./IntuneLens.ps1 -Compare ./before.json,./after.html -ExportLLM ./changes.md -LLMMode Changes -LLMAnonymize -NoHtml
 
 # Collect a fresh tenant inventory and export a focused review
 ./IntuneLens.ps1 -All -RedactSecrets -ExcludeScriptBodies -ExportLLM ./security.md -LLMMode Security -LLMAnonymize -LLMMaxTokens 16000 -NoHtml
 ```
 
-With multiple scopes, matching records appear once. D identifies a scope, P a policy, A an app, C a conflict and G a group. References are local to the export. Group names appear in each part that uses them. In Changes mode PowerShell uses the first scope as the baseline for each later scope. `-Compare` uses the first scope from each input file. For a multi-scope file use `-FromJson` or select a pair in the viewer.
+With multiple scopes, matching records appear once. D identifies a scope, P a policy, A an app, C a conflict and G a group. References are local to the export. Group names appear in each part that uses them. In Changes mode PowerShell uses the first scope as the baseline for each later scope. `-Compare` pairs the first scope of the baseline file against the matching scope in the second file (tenant-to-tenant, or matching `IntuneDeviceId`, `SerialNumber`, or `DeviceName`), falling back to the first scope of each file when distinct. For a multi-scope file use `-FromJson` or select a pair in the viewer.
 
 The split target defaults to 32,000 estimated tokens at roughly four characters per token. Long records stay intact and may exceed the target. PowerShell writes the first part to the requested filename and adds `.part002.md`, `.part003.md` and so on. It chooses a free suffix for existing additional filenames. Check the printed filenames or audit log for the current run. Set `-LLMMaxTokens 0` for a single file.
 
@@ -147,7 +147,7 @@ The split target defaults to 32,000 estimated tokens at roughly four characters 
 | `-Group <string>` | Evaluate transitive managed device members of an Entra ID group (display name or object ID). |
 | `-AssignmentFilter <string>` | Evaluate managed devices matching an Intune assignment filter (name or ID). |
 | `-InputFile <string>` | Bulk-target devices from a CSV (`DeviceId`, `IntuneDeviceId`, `EntraDeviceId`, `SerialNumber`, or `DeviceName`) or line-delimited TXT file (auto-detects GUIDs vs serials/names; skips blanks & `#` comments). |
-| `-All` | Tenant-wide inventory of all policies, apps, settings, default compliance, and **Tenant Hygiene & Migration Readiness** analytics. |
+| `-All` | Whole-tenant inventory of all policies, apps, settings, default compliance, and tenant hygiene & migration readiness analytics (named by the tenant alone, using `Assigned` status wording). |
 | `-ScopeGroup <string>` | With `-All`: narrow inventory to items reaching/excluding an Entra group (directly, via parent, or All devices/users). |
 | `-ScopeFilter <string>` | With `-All`: narrow inventory to items referencing a specific assignment filter. |
 | `-ScopeTag <string>` | Filter policies, apps, `ConfigPolicies`, `ReportedOnly` entries, and decrypted secret warnings to an Intune RBAC scope tag (name or ID). |
@@ -172,8 +172,8 @@ The split target defaults to 32,000 estimated tokens at roughly four characters 
 
 | Parameter | Description |
 | --- | --- |
-| `-Baseline <string>` | Path to a golden baseline JSON snapshot. Compares every resolved device against the baseline, prepends baseline as scope 0 for Compare / Fleet Matrix, populates `driftSummary`, and feeds `-ExportDiffJson` / `-FailOnDrift`. |
-| `-ExportHtml <string>` | Output path for the interactive Schema v9 HTML report (default `.\IntuneLens-<tenant>-<scope>-<timestamp>.html`). |
+| `-Baseline <string>` | Path to a golden baseline JSON snapshot. Compares every resolved device against the baseline, prepends baseline as scope 0 for **Side by side** and **All scopes** Compare views, populates `driftSummary`, and feeds `-ExportDiffJson` / `-FailOnDrift`. |
+| `-ExportHtml <string>` | Output path for the interactive Schema v9 HTML report (defaults to `.\Intune Lens Exports\<scope>-<timestamp>\IntuneLens-<tenant>-<scope>-<timestamp>.html`, alongside automatic `.csv` and `.json` exports when no explicit export paths are passed). |
 | `-ExportCsv <string>` | Optional flat CSV export path (one row per device × setting/app, including `ManagedByConfigMgr` rows and headers on empty results). |
 | `-ExportJson <string>` | Optional Schema v9 JSON snapshot export (`portalBase`, `telemetry`, `hygiene`, `driftSummary`, `simulation`, `omaSecretKeys`, `exportNames`; reusable with `-FromJson` / `-Compare` / `-Baseline`). |
 | `-ExportDiffJson <string>` | Optional machine-readable structured diff JSON emitted by `-Compare`, `-Baseline`, or Group What-If simulation. |
@@ -188,7 +188,7 @@ The split target defaults to 32,000 estimated tokens at roughly four characters 
 | `-AllowOmaReadWriteScope` | Compatibility switch (alias `-DecryptOmaSecrets`). Delegated runs already request this scope by default. `-RedactSecrets` takes precedence even if both switches are passed. |
 | `-AuditLog <string>` | Append one owner-only (`0600`/NTFS ACL) JSONL record per run with timestamp, operator, tenant, mode, target count, redaction status, decrypted secret count, exit code, and SHA-256 hashes of all written output files. |
 | `-FailOnDrift` | CI gate: exit with code `2` when drift is detected in `-Compare`, `-Baseline`, or Group What-If mode. |
-| `-FailOnConflict` | CI gate: exit with code `2` when any resolved target device has one or more hard CSP conflicts (excludes `compliance-union` and `additive-merge`). |
+| `-FailOnConflict` | CI gate: exit with code `2` when any resolved target device has one or more hard CSP setting conflicts (`CONFLICT` / `conflict`; excludes `app` intent conflicts and informational `compliance-union`, `additive-merge`, and `Duplicate`). |
 | `-FailOnReportedError` | CI gate: exit with code `2` when any resolved target device has policy or app reported errors or mismatches. |
 
 ### Performance & Caching Parameters
@@ -223,3 +223,15 @@ The split target defaults to 32,000 estimated tokens at roughly four characters 
 - **Older reports** may say script bodies were excluded while still containing code. Re-export from the original JSON with `-RedactSecrets -ExcludeScriptBodies`. Check the new file before sharing. Importing a file in the HTML viewer only updates the comparison and its indicators.
 - **Script body, command-line & device stdout scrubbing**: `Protect-LensScriptBody` and `Protect-LensCommandLine` scrub hardcoded credentials, PEM keys, Bearer tokens, and nested `ConvertTo-SecureString` literals across platform scripts, remediations, Win32 rules, AND device-reported script stdout (`preRemediationDetectionScriptOutput`, `resultMessage`, `errorDescription`) while keeping `$var` references intact.
 - **Private permissions & report hardening**: Cache files, temp downloads, audit logs, and HTML/CSV/JSON exports are created with owner-only permissions (`0600` on macOS/Linux; protected NTFS ACL restricted to current user / `SYSTEM` / `Administrators` on Windows). Generated HTML enforces strict CSP (`default-src 'none'`), zero inline event handlers or `style=` attributes, trusted HTTPS portal URL validation, and CSV formula neutralization.
+
+---
+
+## Testing
+
+Run the deterministic offline test suite in PowerShell 7.4 or later (no Microsoft Graph sign-in or external modules required):
+
+```powershell
+pwsh -NoProfile -File ./tests/IntuneLens.Tests.ps1
+pwsh -NoProfile -File ./tests/MarkdownExport.ps1
+pwsh -NoProfile -File ./tests/ScriptExclusion.ps1
+```
