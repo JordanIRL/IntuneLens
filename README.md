@@ -1,7 +1,4 @@
-<h1 align="center">
-  <img src="assets/logo.svg" width="80" height="80" alt=""><br>
-  Intune Lens
-</h1>
+<h1 align="center"><img src="assets/logo.svg" width="80" height="80" alt=""><br>Intune Lens</h1>
 
 <p align="center">
   See which Microsoft Intune policies and apps apply to a device and why.
