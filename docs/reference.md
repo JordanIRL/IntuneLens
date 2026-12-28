@@ -122,7 +122,8 @@ Run `Get-Help ./IntuneLens.ps1 -Full` for built-in help. Omit the target to laun
 | --- | --- |
 | `-SerialNumber` | One or more serial numbers. Also accepts the first positional argument. |
 | `-DeviceName` | One or more Intune device names. |
-| `-DeviceId` | One or more Intune managed device IDs or Entra device IDs. Alias `-IntuneDeviceId`. |
+| `-DeviceId` | One or more Intune managed device IDs or Entra device IDs. Aliases `-IntuneDeviceId`, `-EntraDeviceId` and `-AzureADDeviceId`. |
+| `-InputObject` | Pipeline input of multi-column CSV or Graph objects, or strings. Resolves `DeviceId`, `IntuneDeviceId`, `EntraDeviceId`, `AzureADDeviceId` or GUID `Id` first, then `SerialNumber`, then `DeviceName`. |
 | `-Group` | Managed devices in an Entra group, including nested groups. Supply a display name or object ID. |
 | `-AssignmentFilter` | Devices matching an Intune assignment filter by name or ID. |
 | `-InputFile` | CSV with `DeviceId`, `IntuneDeviceId`, `EntraDeviceId`, `AzureADDeviceId`, `SerialNumber` or `DeviceName`, or a text file with one target per line. Blank lines and `#` comments are ignored in text files. |
@@ -133,7 +134,7 @@ Run `Get-Help ./IntuneLens.ps1 -Full` for built-in help. Omit the target to laun
 | `-FromJson` | Reopen one or more saved JSON snapshots or HTML reports offline. Supports schemas 7, 8 and 9. |
 | `-Compare` | Compare two saved snapshots offline. The HTML report starts in Compare view. |
 
-Serial numbers, device names and device IDs also accept pipeline input by property name.
+Pipeline input binds to `-InputObject` (for example from `Import-Csv` or `Get-MgDeviceManagementManagedDevice`), resolving multi-column objects without parameter-set collisions and auto-detecting bare strings.
 
 ### Simulations and workloads
 
@@ -176,6 +177,8 @@ Use distinct paths for the inputs, exports and audit log. PowerShell checks expl
 
 The three failure switches below set exit code `2` when their conditions are met. If there are no scopes to evaluate, the command raises an error. For `-Compare` and `-Baseline`, conflict and reported error checks apply to the targets. An error in the baseline alone does not fail the run.
 
+Invalid combinations fail fast before sign-in or export: `-Baseline` cannot be used with `-All` or `-Compare`; `-FailOnDrift` requires `-Compare`, `-Baseline`, `-SimulateAddGroup` or `-SimulateRemoveGroup`; and `-FailOnReportedError` cannot be combined with `-Fast` (`-SkipReported`).
+
 | Parameter | Use |
 | --- | --- |
 | `-Baseline` | Compare each target against a saved baseline JSON snapshot. |
@@ -187,7 +190,7 @@ The three failure switches below set exit code `2` when their conditions are met
 
 | Parameter | Use |
 | --- | --- |
-| `-MaxDevices` | Cap group, filter and input file queries at 25 devices by default. Use `0` for unlimited. |
+| `-MaxDevices` | Cap group, filter, input file and pipeline (`-InputObject`) queries at 25 devices by default. Use `0` for unlimited. |
 | `-CacheMinutes` | Reuse cached tenant policies for 60 minutes by default. Use `0` to disable. Static definitions have a separate seven-day cache. |
 | `-Refresh` | Refresh the policy cache from Graph. Unchanged policies can be reused. |
 | `-ThrottleLimit` | Allow 1–8 concurrent Graph batch requests. Defaults to 4 and adjusts when throttled. |
@@ -217,7 +220,7 @@ The three failure switches below set exit code `2` when their conditions are met
 | **Security** | Policies selected by workload or terms such as Defender, BitLocker and firewall. Custom configurations can be missed. |
 | **Changes** | Records added, removed or changed between two scopes. This only compares fields included in Markdown. Use `-ExportDiffJson` for a structured report comparison. |
 
-**Filter the export.** From a table, **Current filtered view** includes matching rows across all pages and their policy context. Select the current device or **All scopes** to broaden the export.
+**Filter the export.** From a table, **Current filtered view** includes matching rows across all pages and their policy context, and retains matching `Conflicts` when exporting filtered Settings, Policies, App Configurations or Apps. Select the current device or **All scopes** to broaden the export.
 
 **Compare reports.** Load both files with **Choose reports**, select **Changes**, then check **Before** and **After**. Compare table filters do not affect this selection.
 
@@ -250,20 +253,34 @@ Replace the sample paths with your saved files. Use `-FromJson` for either HTML 
 
 **Treat every export as sensitive.** Even with `-RedactSecrets -ExcludeScriptBodies`, reports can include usernames, device names, serial numbers, groups and tenant identifiers.
 
-- **Encrypted settings.** The policy cache stores references to encrypted custom OMA-URI values. If a report contains decrypted values, use **Review affected settings** to inspect them. Regenerate with `-RedactSecrets` before sharing.
+- **Encrypted settings.** The policy cache stores references to encrypted custom OMA-URI values. If a report contains decrypted values, use **Review affected settings** to inspect them. Regenerate with `-RedactSecrets` before sharing. `-RedactSecrets` also scrubs `SettingStatus[].Detail` (`current value:` and secret OMA-URI detail), script secrets inside `Conflicts` and historical reported script output (stripping reported output when combined with `-ExcludeScriptBodies`).
 - **Saved reports.** Older reports can contain code despite an exclusion flag. [Re-export the original snapshot](#compare-saved-reports) with both switches and inspect the new file. Opening a file in the viewer leaves the original unchanged.
 - **Combined reports.** A combined file can identify multiple tenants and operators. The optional Schema v9 field `sourceReports` links source metadata to scopes and log entries by zero-based index. Older combined reports may only have shared metadata. The viewer builds portal links from the cloud environment of the selected scope.
 - **Scripts.** Offline script exclusion also applies to baseline, pipeline and structured diff results. Hashes describe the saved text, which may already be truncated or scrubbed. A Win32 rule list containing script text is omitted as a unit.
-- **Markdown.** The export omits script bodies, script output and custom attribute values appended to reported status, app commands, OMA-URI values, unverified conflict values, portal links and raw diagnostics. Identity masking defaults on in the browser. Enable it with `-LLMAnonymize` in PowerShell. It can mask meaningful setting IDs while leaving group names and sensitive free text visible. It affects Markdown only.
+- **Markdown.** The export omits script bodies, script output and custom attribute values appended to reported status, app commands, OMA-URI values, secret `SettingStatus[].Detail` values (in both PowerShell and the browser viewer), unverified conflict values, portal links and raw diagnostics. Identity masking defaults on in the browser. Enable it with `-LLMAnonymize` in PowerShell. It can mask meaningful setting IDs while leaving group names and sensitive free text visible. It affects Markdown only.
 - **Files.** PowerShell restricts exports, caches, audit logs and temporary downloads to the current user on macOS and Linux, and the current user, SYSTEM and Administrators on Windows. Browser downloads follow browser and operating system defaults.
 
 ## Testing
 
-Run the offline suites in PowerShell 7.4 or later. They use synthetic data and require no Graph sign-in or external modules.
+Run the offline suites in PowerShell 7.4 or later with Node.js on `PATH` for the headless HTML viewer suite. They use synthetic data and require no Graph sign-in or external modules.
 
 ```powershell
-pwsh -NoProfile -File ./tests/IntuneLens.Tests.ps1
-pwsh -NoProfile -File ./tests/MarkdownExport.ps1
-pwsh -NoProfile -File ./tests/ScriptExclusion.ps1
-pwsh -NoProfile -File ./tests/Reliability.ps1
+# Run AST checks, all PowerShell suites and the Node.js HTML viewer suite
+pwsh -NoProfile -NonInteractive -InputFormat None -File ./tests/Run-Tests.ps1
+
+# Run matching checks only
+pwsh -NoProfile -NonInteractive -InputFormat None -File ./tests/Run-Tests.ps1 -Filter CoreRegressions
 ```
+
+You can also run individual suites directly:
+
+```powershell
+pwsh -NoProfile -NonInteractive -InputFormat None -File ./tests/IntuneLens.Tests.ps1
+pwsh -NoProfile -NonInteractive -InputFormat None -File ./tests/MarkdownExport.ps1
+pwsh -NoProfile -NonInteractive -InputFormat None -File ./tests/ScriptExclusion.ps1
+pwsh -NoProfile -NonInteractive -InputFormat None -File ./tests/Reliability.ps1
+pwsh -NoProfile -NonInteractive -InputFormat None -File ./tests/CoreRegressions.ps1
+node ./tests/HtmlViewer.Tests.mjs
+```
+
+GitHub Actions CI runs `tests/Run-Tests.ps1` on `ubuntu-latest` and `windows-latest`.
