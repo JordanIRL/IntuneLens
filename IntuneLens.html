@@ -1492,7 +1492,7 @@ function normalizePayload(obj) {
       tenant:group.tenant, tenantName:group.tenantName, tenantDomain:group.tenantDomain, account:group.account,
       version:group.version, generated:group.generated, generatedIso:group.generatedIso, utcOffset:group.utcOffset,
       query:group.query ?? out.query, mode:group.mode ?? out.mode, scope:group.scope ?? out.scope,
-      portalBase:defaultPortalBase(group.environment), driftSummary:out.driftSummary, simulation:out.simulation,
+      portalBase:defaultPortalBase(group.environment), driftSummary:group.driftSummary ?? out.driftSummary, simulation:group.simulation ?? out.simulation,
       fastMode:group.fastMode === true, excludedScriptBodies:out.excludedScriptBodies || group.excludedScriptBodies === true,
       warnings:group.warningIndexes.map(i => {
         if (!Number.isInteger(i) || !out.warnings[i]) throw new Error("Invalid warning reference.");
@@ -5047,7 +5047,7 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
   const polKey = p => normId(p.PolicyId ?? p.PolicyName ?? p.Name ?? p.Policy);
   const appKey = a => normId(a.AppId ?? a.Id ?? a.Name);
   function project(d) {
-    const rows = new Map(), policies = new Map(), selected = new Set(), conflicts = new Set(), visible = new Map(), output = new Map();
+    const rows = new Map(), policies = new Map(), selected = new Set(), conflicts = new Set(), visible = new Map(), secretSettingNames = new Set(), output = new Map();
     for (const p of d.Policies) {
       const k = polKey(p);
       policies.set(k,p);
@@ -5057,7 +5057,16 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
     for (const c of d.Conflicts) for (const src of c.Sources) conflicts.add(polKey(src));
     for (const part of ["Settings","Shadow"]) {
       for (const s of (d._source || d)[part]) {
-        if (!conflicts.has(polKey(s)) || hidden(s)) continue;
+        if (hidden(s)) {
+          const pk = polKey(s);
+          const addSecretName = v => { const t = lc(String(v || "").trim()); if (t) secretSettingNames.add(pk + "|" + t); };
+          addSecretName(s.Setting);
+          addSecretName(String(s.Setting || "").replace(/^Custom OMA-URI:\s*/i, ""));
+          addSecretName(s.Key);
+          addSecretName(String(s.Key || "").replace(/^oma:/i, ""));
+          continue;
+        }
+        if (!conflicts.has(polKey(s))) continue;
         for (const ck of [s.Key,...(s.ConflictKeys || [])]) {
           if (!ck) continue;
           const key = sourceKey(s.PolicyId,ck);
@@ -5084,7 +5093,20 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
       for (const t of p.AssignmentDetail || []) lines.push("- " + target(t));
       if (!p.AssignmentDetail?.length && p.Assignment) lines.push("- " + p.Assignment);
       for (const t of p.TargetApps || []) lines.push("- Target app " + (t.Name || t.AppId));
-      for (const s of p.SettingStatus || []) lines.push("- Reported " + s.Setting + " = " + s.Status + " " + (s.Detail || ""));
+      const isOmaPolicy = /OMA-URI/i.test(String(p.FamilyLabel || ""));
+      for (const s of p.SettingStatus || []) {
+        let det = String(s.Detail ?? "");
+        if (det) {
+          const sn = lc(String(s.Setting || "").trim());
+          const snBare = sn.replace(/^custom oma-uri:\s*/i, "");
+          const isSecretRow = isOmaPolicy || Boolean(s.IsSecret) || hidden({ ...s, PolicyId: p.PolicyId, FamilyLabel: p.FamilyLabel }) ||
+            secretSettingNames.has(k + "|" + sn) || (snBare && secretSettingNames.has(k + "|" + snBare)) ||
+            /(?:^|\b)(?:oma-uri|password|secret|passphrase|pre-?shared|private\s*key|recovery\s*key|token|credential|pfx)\b/i.test(sn);
+          if (isSecretRow) det = "[withheld]";
+          else if (/current\s*value\s*:/i.test(det)) det = det.replace(/(current\s*value\s*:\s*)[\s\S]+$/i, "$1[withheld]");
+        }
+        lines.push("- Reported " + s.Setting + " = " + s.Status + (det ? " " + det : ""));
+      }
       output.set(id, lines.concat(rows.get(k) || []).filter(Boolean));
     }
     for (const c of d.Conflicts) {
