@@ -48,8 +48,13 @@
     One or more Intune device names. Accepts pipeline input by property name (DeviceName).
 
 .PARAMETER DeviceId
-    One or more Intune managed device IDs or Entra device IDs (GUIDs). Accepts pipeline input by
-    property name (DeviceId or alias IntuneDeviceId).
+    One or more Intune managed device IDs or Entra device IDs (GUIDs). Aliases: IntuneDeviceId,
+    EntraDeviceId, AzureADDeviceId.
+
+.PARAMETER InputObject
+    One or more device objects or strings received from the PowerShell pipeline (e.g. Import-Csv or
+    Get-MgDeviceManagementManagedDevice). Automatically resolves DeviceId, IntuneDeviceId, EntraDeviceId,
+    AzureADDeviceId, Id (GUID), SerialNumber, or DeviceName without parameter-set collisions.
 
 .PARAMETER Group
     Entra ID group display name or object id. All *device* members (transitive) are resolved.
@@ -298,15 +303,18 @@ using namespace System.Collections.Generic
 
 [CmdletBinding(DefaultParameterSetName = 'Interactive')]
 param(
-    [Parameter(ParameterSetName = 'BySerial', Mandatory = $true, Position = 0, ValueFromPipelineByPropertyName = $true)]
+    [Parameter(ParameterSetName = 'BySerial', Mandatory = $true, Position = 0)]
     [string[]]$SerialNumber,
 
-    [Parameter(ParameterSetName = 'ByDeviceName', Mandatory = $true, ValueFromPipelineByPropertyName = $true)]
+    [Parameter(ParameterSetName = 'ByDeviceName', Mandatory = $true)]
     [string[]]$DeviceName,
 
-    [Parameter(ParameterSetName = 'ByDeviceId', Mandatory = $true, ValueFromPipelineByPropertyName = $true)]
-    [Alias('IntuneDeviceId')]
+    [Parameter(ParameterSetName = 'ByDeviceId', Mandatory = $true)]
+    [Alias('IntuneDeviceId', 'EntraDeviceId', 'AzureADDeviceId')]
     [string[]]$DeviceId,
+
+    [Parameter(ParameterSetName = 'ByPipeline', Mandatory = $true, ValueFromPipeline = $true)]
+    [psobject[]]$InputObject,
 
     [Parameter(ParameterSetName = 'ByGroup', Mandatory = $true)]
     [string]$Group,
@@ -335,6 +343,7 @@ param(
     [Parameter(ParameterSetName = 'BySerial')]
     [Parameter(ParameterSetName = 'ByDeviceName')]
     [Parameter(ParameterSetName = 'ByDeviceId')]
+    [Parameter(ParameterSetName = 'ByPipeline')]
     [Parameter(ParameterSetName = 'ByGroup')]
     [Parameter(ParameterSetName = 'ByFilter')]
     [Parameter(ParameterSetName = 'ByInputFile')]
@@ -343,6 +352,7 @@ param(
     [Parameter(ParameterSetName = 'BySerial')]
     [Parameter(ParameterSetName = 'ByDeviceName')]
     [Parameter(ParameterSetName = 'ByDeviceId')]
+    [Parameter(ParameterSetName = 'ByPipeline')]
     [Parameter(ParameterSetName = 'ByGroup')]
     [Parameter(ParameterSetName = 'ByFilter')]
     [Parameter(ParameterSetName = 'ByInputFile')]
@@ -351,6 +361,7 @@ param(
     [Parameter(ParameterSetName = 'BySerial')]
     [Parameter(ParameterSetName = 'ByDeviceName')]
     [Parameter(ParameterSetName = 'ByDeviceId')]
+    [Parameter(ParameterSetName = 'ByPipeline')]
     [Parameter(ParameterSetName = 'ByGroup')]
     [Parameter(ParameterSetName = 'ByFilter')]
     [Parameter(ParameterSetName = 'ByInputFile')]
@@ -359,6 +370,7 @@ param(
     [Parameter(ParameterSetName = 'BySerial')]
     [Parameter(ParameterSetName = 'ByDeviceName')]
     [Parameter(ParameterSetName = 'ByDeviceId')]
+    [Parameter(ParameterSetName = 'ByPipeline')]
     [Parameter(ParameterSetName = 'ByGroup')]
     [Parameter(ParameterSetName = 'ByFilter')]
     [Parameter(ParameterSetName = 'ByInputFile')]
@@ -369,6 +381,7 @@ param(
     [Parameter(ParameterSetName = 'BySerial')]
     [Parameter(ParameterSetName = 'ByDeviceName')]
     [Parameter(ParameterSetName = 'ByDeviceId')]
+    [Parameter(ParameterSetName = 'ByPipeline')]
     [Parameter(ParameterSetName = 'ByGroup')]
     [Parameter(ParameterSetName = 'ByFilter')]
     [Parameter(ParameterSetName = 'ByInputFile')]
@@ -667,31 +680,6 @@ $script:GraphEndpoints = & {
     Add-Endpoint 'CloudPCs' '/deviceManagement/virtualEndpoint/cloudPCs' 'CloudPC.Read.All' 'Windows 365 Cloud PC records' -Optional
 
     $endpoints
-}
-
-function Get-LensEndpointUri {
-    # Resolves a registered Graph endpoint key into a Graph URI ('beta/...' or 'v1.0/...', or '/...' with -Relative).
-    param(
-        [Parameter(Mandatory = $true)][string]$Key,
-        [object[]]$FormatArgs = @(),
-        [string]$Query = '',
-        [switch]$Relative
-    )
-    if (-not $script:GraphEndpoints -or -not $script:GraphEndpoints.Contains($Key)) {
-        throw "Unknown Graph endpoint registry key '$Key'."
-    }
-    $ep = $script:GraphEndpoints[$Key]
-    $path = [string]$ep.Path
-    if (@($FormatArgs).Count -gt 0) {
-        $path = [string]::Format([Globalization.CultureInfo]::InvariantCulture, $path, @($FormatArgs))
-    }
-    $trimmed = $path.TrimStart('/')
-    $uri = $(if ($Relative) { '/' + $trimmed } else { "{0}/{1}" -f $ep.Version, $trimmed })
-    if ($Query) {
-        $q = $Query.TrimStart('?', '&')
-        if ($q) { $uri = $(if ($uri.Contains('?')) { "$uri&$q" } else { "$uri`?$q" }) }
-    }
-    return $uri
 }
 
 function Get-LensEndpointScopeHint {
@@ -1945,6 +1933,7 @@ function Send-LensBatchPayloads {
             }
             & $drain $batchJob
             if ($timedOut) {
+                try { $batchJob.StopJobAsync() } catch { }
                 [void]$script:AbandonedStreamJobs.Add($batchJob)
                 Disable-LensParallelGraph ("parallel batch requests timed out after {0}s (possible WAM or HTTP stall)" -f $waveTimeout)
             }
@@ -2162,7 +2151,8 @@ function Invoke-LensBatch {
 
 function Get-LensBatchedCollections {
     # Prefetch for per-item reads (a policy's /settings ...) through /$batch. Returns @{ url = items } for
-    # complete reads only; permanent failures record their error marker so Get-LensCollection avoids redundant re-fetches.
+    # complete reads only; permanent, transient (429/503/timeout), 401, and truncated failures record a
+    # batch error marker so Get-LensCollection never explodes throttled/failed batches into sequential storms.
     param([string[]]$Urls, [string]$Activity, [int]$ChunkSize = 20)
     $out = @{}
     if (-not @($Urls).Count) { return $out }
@@ -2173,8 +2163,27 @@ function Get-LensBatchedCollections {
         if ($b -is [System.Collections.IDictionary] -and $b.ContainsKey('value') -and -not $b['@intuneLens.truncated']) {
             $out[$u] = ConvertTo-LensList $b['value']
         }
-        elseif ($null -eq $b -and $meta.ContainsKey($u) -and -not $meta[$u].Transient -and $meta[$u].Status -in @(403, 404, 405, 410, 501)) {
-            $out[$u] = [pscustomobject]@{ '@intuneLens.batchError' = $meta[$u].Error; Status = $meta[$u].Status }
+        elseif ($b -is [System.Collections.IDictionary] -and $b['@intuneLens.truncated']) {
+            $out[$u] = [pscustomobject]@{
+                '@intuneLens.batchError' = ("Batched collection read for '{0}' was truncated (continuation pages failed)." -f $u)
+                Status                   = 0
+                Transient                = $true
+                Truncated                = $true
+            }
+        }
+        elseif ($null -eq $b -and $meta.ContainsKey($u)) {
+            $m = $meta[$u]
+            $st = [int]$m.Status
+            $isTrans = [bool]$m.Transient -or ($st -in @(408, 429, 503, 504))
+            if ($isTrans -or $st -in @(401, 403, 404, 405, 410, 501)) {
+                $errMsg = $(if ($m.Error) { [string]$m.Error } elseif ($st) { "HTTP $st" } else { 'Batched read failed' })
+                $out[$u] = [pscustomobject]@{
+                    '@intuneLens.batchError' = $errMsg
+                    Status                   = $st
+                    Transient                = $isTrans
+                    Truncated                = $false
+                }
+            }
         }
     }
     return $out
@@ -2202,7 +2211,7 @@ function Get-LensCollection {
 
 function Get-LensItemsWithAssignments {
     # LIST a collection with each item's assignments. $expand on LIST is undocumented for most Intune
-    # collections: try it once, list plainly if rejected, then batch-read /{id}/<nav> for items without it.
+    # collections: try it once, list plainly if rejected with 400/501, then batch-read /{id}/<nav> for items without it.
     # Extra navigations (e.g. 'apps') are completed the same way.
     param(
         [Parameter(Mandatory = $true)][string]$Uri,
@@ -2210,9 +2219,14 @@ function Get-LensItemsWithAssignments {
         [string]$Activity
     )
     $read = Get-LensPaged -Uri (Add-LensQuery $Uri ('$expand=' + ($Navigations -join ','))) -Activity $Activity -IncludeCompletion
-    # A rejected first-page expand can be retried plainly. A failed continuation retains
-    # its captured objects and diagnostic rather than discarding the successful pages.
-    if (-not $read.Complete -and -not $read.Items.Count) { $read = Get-LensPaged -Uri $Uri -Activity $Activity -IncludeCompletion }
+    # Only retry plainly when Graph rejects $expand (400 BadRequest or 501 NotImplemented), never on
+    # auth/throttling failures (401/403/429/503) or failed continuation pages with captured items.
+    if (-not $read.Complete -and -not $read.Items.Count) {
+        $expandErrCode = $(if ($read.Error) { (Get-LensServiceError -ErrorRecord $read.Error).Code } else { 0 })
+        if ($expandErrCode -in @(400, 501)) {
+            $read = Get-LensPaged -Uri $Uri -Activity $Activity -IncludeCompletion
+        }
+    }
     if (-not $read.Complete -and -not $read.Items.Count) { throw $read.Error }
     $items = @($read.Items)
 
@@ -2462,20 +2476,6 @@ function Get-LensTenantLabel {
     return 'Whole tenant'
 }
 
-function Format-LensPlatformLabel {
-    param([string]$Platform)
-    switch (([string]$Platform).Trim().ToLowerInvariant()) {
-        'windows' { return 'Windows' }
-        'macos'   { return 'macOS' }
-        'ios'     { return 'iOS/iPadOS' }
-        'ipados'  { return 'iOS/iPadOS' }
-        'ios/ipados' { return 'iOS/iPadOS' }
-        'android' { return 'Android' }
-        'linux'   { return 'Linux' }
-        default   { return 'Cross-platform' }
-    }
-}
-
 function Format-LensSlug {
     # Readable Unicode filename/folder segment: non-alphanumeric runs -> '-', trimmed, bounded length.
     param([string]$Text, [int]$Max = 55)
@@ -2637,13 +2637,18 @@ Set-Alias -Name ConvertTo-LensInstallStateLabel -Value Format-LensInstallState
 function Format-LensReportedStatus {
     # Sentence-case device-reported policy/remediation/script status matching DisplayLabels.ReportedStatusLabel:
     # expands embedded Graph camelCase tokens (e.g. 'withoutRemediation' -> 'without remediation', 'scriptError' -> 'script error'),
-    # leaves brand names ('macOS', 'iOS', 'iPhone') and raw script stdout after 'output:' untouched, and capitalizes the first char.
+    # leaves brand names ('macOS', 'iOS', 'iPhone') and raw script/custom-attribute payloads after 'output:' or 'value:' untouched,
+    # and capitalizes the first char.
     param([AllowNull()][string]$Value)
     if ([string]::IsNullOrWhiteSpace($Value)) { return '' }
     $s = $Value.Trim()
-    $outIdx = $s.IndexOf('output:', [System.StringComparison]::OrdinalIgnoreCase)
-    $head = $(if ($outIdx -ge 0) { $s.Substring(0, $outIdx) } else { $s })
-    $tail = $(if ($outIdx -ge 0) { $s.Substring($outIdx) } else { '' })
+    $cutIdx = -1
+    foreach ($marker in @('output:', 'value:')) {
+        $mi = $s.IndexOf($marker, [System.StringComparison]::OrdinalIgnoreCase)
+        if ($mi -ge 0 -and ($cutIdx -lt 0 -or $mi -lt $cutIdx)) { $cutIdx = $mi }
+    }
+    $head = $(if ($cutIdx -ge 0) { $s.Substring(0, $cutIdx) } else { $s })
+    $tail = $(if ($cutIdx -ge 0) { $s.Substring($cutIdx) } else { '' })
     $head = [regex]::Replace($head, '\b[a-z]{2,}(?:[A-Z][a-z]+)+\b', {
         param($m)
         return (Split-LensCaseWords -Word $m.Value)
@@ -2689,24 +2694,6 @@ function Test-LensInformationalConflictKind {
     param([AllowNull()][string]$Kind)
     $k = ConvertTo-LensConflictKind -Kind $Kind
     return ($k -in @('compliance-union', 'additive-merge'))
-}
-
-function Format-LensConflictKind {
-    # Human-facing label for a conflict entry kind matching DisplayLabels.ConflictKindLabel.
-    param([AllowNull()][string]$Kind)
-    switch (ConvertTo-LensConflictKind -Kind $Kind) {
-        'compliance-union' { return 'Compliance union' }
-        'additive-merge'   { return 'Merged additively' }
-        'app'              { return 'App intent' }
-        default            { return 'Hard conflict' }
-    }
-}
-
-function Test-LensInformationalSettingConflict {
-    # Only 'CONFLICT' counts as a setting conflict; ComplianceUnion, AdditiveMerge, and Duplicate are informational.
-    param([AllowNull()][string]$Flag)
-    if ([string]::IsNullOrWhiteSpace($Flag)) { return $false }
-    return ($Flag.Trim() -in @('ComplianceUnion', 'AdditiveMerge', 'Duplicate'))
 }
 
 function Get-LensConflictFlagRank {
@@ -5097,7 +5084,16 @@ function Read-AdmxDefinitionValues {
     param([Parameter(Mandatory = $true)][string]$PolicyId, [Parameter(Mandatory = $true)][string]$Url,
         [hashtable]$Prefetched, [string]$PolicyName)
     try { return [pscustomobject]@{ Items = (Get-LensCollection -Prefetched $Prefetched -Url $Url); Problems = @() } }
-    catch { $rejected = $_ }
+    catch {
+        $rejected = $_
+        if ($Prefetched -and $Prefetched.ContainsKey($Url) -and (Test-LensBatchError $Prefetched[$Url])) {
+            $be = $Prefetched[$Url]
+            if ([bool](Get-Prop $be 'Transient') -or [int](Get-Prop $be 'Status') -in @(401, 403, 404, 429, 503)) { throw $rejected }
+        }
+        elseif ((Test-LensRetryable -ErrorRecord $rejected) -or (Get-LensServiceError -ErrorRecord $rejected).Code -in @(401, 403, 404)) {
+            throw $rejected
+        }
+    }
     $base = '/deviceManagement/groupPolicyConfigurations/{0}/definitionValues' -f $PolicyId
     $items = $null
     foreach ($u in @(($base + '?$expand=definition'), $base)) {
@@ -5194,7 +5190,12 @@ function Convert-AdmxValues {
                 $pres = Get-Prop $pv 'presentation'
                 $label = [string](Get-Prop $pres 'label')
                 if (-not $label) { $label = 'Value' }
+                $presId = [string](Get-Prop $pres 'id')
                 $pvId = [string](Get-Prop $pv 'id')
+                $presKeyPart = if ($presId) { $presId } else {
+                    $normLbl = ConvertTo-XName $label
+                    if ($normLbl -and $normLbl -ne 'value') { 'lbl:' + $normLbl } elseif ($pvId) { $pvId } else { 'value' }
+                }
                 $val = $null
                 $vv = Get-Prop $pv 'value'
                 $vvs = @(Get-PropList $pv 'values')
@@ -5220,14 +5221,15 @@ function Convert-AdmxValues {
                     $val = $parts.ToArray() -join '; '
                 }
                 if ($null -ne $val -and "$val" -ne '') {
+                    $pvRowKey = "admx:$defId#$presKeyPart"
                     $pvRow = [pscustomobject]@{
-                        Key      = "admx:$defId#$pvId"
+                        Key      = $pvRowKey
                         Setting  = "$defName$scope :: $label"
                         Value    = $val
                         Category = $cat
                     }
                     if ($nameKeys.Count) {
-                        $pvRow | Add-Member -NotePropertyName ConflictKeys -NotePropertyValue (@("admx:$defId#$pvId") + @($nameKeys | ForEach-Object { '{0}#{1}' -f $_, (ConvertTo-XName $label) }))
+                        $pvRow | Add-Member -NotePropertyName ConflictKeys -NotePropertyValue (@($pvRowKey) + @($nameKeys | ForEach-Object { '{0}#{1}' -f $_, (ConvertTo-XName $label) }))
                         $pvRow | Add-Member -NotePropertyName XChannel -NotePropertyValue 'admx'
                     }
                     [void]$rows.Add($pvRow)
@@ -5300,7 +5302,7 @@ function Resolve-ReusableSettingName {
     try {
         $r = $null
         try {
-            $r = Invoke-Lens -Uri ("beta/deviceManagement/reusablePolicySettings/{0}?`$select=id,displayName,description,settingInstance,settingDefinitionId" -f [uri]::EscapeDataString($Id))
+            $r = Invoke-Lens -Uri ("beta/deviceManagement/reusablePolicySettings/{0}?`$select=id,displayName,description,settingInstance,settingDefinitionId,lastModifiedDateTime,version" -f [uri]::EscapeDataString($Id))
         }
         catch {
             $se = Get-LensServiceError -ErrorRecord $_
@@ -5369,7 +5371,7 @@ function Read-ReusableSettingNames {
     if (-not $todo.Count) { return }
     $urlOf = @{}
     foreach ($id in $todo) {
-        $urlOf[$id] = '/deviceManagement/reusablePolicySettings/' + [uri]::EscapeDataString($id) + '?$select=id,displayName,description,settingInstance,settingDefinitionId'
+        $urlOf[$id] = '/deviceManagement/reusablePolicySettings/' + [uri]::EscapeDataString($id) + '?$select=id,displayName,description,settingInstance,settingDefinitionId,lastModifiedDateTime,version'
     }
     $got = Invoke-LensBatch -Urls @($urlOf.Values) -Activity 'Reusable setting definitions'
     $meta = $script:LastBatchMeta
@@ -6171,6 +6173,105 @@ function Get-LensTenantLicenseEntitlements {
     return $info
 }
 
+function Get-LensReusableSettingsFingerprint {
+    # Deterministic SHA-256 fingerprint of reusablePolicySettings metadata (id -> modified|version)
+    # so incremental cache reuse invalidates Settings Catalog policies when a reusable setting is edited.
+    param($ReusableMeta)
+    if ($null -eq $ReusableMeta) { return '' }
+    $parts = [List[string]]::new()
+    if ($ReusableMeta -is [System.Collections.IDictionary]) {
+        foreach ($k in $ReusableMeta.Keys) {
+            if (-not $k) { continue }
+            $v = $ReusableMeta[$k]
+            if ($v -is [System.Collections.IDictionary] -or $v -is [pscustomobject]) {
+                $mod = Format-GraphDate (Get-Prop $v 'lastModifiedDateTime')
+                $ver = [string](Get-Prop $v 'version')
+                [void]$parts.Add(("{0}|{1}|{2}" -f ([string]$k).ToLowerInvariant(), $mod, $ver))
+            }
+            else {
+                [void]$parts.Add(("{0}|{1}" -f ([string]$k).ToLowerInvariant(), [string]$v))
+            }
+        }
+    }
+    elseif ($ReusableMeta -is [pscustomobject]) {
+        foreach ($pp in @($ReusableMeta.PSObject.Properties)) {
+            if (-not $pp.Name) { continue }
+            [void]$parts.Add(("{0}|{1}" -f $pp.Name.ToLowerInvariant(), [string]$pp.Value))
+        }
+    }
+    else {
+        foreach ($item in @($ReusableMeta)) {
+            if ($null -eq $item) { continue }
+            $id = [string](Get-Prop $item 'id')
+            if (-not $id) { continue }
+            $mod = Format-GraphDate (Get-Prop $item 'lastModifiedDateTime')
+            $ver = [string](Get-Prop $item 'version')
+            [void]$parts.Add(("{0}|{1}|{2}" -f $id.ToLowerInvariant(), $mod, $ver))
+        }
+    }
+    if ($parts.Count -eq 0) { return '' }
+    $joined = ($parts.ToArray() | Sort-Object) -join "`n"
+    $bytes = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($joined))
+    return [System.Convert]::ToHexString($bytes, 0, 8).ToLowerInvariant()
+}
+
+function Test-CanReuseCachedPolicy {
+    # Determines whether a cached policy object can be safely reused during incremental refresh.
+    # Refuses reuse when assignments/settings were unreadable, metadata/assignments/scope tags changed,
+    # script-body exclusion mode changed, or referenced reusablePolicySettings changed.
+    param(
+        [string]$Family,
+        $Raw,
+        $CompactAssignments,
+        [string]$Nav = 'assignments',
+        [switch]$CheckScriptBodies,
+        [switch]$IgnoreEmptyListScopeTags,
+        [bool]$IsIncremental = $true,
+        [hashtable]$PrevPolicyByKey = $null,
+        $CachedPolicy = $null,
+        [bool]$PrevScriptBodiesMatch = $true,
+        [HashSet[string]]$ChangedReusableIds = $null,
+        [bool]$ReusableSettingsChanged = $false
+    )
+    if (-not $IsIncremental -or $null -eq $Raw -or -not (Get-Prop $Raw 'id')) { return $null }
+    if ($CheckScriptBodies -and -not $PrevScriptBodiesMatch) { return $null }
+    $rawId = [string](Get-Prop $Raw 'id')
+    $prev = $CachedPolicy
+    if ($null -eq $prev -and $null -ne $PrevPolicyByKey) {
+        $key = "{0}|{1}" -f $Family, $rawId
+        if (-not $PrevPolicyByKey.ContainsKey($key)) { return $null }
+        $prev = $PrevPolicyByKey[$key]
+    }
+    if ($null -eq $prev) { return $null }
+    if ([bool](Get-Prop $prev 'AssignmentsUnreadable') -or [bool](Get-Prop $prev 'SettingsUnreadable')) { return $null }
+    if ($Raw -is [System.Collections.IDictionary]) {
+        $unr = @($Raw['@intuneLens.unreadable'])
+        if ($unr -contains $Nav -or $unr -contains 'settings' -or $unr -contains 'scheduledActionsForRule') { return $null }
+    }
+    if ($Family -eq 'catalog') {
+        $prevReIds = @(Get-PropList $prev 'ReusableSettingIds' | Where-Object { $_ } | ForEach-Object { [string]$_ })
+        if ($ReusableSettingsChanged -and ($prevReIds.Count -gt 0 -or $null -eq $ChangedReusableIds)) { return $null }
+        if ($null -ne $ChangedReusableIds -and $ChangedReusableIds.Count -gt 0 -and $prevReIds.Count -gt 0) {
+            foreach ($rid in $prevReIds) {
+                if ($ChangedReusableIds.Contains($rid)) { return $null }
+            }
+        }
+    }
+    $curMod = Format-GraphDate (Get-Prop $Raw 'lastModifiedDateTime')
+    $prevMod = [string](Get-Prop $prev 'ModifiedAt')
+    if (-not $curMod -or $curMod -ne $prevMod) { return $null }
+    $curTags = @(Get-PropList $Raw 'roleScopeTagIds' | ForEach-Object { [string]$_ } | Where-Object { $_ } | Select-Object -Unique)
+    $prevTags = @(Get-PropList $prev 'ScopeTags' | ForEach-Object { [string]$_ } | Where-Object { $_ } | Select-Object -Unique)
+    if ($IgnoreEmptyListScopeTags -and $curTags.Count -eq 0 -and $prevTags.Count -gt 0) { $curTags = $prevTags }
+    $curSig = Get-LensPolicyCacheSignature -ModifiedAt $curMod -Assignments $CompactAssignments -ScopeTags $curTags
+    $prevSig = Get-LensPolicyCacheSignature -ModifiedAt $prevMod -Assignments (Get-Prop $prev 'Assignments') -ScopeTags $prevTags
+    if ($curSig -ne $prevSig) { return $null }
+    if ($prev -and $prev.PSObject.Properties['Platforms']) {
+        $prev.Platforms = @(Expand-LensStringList $prev.Platforms | Where-Object { $_ -and $_ -ne 'other' } | Select-Object -Unique)
+    }
+    return $prev
+}
+
 function Get-PolicyCorpus {
     param(
         [string]$TenantKey,
@@ -6200,10 +6301,9 @@ function Get-PolicyCorpus {
     $wantPlatform = { param([string]$Plat) ($targetPlatSet.Count -eq 0) -or (-not $Plat) -or ($Plat -eq 'other') -or $targetPlatSet.Contains($Plat) }
 
     $cacheFile = Get-CorpusCachePath -TenantKey $TenantKey
-    # Cache version 5 and earlier may hold decrypted OMA-URI values: remove those files on every run, even
-    # with -Refresh / -CacheMinutes 0. One parse serves that check and the cache read.
+    # Honor -CacheMinutes 0 by skipping all on-disk policy cache reads (and writes in Save-CorpusCache).
     $cached = $null; $ver = 0
-    if (Test-Path -LiteralPath $cacheFile) {
+    if ($CacheMinutes -gt 0 -and (Test-Path -LiteralPath $cacheFile)) {
         try {
             # ISO dates stay strings, so a cached run's values match a fresh run's
             $cached = ConvertFrom-LensCacheJson -Json ([System.IO.File]::ReadAllText($cacheFile))
@@ -6227,7 +6327,8 @@ function Get-PolicyCorpus {
             $age = [datetime]::UtcNow - $genUtc
             $cachedPartial = [bool](Get-Prop $cached 'isPartial')
             $cachedExclBodies = [bool](Get-Prop $cached 'excludedScriptBodies')
-            if ($ver -eq $script:CorpusCacheVersion -and -not $cachedPartial -and $age.TotalMinutes -lt $CacheMinutes -and ($cachedExclBodies -eq [bool]$script:ExcludeScriptBodies)) {
+            $cloudPcSatisfied = (-not [bool]$script:IncludeCloudPc) -or [bool](Get-Prop $cached 'cloudPcCaptured')
+            if ($ver -eq $script:CorpusCacheVersion -and -not $cachedPartial -and $age.TotalMinutes -lt $CacheMinutes -and ($cachedExclBodies -eq [bool]$script:ExcludeScriptBodies) -and $cloudPcSatisfied) {
                 Reset-LensCorpusCaches
                 Write-Step ("Using cached policy data from {0} ({1:n0} min old; -Refresh to re-pull)" -f $genUtc.ToLocalTime().ToString('HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture), $age.TotalMinutes)
                 $script:ScopeTagNames = @{ '0' = 'Default' }
@@ -6275,9 +6376,9 @@ function Get-PolicyCorpus {
         } catch { Write-Warn2 "Cache unreadable; re-pulling." }
     }
 
-    # Incremental refresh eligibility: prior full cache for the same tenant & cacheVersion exists
+    # Incremental refresh eligibility: prior full cache for the same tenant & cacheVersion exists (skipped when -CacheMinutes 0)
     $prevCache = $null
-    if ($null -ne $cached -and $ver -eq $script:CorpusCacheVersion -and -not [bool](Get-Prop $cached 'isPartial') -and -not $isPartialRequest -and ([string](Get-Prop $cached 'tenant') -ieq $TenantKey)) {
+    if ($CacheMinutes -gt 0 -and $null -ne $cached -and $ver -eq $script:CorpusCacheVersion -and -not [bool](Get-Prop $cached 'isPartial') -and -not $isPartialRequest -and ([string](Get-Prop $cached 'tenant') -ieq $TenantKey)) {
         $prevCache = $cached
     }
     $cached = $null
@@ -6289,10 +6390,44 @@ function Get-PolicyCorpus {
     $prevPolicyByKey = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     $prevAppById = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
     $prevOmaSecretsByPolicyId = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    $prevReusableMeta = ConvertTo-LensIgnoreCaseMap (Get-Prop $prevCache 'reusableSettingsMeta')
+    $prevReusableFp = [string](Get-Prop $prevCache 'reusableSettingsFingerprint')
+    $changedReusableIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $reusableSettingsChanged = $false
     $incReusedPolicies = 0; $incFetchedPolicies = 0; $incReusedApps = 0; $incFetchedApps = 0
     if ($isIncremental) {
+        $anyCachedReusable = ($prevReusableMeta.Count -gt 0 -or [bool]$prevReusableFp)
         foreach ($pp in @($prevCache.policies)) {
-            if ($pp -and $pp.Id -and $pp.Family) { $prevPolicyByKey[("{0}|{1}" -f $pp.Family, $pp.Id)] = $pp }
+            if ($pp -and $pp.Id -and $pp.Family) {
+                $prevPolicyByKey[("{0}|{1}" -f $pp.Family, $pp.Id)] = $pp
+                if ($pp.Family -eq 'catalog' -and @(Get-PropList $pp 'ReusableSettingIds').Count -gt 0) { $anyCachedReusable = $true }
+            }
+        }
+        if ($anyCachedReusable) {
+            try {
+                $curReMap = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+                foreach ($rs in @(Get-LensPaged -Uri 'beta/deviceManagement/reusablePolicySettings?$select=id,lastModifiedDateTime,version')) {
+                    $rid = [string](Get-Prop $rs 'id')
+                    if (-not $rid) { continue }
+                    $curReMap[$rid] = ("{0}|{1}" -f (Format-GraphDate (Get-Prop $rs 'lastModifiedDateTime')), [string](Get-Prop $rs 'version'))
+                }
+                foreach ($rid in $prevReusableMeta.Keys) {
+                    if (-not $curReMap.ContainsKey($rid) -or $curReMap[$rid] -cne $prevReusableMeta[$rid]) {
+                        [void]$changedReusableIds.Add([string]$rid)
+                    }
+                }
+                foreach ($rid in $curReMap.Keys) {
+                    if (-not $prevReusableMeta.ContainsKey($rid)) { [void]$changedReusableIds.Add([string]$rid) }
+                }
+                $curReFp = Get-LensReusableSettingsFingerprint -ReusableMeta $curReMap
+                if ($changedReusableIds.Count -gt 0 -or ($prevReusableFp -and $curReFp -cne $prevReusableFp)) {
+                    $reusableSettingsChanged = $true
+                }
+            }
+            catch {
+                $reusableSettingsChanged = $true
+                $changedReusableIds = $null
+            }
         }
         foreach ($pa in @($prevCache.apps)) {
             if ($pa -and $pa.Id) { $prevAppById[[string]$pa.Id] = $pa }
@@ -6404,28 +6539,12 @@ function Get-PolicyCorpus {
         }
     }
 
-    function Test-CanReuseCachedPolicy {
+    function Test-CorpusPolicyReuse {
         param([string]$Family, $Raw, $CompactAssignments, [string]$Nav = 'assignments', [switch]$CheckScriptBodies, [switch]$IgnoreEmptyListScopeTags)
-        if (-not $isIncremental -or $null -eq $Raw -or -not $Raw['id']) { return $null }
-        if ($CheckScriptBodies -and -not $prevScriptBodiesMatch) { return $null }
-        $key = "{0}|{1}" -f $Family, $Raw['id']
-        if (-not $prevPolicyByKey.ContainsKey($key)) { return $null }
-        $prev = $prevPolicyByKey[$key]
-        if ([bool](Get-Prop $prev 'AssignmentsUnreadable')) { return $null }
-        if ($Raw -is [System.Collections.IDictionary] -and @($Raw['@intuneLens.unreadable']) -contains $Nav) { return $null }
-        $curMod = Format-GraphDate (Get-Prop $Raw 'lastModifiedDateTime')
-        $prevMod = [string](Get-Prop $prev 'ModifiedAt')
-        if (-not $curMod -or $curMod -ne $prevMod) { return $null }
-        $curTags = @(Get-PropList $Raw 'roleScopeTagIds' | ForEach-Object { [string]$_ } | Where-Object { $_ } | Select-Object -Unique)
-        $prevTags = @(Get-PropList $prev 'ScopeTags' | ForEach-Object { [string]$_ } | Where-Object { $_ } | Select-Object -Unique)
-        if ($IgnoreEmptyListScopeTags -and $curTags.Count -eq 0 -and $prevTags.Count -gt 0) { $curTags = $prevTags }
-        $curSig = Get-LensPolicyCacheSignature -ModifiedAt $curMod -Assignments $CompactAssignments -ScopeTags $curTags
-        $prevSig = Get-LensPolicyCacheSignature -ModifiedAt $prevMod -Assignments (Get-Prop $prev 'Assignments') -ScopeTags $prevTags
-        if ($curSig -ne $prevSig) { return $null }
-        if ($prev -and $prev.PSObject.Properties['Platforms']) {
-            $prev.Platforms = @(Expand-LensStringList $prev.Platforms | Where-Object { $_ -and $_ -ne 'other' } | Select-Object -Unique)
-        }
-        return $prev
+        return (Test-CanReuseCachedPolicy -Family $Family -Raw $Raw -CompactAssignments $CompactAssignments -Nav $Nav `
+            -CheckScriptBodies:$CheckScriptBodies -IgnoreEmptyListScopeTags:$IgnoreEmptyListScopeTags `
+            -IsIncremental $isIncremental -PrevPolicyByKey $prevPolicyByKey -PrevScriptBodiesMatch $prevScriptBodiesMatch `
+            -ChangedReusableIds $changedReusableIds -ReusableSettingsChanged $reusableSettingsChanged)
     }
 
     function Get-PolicyMeta {
@@ -6463,8 +6582,9 @@ function Get-PolicyCorpus {
             ScopeTags   = @(Get-PropList $Raw 'roleScopeTagIds' | ForEach-Object { [string]$_ } | Where-Object { $_ } | Select-Object -Unique)
             Assignments = @($Assignments | Where-Object { $null -ne $_ })
             Settings    = @($Settings | Where-Object { $null -ne $_ })
-            # assignments that could not be READ are unknown, never 'not assigned'
+            # assignments/settings that could not be READ are unknown, never silently cached as empty
             AssignmentsUnreadable = ($Raw -is [System.Collections.IDictionary] -and @($Raw['@intuneLens.unreadable']) -contains $Nav)
+            SettingsUnreadable    = ($Raw -is [System.Collections.IDictionary] -and ((@($Raw['@intuneLens.unreadable']) -contains 'settings') -or (@($Raw['@intuneLens.unreadable']) -contains 'scheduledActionsForRule')))
         }
         foreach ($k in $Extra.Keys) { $o[$k] = $Extra[$k] }
         $o['Platforms'] = @(Expand-LensStringList $o['Platforms'] | Where-Object { $_ -and $_ -ne 'other' } | Select-Object -Unique)
@@ -6560,6 +6680,9 @@ function Get-PolicyCorpus {
         else {
             try { $detail = Invoke-Lens -Uri ("{0}/{1}" -f $BaseUri, $id) } catch {
                 [void]$warnings.Add(("Could not fetch script body for '{0}': {1}" -f (Get-Prop $Item 'displayName'), (Format-LensError $_ -Url ("{0}/{1}" -f $BaseUri, $id))))
+                if ($Item -is [System.Collections.IDictionary]) {
+                    $Item['@intuneLens.unreadable'] = @(@($Item['@intuneLens.unreadable']) + @('settings') | Where-Object { $_ } | Select-Object -Unique)
+                }
                 return , @()
             }
         }
@@ -6593,7 +6716,7 @@ function Get-PolicyCorpus {
         $pid0 = [string]$p['id']
         $asg = @(ConvertTo-CompactAssignments -Assignments $p['assignments'])
         $cfgAsgById[$pid0] = $asg
-        $reused = Test-CanReuseCachedPolicy -Family 'catalog' -Raw $p -CompactAssignments $asg
+        $reused = Test-CorpusPolicyReuse -Family 'catalog' -Raw $p -CompactAssignments $asg
         if ($null -ne $reused) {
             [void]$policies.Add($reused)
             $incReusedPolicies++
@@ -6621,6 +6744,7 @@ function Get-PolicyCorpus {
     $cfgIds = @($cfgFetchList | ForEach-Object { [string]$_['id'] })
     $lite = $(if ($cfgIds.Count) { Get-LensBatchedCollections -Urls @($cfgIds | ForEach-Object { $liteUrl -f $_ }) -Activity 'Settings Catalog settings' } else { @{} })
     $defIdsOf = @{}
+    $reusableIdsOf = @{}
     $allDefIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $allReusableIds = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($id in $cfgIds) {
@@ -6628,7 +6752,9 @@ function Get-PolicyCorpus {
         if (-not $lite.ContainsKey($u) -or (Test-LensBatchError $lite[$u])) { continue }
         $defIdsOf[$id] = Get-CatalogDefinitionIds -SettingItems $lite[$u]
         $allDefIds.UnionWith($defIdsOf[$id])
-        $allReusableIds.UnionWith((Get-CatalogReusableSettingIds -SettingItems $lite[$u]))
+        $polReIds = Get-CatalogReusableSettingIds -SettingItems $lite[$u]
+        if ($polReIds.Count -gt 0) { $reusableIdsOf[$id] = [string[]]@($polReIds) }
+        $allReusableIds.UnionWith($polReIds)
     }
     # Fetch full reusablePolicySettings objects FIRST so nested settingDefinitionIds enter $allDefIds before Read-CatalogDefinitions
     if ($allReusableIds.Count -gt 0) {
@@ -6637,6 +6763,11 @@ function Get-PolicyCorpus {
     }
     Read-CatalogDefinitions -Ids ([string[]]@($allDefIds))
     $needExpanded = @(foreach ($id in $cfgIds) {
+            $u = $liteUrl -f $id
+            if ($lite.ContainsKey($u) -and (Test-LensBatchError $lite[$u])) {
+                $be = $lite[$u]
+                if ([bool](Get-Prop $be 'Transient') -or [int](Get-Prop $be 'Status') -in @(401, 403, 404, 429, 503)) { continue }
+            }
             $ok = $defIdsOf.ContainsKey($id)
             if ($ok) { foreach ($d in $defIdsOf[$id]) { if ($null -eq $script:CatalogDefinitionCache[$d]) { $ok = $false; break } } }
             if (-not $ok) { $settingsUrl -f $id }
@@ -6665,26 +6796,34 @@ function Get-PolicyCorpus {
         Write-LensProgress -Id 3 -Activity 'Fetching settings (Settings Catalog & Endpoint Security)' -Done $n -Total $cfgFetchList.Count -Item $pname
         $rows = @()
         $settings = @()
+        $pidStr = [string]$p['id']
         try {
-            $liteKey = $liteUrl -f $p['id']
-            if ($defIdsOf.ContainsKey([string]$p['id']) -and -not $expandedSet.Contains(($settingsUrl -f $p['id']))) {
+            $liteKey = $liteUrl -f $pidStr
+            if ($defIdsOf.ContainsKey($pidStr) -and -not $expandedSet.Contains(($settingsUrl -f $pidStr))) {
                 $settings = $lite[$liteKey]
                 $rows = Convert-CatalogSettings -SettingItems $settings -CategoryMap $catMap -Definitions $script:CatalogDefinitionCache
             }
+            elseif ($lite.ContainsKey($liteKey) -and (Test-LensBatchError $lite[$liteKey]) -and -not $expandedSet.Contains(($settingsUrl -f $pidStr))) {
+                $null = Get-LensCollection -Prefetched $lite -Url $liteKey
+            }
             else {
-                $settings = Get-LensCollection -Prefetched $prefetched -Url ($settingsUrl -f $p['id'])
+                $settings = Get-LensCollection -Prefetched $prefetched -Url ($settingsUrl -f $pidStr)
+                $polRe2 = Get-CatalogReusableSettingIds -SettingItems $settings
+                if ($polRe2.Count -gt 0) { $reusableIdsOf[$pidStr] = [string[]]@($polRe2) }
                 $rows = Convert-CatalogSettings -SettingItems $settings -CategoryMap $catMap -Definitions $script:CatalogDefinitionCache
             }
         } catch {
-            [void]$warnings.Add("Could not fetch settings for '$pname': $(Format-LensError $_ -Url ($settingsUrl -f $p['id']))")
+            [void]$warnings.Add("Could not fetch settings for '$pname': $(Format-LensError $_ -Url ($settingsUrl -f $pidStr))")
             $p['@intuneLens.unreadable'] = @(@($p['@intuneLens.unreadable']) + @('settings') | Where-Object { $_ } | Select-Object -Unique)
         }
         $tref = $p['templateReference']
         $detail = ''
         if ($tref) { $detail = [string](Get-Prop $tref 'templateDisplayName') }
         $fl = Get-FamilyLabel -Family 'catalog' -Raw $p -TemplateMap $templateMap
-        Add-CorpusPolicy -Family 'catalog' -FamilyLabel $fl -Platform (Get-PolicyPlatformTag -Family 'catalog' -Raw $p) -Raw $p -Assignments $cfgAsgById[[string]$p['id']] -Settings $rows -Detail $detail `
-            -Extra @{ Platforms = @(Get-PolicyPlatformList -Family 'catalog' -Raw $p) }
+        $extraCfg = @{ Platforms = @(Get-PolicyPlatformList -Family 'catalog' -Raw $p) }
+        if ($reusableIdsOf.ContainsKey($pidStr)) { $extraCfg['ReusableSettingIds'] = $reusableIdsOf[$pidStr] }
+        Add-CorpusPolicy -Family 'catalog' -FamilyLabel $fl -Platform (Get-PolicyPlatformTag -Family 'catalog' -Raw $p) -Raw $p -Assignments $cfgAsgById[$pidStr] -Settings $rows -Detail $detail `
+            -Extra $extraCfg
     }
     Complete-LensProgress -Id 3
 
@@ -6700,7 +6839,7 @@ function Get-PolicyCorpus {
         $pid0 = [string]$p['id']
         $asg = @(ConvertTo-CompactAssignments -Assignments $p['assignments'])
         $legacyAsgById[$pid0] = $asg
-        $reused = Test-CanReuseCachedPolicy -Family 'legacy' -Raw $p -CompactAssignments $asg
+        $reused = Test-CorpusPolicyReuse -Family 'legacy' -Raw $p -CompactAssignments $asg
         if ($null -ne $reused) {
             [void]$policies.Add($reused)
             $reusedLegacyById[$pid0] = $reused
@@ -6881,7 +7020,7 @@ function Get-PolicyCorpus {
             $pid0 = [string]$p['id']
             $asg = @(ConvertTo-CompactAssignments -Assignments $p['assignments'])
             $admxAsgById[$pid0] = $asg
-            $reused = Test-CanReuseCachedPolicy -Family 'admx' -Raw $p -CompactAssignments $asg
+            $reused = Test-CorpusPolicyReuse -Family 'admx' -Raw $p -CompactAssignments $asg
             if ($null -ne $reused) {
                 [void]$policies.Add($reused)
                 $incReusedPolicies++
@@ -6959,10 +7098,12 @@ function Get-PolicyCorpus {
                     if ($read.Problems.Count) {
                         $gap = $read.Problems -join '; '
                         [void]$warnings.Add("Some ADMX values of '$pname' could not be read: $gap")
+                        $p['@intuneLens.unreadable'] = @(@($p['@intuneLens.unreadable']) + @('settings') | Where-Object { $_ } | Select-Object -Unique)
                     }
                 }
             } catch {
                 [void]$warnings.Add("Could not fetch ADMX values for '$pname': $(Format-LensError $_ -Url ($valuesUrl -f $p['id']))")
+                $p['@intuneLens.unreadable'] = @(@($p['@intuneLens.unreadable']) + @('settings') | Where-Object { $_ } | Select-Object -Unique)
             }
             Add-CorpusPolicy -Family 'admx' -FamilyLabel 'Administrative Templates (ADMX)' -Platform 'windows' -Raw $p -Assignments $admxAsgById[[string]$p['id']] -Settings $rows
         }
@@ -7006,7 +7147,7 @@ function Get-PolicyCorpus {
             $p['@intuneLens.unreadable'] = @('assignments')
         }
         $intentAsgById[$pid0] = $asg
-        $reused = Test-CanReuseCachedPolicy -Family 'intent' -Raw $p -CompactAssignments $asg
+        $reused = Test-CorpusPolicyReuse -Family 'intent' -Raw $p -CompactAssignments $asg
         if ($null -ne $reused) {
             [void]$policies.Add($reused)
             $incReusedPolicies++
@@ -7062,6 +7203,7 @@ function Get-PolicyCorpus {
             $rows = Convert-IntentSettings -Settings $isettings -DefMap $defMap
         } catch {
             [void]$warnings.Add("Could not fetch settings for intent '$pname': $(Format-LensError $_ -Url ($intentSettingsUrl -f $pid0))")
+            $p['@intuneLens.unreadable'] = @(@($p['@intuneLens.unreadable']) + @('settings') | Where-Object { $_ } | Select-Object -Unique)
         }
         $tlabel = $(if ($tid -and $templateMap.ContainsKey($tid)) { [string]$templateMap[$tid] } else { '' })
         Add-CorpusPolicy -Family 'intent' -FamilyLabel (Get-FamilyLabel -Family 'intent' -Raw $p -TemplateMap $templateMap) `
@@ -7147,7 +7289,7 @@ function Get-PolicyCorpus {
                 $pid0 = [string]$p['id']
                 $asg = @(ConvertTo-CompactAssignments -Assignments $p['assignments'])
                 $cpAsgById[$pid0] = $asg
-                $reused = Test-CanReuseCachedPolicy -Family 'compliance' -Raw $p -CompactAssignments $asg
+                $reused = Test-CorpusPolicyReuse -Family 'compliance' -Raw $p -CompactAssignments $asg
                 if ($null -ne $reused) {
                     [void]$policies.Add($reused)
                     $incReusedPolicies++
@@ -7176,7 +7318,7 @@ function Get-PolicyCorpus {
                 $incFetchedPolicies++
                 $pid0 = [string]$p['id']
                 $acts = @()
-                $rows = @(Get-CatalogFamilyRows -Prefetched $prefetched -Url $cpSettingsUrl -Item $p -What 'compliance policy')
+                $rows = @(Get-CatalogFamilyRows -Prefetched $prefetched -Url $cpSettingsUrl -Item $p -What 'compliance policy' -MarkUnreadable)
                 try {
                     $acts = Get-LensCollection -Prefetched $prefetched -Url ($cpActionsUrl -f $pid0)
                     $rows += @(Convert-ComplianceActions -Rules $acts -PolicyId $pid0)
@@ -7286,7 +7428,7 @@ function Get-PolicyCorpus {
             }
             $itemPlatById[$pid0] = $itemPlat
             $itemLabelById[$pid0] = $itemLabel
-            $reused = Test-CanReuseCachedPolicy -Family 'extra' -Raw $p -CompactAssignments $asgCompact -CheckScriptBodies:([bool]$src.HasBody)
+            $reused = Test-CorpusPolicyReuse -Family 'extra' -Raw $p -CompactAssignments $asgCompact -CheckScriptBodies:([bool]$src.HasBody)
             if ($null -ne $reused) {
                 [void]$policies.Add($reused)
                 $incReusedPolicies++
@@ -7356,7 +7498,7 @@ function Get-PolicyCorpus {
             $pid0 = [string]$p['id']
             $asg = @(ConvertTo-CompactAssignments -Assignments $p['assignments'])
             $hsAsgById[$pid0] = $asg
-            $reused = Test-CanReuseCachedPolicy -Family 'remediation' -Raw $p -CompactAssignments $asg -CheckScriptBodies -IgnoreEmptyListScopeTags
+            $reused = Test-CorpusPolicyReuse -Family 'remediation' -Raw $p -CompactAssignments $asg -CheckScriptBodies -IgnoreEmptyListScopeTags
             if ($null -ne $reused) {
                 [void]$policies.Add($reused)
                 $incReusedPolicies++
@@ -7718,7 +7860,7 @@ function Get-PolicyCorpus {
                 $pid0 = [string]$p['id']
                 $asg = @(ConvertTo-CompactAssignments -Assignments $p['assignments'])
                 $mcfgAsgById[$pid0] = $asg
-                $reused = Test-CanReuseCachedPolicy -Family 'appconfig-mam' -Raw $p -CompactAssignments $asg
+                $reused = Test-CorpusPolicyReuse -Family 'appconfig-mam' -Raw $p -CompactAssignments $asg
                 if ($null -ne $reused) {
                     [void]$policies.Add($reused)
                     $incReusedPolicies++
@@ -7904,6 +8046,7 @@ function Get-PolicyCorpus {
     # A collection the tenant does not serve (licence, connector, permission) is skipped.
     $licInfo = Get-LensTenantLicenseEntitlements
     $w365SkipLogged = $false
+    $cloudPcCaptured = $false
     $assignedItems = [List[object]]::new()
     if (-not (& $skipWorkload 'TenantItems')) {
         Write-Step "Pulling group-assigned tenant items (branding, terms, enrollment types, Windows 365, e-books ...)"
@@ -7951,6 +8094,7 @@ function Get-PolicyCorpus {
                     Add-RunLog -Level warn -Source 'Corpus' -Message ("{0} not read for the device view: {1}" -f $src.Label, (Format-LensError $firstErr -Url $src.Uri)); continue
                 }
             }
+            if ($src.Uri -like 'beta/deviceManagement/virtualEndpoint/*') { $cloudPcCaptured = $true }
             foreach ($p in $items) {
                 if ($p -isnot [System.Collections.IDictionary] -or -not $p['id']) { continue }
                 $rawAsg = @(Get-PropList $p $nav)
@@ -8029,7 +8173,7 @@ function Get-PolicyCorpus {
             $pid0 = [string]$p['id']
             $asg = @(ConvertTo-CompactAssignments -Assignments $p['assignments'])
             $invAsgById[$pid0] = $asg
-            $reused = Test-CanReuseCachedPolicy -Family 'catalog' -Raw $p -CompactAssignments $asg
+            $reused = Test-CorpusPolicyReuse -Family 'catalog' -Raw $p -CompactAssignments $asg
             if ($null -ne $reused) {
                 [void]$policies.Add($reused)
                 $incReusedPolicies++
@@ -8051,7 +8195,7 @@ function Get-PolicyCorpus {
         if ($invFetchList.Count) { Write-Step ("Pulling Properties catalog policies ({0})" -f $invFetchList.Count) }
         foreach ($p in $invFetchList) {
             $incFetchedPolicies++
-            $rows = @(Get-CatalogFamilyRows -Prefetched $prefetched -Url $invSettingsUrl -Item $p -What 'Properties catalog policy')
+            $rows = @(Get-CatalogFamilyRows -Prefetched $prefetched -Url $invSettingsUrl -Item $p -What 'Properties catalog policy' -MarkUnreadable)
             Add-CorpusPolicy -Family 'catalog' -FamilyLabel 'Properties catalog (inventory)' -Platform (Get-PolicyPlatformTag -Family 'catalog' -Raw $p) -Raw $p -Assignments $invAsgById[[string]$p['id']] -Settings $rows `
                 -Extra @{ Platforms = @(Get-PolicyPlatformList -Family 'catalog' -Raw $p) }
         }
@@ -8126,14 +8270,32 @@ function Get-PolicyCorpus {
         if ($seenCorpusLog.Add($sig)) { [void]$corpusLogEntries.Add($le) }
     }
 
+    $reusableMetaOut = [ordered]@{}
+    if ($isIncremental) {
+        foreach ($rk in $prevReusableMeta.Keys) {
+            if (-not ($changedReusableIds -and $changedReusableIds.Contains($rk))) {
+                $reusableMetaOut[[string]$rk] = [string]$prevReusableMeta[$rk]
+            }
+        }
+    }
+    foreach ($rk in @($script:ReusableSettingObjects.Keys)) {
+        $ro = $script:ReusableSettingObjects[$rk]
+        if ($null -eq $ro) { continue }
+        $reusableMetaOut[[string]$rk] = ("{0}|{1}" -f (Format-GraphDate (Get-Prop $ro 'lastModifiedDateTime')), [string](Get-Prop $ro 'version'))
+    }
+    $reusableFpOut = Get-LensReusableSettingsFingerprint -ReusableMeta $reusableMetaOut
+
     $corpus = [pscustomobject]@{
-        cacheVersion              = $script:CorpusCacheVersion
-        generated                 = (Get-Date).ToString('o')
-        tenant                    = $TenantKey
-        isPartial                 = [bool]$isPartialRequest
-        excludedScriptBodies      = [bool]$script:ExcludeScriptBodies
-        conditionalAccessCaptured = [bool]$conditionalAccessCaptured
-        policies                  = $policies.ToArray()
+        cacheVersion                = $script:CorpusCacheVersion
+        generated                   = (Get-Date).ToString('o')
+        tenant                      = $TenantKey
+        isPartial                   = [bool]$isPartialRequest
+        excludedScriptBodies        = [bool]$script:ExcludeScriptBodies
+        conditionalAccessCaptured   = [bool]$conditionalAccessCaptured
+        cloudPcCaptured             = [bool]$cloudPcCaptured
+        reusableSettingsMeta        = [pscustomobject]$reusableMetaOut
+        reusableSettingsFingerprint = $reusableFpOut
+        policies                    = $policies.ToArray()
         apps                      = $appObjs.ToArray()
         assignedItems             = $assignedItems.ToArray()   # group-assigned tenant items, evaluated per device
         filters                   = $filters
@@ -10360,6 +10522,7 @@ function Find-LensDeviceRow {
 $script:ScriptCollections = @{
     'Platform Script (PowerShell)'  = 'deviceManagementScripts'
     'Platform Script (macOS shell)' = 'deviceShellScripts'
+    'Platform Script (Linux shell)' = 'deviceShellScripts'
     'Custom Attribute (macOS)'      = 'deviceCustomAttributeShellScripts'
 }
 
@@ -11078,7 +11241,19 @@ function Get-DeviceStateSettings {
             $bits = @()
             if ($err) { $bits += "error code $err" }
             $desc = [string](Get-Prop $x 'errorDescription'); if ($desc) { $bits += (Limit-LensText $desc 300) }
-            $cur = [string](Get-Prop $x 'currentValue'); if ($cur) { $bits += ("current value: {0}" -f (Limit-LensText $cur 200)) }
+            $cur = [string](Get-Prop $x 'currentValue')
+            if ($cur) {
+                $curSafe = if ([bool]$script:RedactSecrets) {
+                    $script:OmaRedactedPlaceholder
+                }
+                elseif ((Test-LensSecretName $name) -or $name -match '(?i)oma.?uri') {
+                    '(secret - not shown)'
+                }
+                else {
+                    Limit-LensText (Protect-LensCommandLine -Text (Protect-LensScriptBody -Text $cur)) 200
+                }
+                $bits += ("current value: {0}" -f $curSafe)
+            }
             $stText = ConvertTo-StateText $state
             $detailText = ($bits -join ' · ')
             if ($seen.Add(("{0}|{1}|{2}" -f $name, $stText, $detailText))) {
@@ -11507,11 +11682,6 @@ function Get-CoManagementInfo {
     if ($intune.Count) { $bits += ("Intune manages {0}" -f ($intune -join ', ')) }
     if ($configMgr.Count) { $bits += ("Configuration Manager manages {0} (Intune policies for these do not take over until the workload is switched to Intune)" -f ($configMgr -join ', ')) }
     return [pscustomobject]@{ Text = ($bits -join ' · '); IsCoManaged = $true; ConfigMgrWorkloads = $cmMap }
-}
-
-function Get-CoManagementText {
-    param($ManagedDevice)
-    return (Get-CoManagementInfo -ManagedDevice $ManagedDevice).Text
 }
 
 function Get-PolicyArea {
@@ -13223,11 +13393,13 @@ function Resolve-DeviceResultant {
         }
     }
 
-    # Optional Conditional Access evaluation (when $Corpus.conditionalAccessPolicies is populated)
+    # Optional Conditional Access evaluation (gated on -IncludeConditionalAccess even if cached CA policies exist)
     $caResults = @()
-    $caPolicies = @(Get-PropList $Corpus 'conditionalAccessPolicies' | Where-Object { $null -ne $_ })
-    if ($caPolicies.Count -gt 0) {
-        $caResults = @(Resolve-DeviceConditionalAccess -Policies $caPolicies -ManagedDevice $md -Ctx $ctx -DevicePlatform $devPlatform -PolicyResults $policyResults -AppProtectionText ([string]$reportedDetail.AppProtection))
+    if ([bool]$script:IncludeConditionalAccess) {
+        $caPolicies = @(Get-PropList $Corpus 'conditionalAccessPolicies' | Where-Object { $null -ne $_ })
+        if ($caPolicies.Count -gt 0) {
+            $caResults = @(Resolve-DeviceConditionalAccess -Policies $caPolicies -ManagedDevice $md -Ctx $ctx -DevicePlatform $devPlatform -PolicyResults $policyResults -AppProtectionText ([string]$reportedDetail.AppProtection))
+        }
     }
 
     $applied = @($policyResults | Where-Object { $_.Status -eq 'Applies' })
@@ -13804,6 +13976,7 @@ function Redact-LensSnapshotDevices {
 
     foreach ($d in @($Devices | Where-Object { $null -ne $_ })) {
         $scrubbedPolConflictKeys = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $scrubbedScriptValues = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
         $scrubbedAny = $false
 
         foreach ($part in @('Settings', 'Shadow')) {
@@ -13850,10 +14023,52 @@ function Redact-LensSnapshotDevices {
                 elseif ($vStr -and ((Get-Prop $s 'Category') -eq 'Script body' -or $k0 -match $script:ScriptBodyKeyPattern)) {
                     $cleanScript = Protect-LensScriptBody -Text $vStr
                     if ($cleanScript -cne $vStr) {
+                        $scrubbedAny = $true
                         $s | Add-Member -NotePropertyName Value -NotePropertyValue $cleanScript -Force
                         if ($s.PSObject.Properties['CompareValue']) { $s.CompareValue = $cleanScript }
+                        if ($pid0) {
+                            foreach ($ck in @(@($k0) + @(Get-PropList $s 'ConflictKeys') | Where-Object { $_ })) {
+                                $scrubbedScriptValues[("{0}|{1}" -f $pid0, $ck)] = $cleanScript
+                            }
+                        }
                     }
                 }
+            }
+        }
+
+        # Scrub policy-level SettingStatus[].Detail (currentValue) and historical Reported / ReportedDetail script output
+        foreach ($p in @(Get-PropList $d 'Policies')) {
+            if ($null -eq $p) { continue }
+            foreach ($ss in @(Get-PropList $p 'SettingStatus')) {
+                if ($null -eq $ss) { continue }
+                $det = [string](Get-Prop $ss 'Detail')
+                if (-not $det) { continue }
+                $cleanDet = [regex]::Replace($det, '(?i)(current value:\s*).+$', ('$1' + $script:OmaRedactedPlaceholder))
+                $cleanDet = Protect-LensCommandLine -Text (Protect-LensScriptBody -Text $cleanDet)
+                if ($cleanDet -cne $det) { $ss | Add-Member -NotePropertyName Detail -NotePropertyValue $cleanDet -Force }
+            }
+            $repTxt = [string](Get-Prop $p 'Reported')
+            if ($repTxt) {
+                $cleanRep = if ([bool]$script:ExcludeScriptBodies -and $repTxt -match '(?s)\s*·\s*(?:output|value)\s*:') {
+                    Get-LensReportedSummary $repTxt
+                }
+                else {
+                    Protect-LensCommandLine -Text (Protect-LensScriptBody -Text $repTxt)
+                }
+                if ($cleanRep -cne $repTxt) { $p | Add-Member -NotePropertyName Reported -NotePropertyValue $cleanRep -Force }
+            }
+            foreach ($rd in @(Get-PropList $p 'ReportedDetail')) {
+                if ($null -eq $rd) { continue }
+                $rdLbl = [string](Get-Prop $rd 'Label')
+                $rdVal = [string](Get-Prop $rd 'Value')
+                if (-not $rdVal) { continue }
+                $cleanRd = if ([bool]$script:ExcludeScriptBodies -and $rdLbl -in @('Result message', 'Reported value')) {
+                    '[Script output excluded by -ExcludeScriptBodies]'
+                }
+                else {
+                    Protect-LensCommandLine -Text (Protect-LensScriptBody -Text $rdVal)
+                }
+                if ($cleanRd -cne $rdVal) { $rd | Add-Member -NotePropertyName Value -NotePropertyValue $cleanRd -Force }
             }
         }
 
@@ -13872,6 +14087,29 @@ function Redact-LensSnapshotDevices {
                 elseif ($lbl -in @('Install script (PowerShell)', 'Uninstall script (PowerShell)', 'Detection rules', 'Requirement rules')) {
                     $cleanInfo = Protect-LensScriptBody -Text (Protect-LensCommandLine -Text $iv)
                     if ($cleanInfo -cne $iv) { $infoRow | Add-Member -NotePropertyName Value -NotePropertyValue $cleanInfo -Force }
+                }
+            }
+        }
+
+        # Always scrub any script/command secrets inside Conflicts[].Sources[].Value even when no OMA-URI row was redacted
+        foreach ($c in @(Get-PropList $d 'Conflicts')) {
+            if ($null -eq $c) { continue }
+            $ck0 = [string](Get-Prop $c 'Key')
+            foreach ($src in @(Get-PropList $c 'Sources')) {
+                if ($null -eq $src) { continue }
+                $spid0 = [string](Get-Prop $src 'PolicyId')
+                $sv0 = [string](Get-Prop $src 'Value')
+                $sig0 = "{0}|{1}" -f $spid0, $ck0
+                if ($scrubbedScriptValues.ContainsKey($sig0)) {
+                    $src | Add-Member -NotePropertyName Value -NotePropertyValue $scrubbedScriptValues[$sig0] -Force
+                    $scrubbedAny = $true
+                }
+                elseif ($sv0) {
+                    $cleanSv = Protect-LensScriptBody -Text $sv0
+                    if ($cleanSv -cne $sv0) {
+                        $src | Add-Member -NotePropertyName Value -NotePropertyValue $cleanSv -Force
+                        $scrubbedAny = $true
+                    }
                 }
             }
         }
@@ -14695,8 +14933,19 @@ function Resolve-BaselineDrift {
 function Get-LensSnapshotSource($Header, $Warnings) {
     # Project only known metadata. Never carry input paths, raw data or an arbitrary portal URL.
     $meta = [ordered]@{}
-    foreach ($field in 'tenant','tenantName','tenantDomain','account','environment','version','generated','generatedIso','utcOffset') {
+    foreach ($field in 'tenant','tenantName','tenantDomain','account','environment','version','generated','generatedIso','utcOffset','query','mode','scope') {
         $meta[$field] = [string](Get-Prop $Header $field)
+    }
+    $simVal = Get-Prop $Header 'simulation'
+    if ($null -ne $simVal) { $meta['simulation'] = $simVal }
+    $driftVal = Get-Prop $Header 'driftSummary'
+    if ($null -ne $driftVal) {
+        $safeDrift = [ordered]@{}
+        foreach ($df in 'baselineDevice','baselineGenerated','totalDevices','driftedDevices','compliantDevices','hasDrift','totalChanges','devices') {
+            $dv = Get-Prop $driftVal $df
+            if ($null -ne $dv) { $safeDrift[$df] = $dv }
+        }
+        if ($safeDrift.Count -gt 0) { $meta['driftSummary'] = [pscustomobject]$safeDrift }
     }
     if ($script:LLMAnonymize) {
         foreach ($field in 'tenant','tenantName','tenantDomain','account') {
@@ -14957,6 +15206,7 @@ function Resolve-FromJsonResults {
     $script:TenantDomain = ''
     $script:RunLog.Clear()
     $script:DecryptedOmaSettings.Clear()
+    $script:LLMPrivateNames.Clear()
     $allRedacted = $true
     $seenWarn = [HashSet[string]]::new([StringComparer]::Ordinal)
     $omaKeySet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -15064,6 +15314,7 @@ function Resolve-CompareResults {
     $pathList = @(Get-LensSnapshotPaths $Paths)
     if ($pathList.Count -ne 2) { throw "-Compare requires exactly two JSON or Intune Lens HTML files (got $($pathList.Count))." }
     $Paths = $pathList
+    $script:LLMPrivateNames.Clear()
     $sA = Import-LensJsonSnapshot -Path $Paths[0]
     $sB = Import-LensJsonSnapshot -Path $Paths[1]
     if ($sA.Devices.Count -eq 0) { throw "Snapshot '$($Paths[0])' contains no devices." }
@@ -15373,6 +15624,11 @@ function New-LensMarkdown {
     }
     foreach ($n in $script:LLMPrivateNames) { Add-LensIdentity $n '[tenant]' }
     foreach ($n in $Data.tenant, $Data.tenantDomain, $Data.tenantName, $Data.account) { Add-LensIdentity $n '[tenant]' }
+    foreach ($sr in @(Get-PropList $Data 'sourceReports')) {
+        foreach ($field in 'tenant','tenantDomain','tenantName','account') {
+            Add-LensIdentity (Get-Prop $sr $field) '[tenant]'
+        }
+    }
     for ($i = 0; $i -lt $devices.Count; $i++) {
         $g = $devices[$i].Device
         foreach ($n in $g.DeviceName, ($g.DeviceName -replace ' \(.*$',''), $g.SerialNumber, $g.EntraDeviceId, $g.IntuneDeviceId) {
@@ -15475,7 +15731,19 @@ function New-LensMarkdown {
             foreach ($t in $p.AssignmentDetail) { $lines.Add("- $(Get-LensTarget $t)") }
             if (!$p.AssignmentDetail -and $p.Assignment) { $lines.Add("- $($p.Assignment)") }
             foreach ($t in $p.TargetApps) { $lines.Add("- Target app $($t.Name ?? $t.AppId)") }
-            foreach ($r in $p.SettingStatus) { $lines.Add("- Reported $($r.Setting) = $($r.Status) $($r.Detail)") }
+            foreach ($r in $p.SettingStatus) {
+                $rDet = [string]$r.Detail
+                if ($rDet -match '(?i)current value:') {
+                    $rSetting = [string]$r.Setting
+                    if ([string]$p.FamilyLabel -match 'OMA-URI' -or (Test-LensSecretName $rSetting) -or $rSetting -match '(?i)oma.?uri') {
+                        $rDet = [regex]::Replace($rDet, '(?i)(current value:\s*).+$', '$1[withheld]')
+                    }
+                    else {
+                        $rDet = Protect-LensCommandLine -Text (Protect-LensScriptBody -Text $rDet)
+                    }
+                }
+                $lines.Add("- Reported $($r.Setting) = $($r.Status) $rDet")
+            }
             if ($byPolicy[$key]) { $lines.AddRange($byPolicy[$key]) }
             $result[$ref] = $lines
         }
@@ -15510,7 +15778,7 @@ function New-LensMarkdown {
         foreach ($a in $Device.Apps) {
             $key = [string]($a.AppId ?? $a.Id ?? $a.Name)
             $appMap[$key] = $a
-            if ($Mode -eq 'Troubleshooting' -and !$a.IntentConflict -and !$a.Reported.Mismatch -and !$inConflict[$key] -and
+            if ($Mode -eq 'Troubleshooting' -and !$a.IntentConflict -and !$a.Reported.Mismatch -and !$inConflict[$key] -and !$inConflict["app:$key"] -and
                 "$($a.Status) $($a.RequirementStatus) $(Get-LensStatusForReview $a.Reported.InstallState)" -notmatch $problem) { continue }
             if ($Mode -eq 'Security' -and $a.Name -notmatch $security) { continue }
             $queue.Enqueue($key)
@@ -16085,8 +16353,80 @@ function Resolve-DeviceResultantInRun {
     catch { Add-RunLog -Level error -Message ("Device '{0}' could not be evaluated and is left out: {1}" -f (Get-Prop $ManagedDevice 'deviceName'), (Format-LensError $_)) }
 }
 
+function ConvertFrom-LensPipelineObjects {
+    # Normalizes arbitrary piped objects (Import-Csv rows with multiple columns, Get-MgDeviceManagementManagedDevice
+    # objects, hashtables, or bare strings) into @{ By; Value } specs without parameter-set collisions.
+    # Priority per row: DeviceId / IntuneDeviceId / EntraDeviceId / AzureADDeviceId / GUID Id > SerialNumber > DeviceName.
+    param([object[]]$Items)
+    $out = [List[object]]::new()
+    $seen = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($item in @($Items)) {
+        if ($null -eq $item) { continue }
+        if ($item -is [string]) {
+            $clean = $item.Trim()
+            if (-not $clean) { continue }
+            $g = [guid]::Empty
+            $by = $(if ([guid]::TryParse($clean, [ref]$g)) { 'id' } else { 'auto' })
+            if ($seen.Add("$by|$clean")) { [void]$out.Add([pscustomobject]@{ By = $by; Value = $clean }) }
+            continue
+        }
+        $by = $null; $val = ''
+        foreach ($col in @('DeviceId', 'IntuneDeviceId', 'EntraDeviceId', 'AzureADDeviceId')) {
+            $v = ([string](Get-Prop $item $col)).Trim()
+            if ($v) { $by = 'id'; $val = $v; break }
+        }
+        if (-not $val) {
+            $idCand = ([string](Get-Prop $item 'Id')).Trim()
+            $g = [guid]::Empty
+            if ($idCand -and [guid]::TryParse($idCand, [ref]$g)) { $by = 'id'; $val = $idCand }
+        }
+        if (-not $val) {
+            $v = ([string](Get-Prop $item 'SerialNumber')).Trim()
+            if ($v) { $by = 'serialNumber'; $val = $v }
+        }
+        if (-not $val) {
+            $v = ([string](Get-Prop $item 'DeviceName')).Trim()
+            if ($v) { $by = 'deviceName'; $val = $v }
+        }
+        if ($by -and $val -and $seen.Add("$by|$val")) {
+            [void]$out.Add([pscustomobject]@{ By = $by; Value = $val })
+        }
+    }
+    return $out.ToArray()
+}
+
+function Assert-LensCliFlagCombinations {
+    # Fails fast with actionable errors on silent no-op CI/flag combinations before signing in or writing files.
+    param(
+        [string]$ParameterSetName,
+        [string]$Baseline = '',
+        [bool]$FailOnDrift = $false,
+        [bool]$FailOnReportedError = $false,
+        [bool]$Fast = $false,
+        [string[]]$SimulateAddGroup = @(),
+        [string[]]$SimulateRemoveGroup = @(),
+        [string]$User = ''
+    )
+    if ($Baseline -and $ParameterSetName -in @('All', 'Compare')) {
+        $flagName = $(if ($ParameterSetName -eq 'All') { '-All' } else { '-Compare' })
+        throw "-Baseline cannot be used with $flagName. Use -Baseline with a device query or -FromJson."
+    }
+    if ($FailOnDrift) {
+        $hasDiffSource = ($ParameterSetName -eq 'Compare') -or [bool]$Baseline -or
+            (@($SimulateAddGroup | Where-Object { $_ }).Count -gt 0) -or
+            (@($SimulateRemoveGroup | Where-Object { $_ }).Count -gt 0) -or
+            [bool]$User
+        if (-not $hasDiffSource) {
+            throw '-FailOnDrift requires a diff source (-Compare, -Baseline, -SimulateAddGroup, -SimulateRemoveGroup, or -User).'
+        }
+    }
+    if ($Fast -and $FailOnReportedError) {
+        throw '-FailOnReportedError cannot be combined with -Fast (-SkipReported) because -Fast skips device-reported status collection.'
+    }
+}
+
 function Resolve-LensTargetDeviceList {
-    # Resolves serial/name/id/inputfile specifications into managedDevice objects (reusing any pre-resolved
+    # Resolves serial/name/id/inputfile/pipeline specifications into managedDevice objects (reusing any pre-resolved
     # devices from lazy cold-cache hydration to avoid duplicate Graph lookups).
     param([string]$Mode, $Value)
     $resolved = [List[object]]::new()
@@ -16103,8 +16443,8 @@ function Resolve-LensTargetDeviceList {
         if (-not $id -or $seenIds.Add($id)) { [void]$resolved.Add($md) }
     }
 
-    if ($Mode -eq 'inputfile') {
-        $entries = @(if ($Value -is [string]) { Read-LensInputFile -Path $Value } else { @($Value) })
+    if ($Mode -in @('inputfile', 'pipeline')) {
+        $entries = @(if ($Mode -eq 'inputfile' -and $Value -is [string]) { Read-LensInputFile -Path $Value } else { @($Value) })
         foreach ($e in $entries) {
             $by = [string](Get-Prop $e 'By')
             $val = ([string](Get-Prop $e 'Value')).Trim()
@@ -16284,9 +16624,14 @@ function Resolve-QueryResults {
     $simActive = ($null -ne $simSpec -and [bool]$simSpec.Active)
 
     switch ($Mode) {
-        { $_ -in 'serial', 'name', 'deviceid', 'inputfile' } {
+        { $_ -in 'serial', 'name', 'deviceid', 'inputfile', 'pipeline' } {
             if ($Mode -eq 'inputfile') {
                 $label = 'File: ' + [IO.Path]::GetFileName([string]$Value)
+            }
+            elseif ($Mode -eq 'pipeline') {
+                $pVals = @($Value | ForEach-Object { [string](Get-Prop $_ 'Value') } | Where-Object { $_ })
+                $pHead = ($pVals | Select-Object -First 3) -join ', '
+                $label = 'Pipeline: ' + $(if ($pVals.Count -gt 3) { "{0} (+{1} more)" -f $pHead, ($pVals.Count - 3) } else { $pHead })
             }
             else {
                 $prefix = switch ($Mode) { 'serial' { 'Serial: ' } 'name' { 'Device: ' } default { 'Device ID: ' } }
@@ -16299,7 +16644,7 @@ function Resolve-QueryResults {
                 $targets = [object[]]@(Resolve-LensTargetDeviceList -Mode $Mode -Value $Value | Where-Object { $null -ne $_ })
             }
             if ($targets.Count -gt 0) {
-                $respectCap = ($Mode -eq 'inputfile')
+                $respectCap = ($Mode -in @('inputfile', 'pipeline'))
                 if ($respectCap -and $MaxDevices -gt 0 -and $targets.Count -gt $MaxDevices) {
                     Add-RunLog -Level warn -Message ("Input file matched {0} managed devices; evaluating the first {1} (use -MaxDevices 0 for all)." -f $targets.Count, $MaxDevices)
                     $cappedTargets = [object[]]@($targets | Select-Object -First $MaxDevices)
@@ -16462,6 +16807,7 @@ function Test-ValidFullCorpusCache {
         if ($null -eq $cached) { return $false }
         if ([int](Get-Prop $cached 'cacheVersion') -ne $script:CorpusCacheVersion) { return $false }
         if ([bool](Get-Prop $cached 'excludedScriptBodies') -ne [bool]$script:ExcludeScriptBodies) { return $false }
+        if ([bool]$script:IncludeCloudPc -and -not [bool](Get-Prop $cached 'cloudPcCaptured')) { return $false }
         if ([bool](Get-Prop $cached 'isPartial')) { return $false }
         $genUtc = ConvertTo-GraphDateTime (Get-Prop $cached 'generated')
         if ($genUtc -eq [datetime]::MaxValue) { return $false }
@@ -16833,16 +17179,25 @@ function Invoke-InteractiveCompareOrWhatIf {
         if ($q -and @($q.Results).Count -gt 0) {
             $drift = Resolve-BaselineDrift -BaselinePath $basePath -Devices @($q.Results)
             return [pscustomobject]@{
-                Label       = ("{0} vs Baseline" -f $q.Label)
-                Results     = @($drift.CombinedResults)
-                Mode        = $q.Mode
-                Scope       = 'compare'
-                Hygiene     = $null
-                Simulation  = $null
-                DiffDefault = $true
-                DiffReport  = $drift.DiffReport
-                DriftSummary = $drift.DriftSummary
-                OmaSecretKeys = @($drift.OmaSecretKeys)
+                Label                = ("{0} vs Baseline" -f $q.Label)
+                Results              = @($drift.CombinedResults)
+                Mode                 = $q.Mode
+                Scope                = 'compare'
+                Environment          = [string]$Environment
+                PortalBase           = ''
+                Generated            = ''
+                GeneratedIso         = ''
+                UtcOffset            = ''
+                Telemetry            = $null
+                Hygiene              = $null
+                Simulation           = $null
+                DiffDefault          = $true
+                DiffReport           = $drift.DiffReport
+                DriftSummary         = $drift.DriftSummary
+                OmaSecretKeys        = @($drift.OmaSecretKeys)
+                ExcludedScriptBodies = ([bool]$script:ExcludeScriptBodies -and [bool]$drift.BaselineSnapshot.ExcludedScriptBodies)
+                RedactedSecrets      = ([bool]$script:RedactSecrets -and ($script:RedactSecrets -or [bool]$drift.BaselineSnapshot.RedactedSecrets))
+                FastMode             = ([bool]$script:FastMode -or [bool]$drift.BaselineSnapshot.FastMode)
             }
         }
         return $q
@@ -16968,11 +17323,22 @@ function Invoke-InteractiveMenu {
         }
 
         $captureTime = Get-Date
+        $dtoInt = [datetimeoffset]::MinValue
+        $qGenIso = $(if ($q.PSObject.Properties['GeneratedIso']) { [string]$q.GeneratedIso } else { '' })
+        if ($qGenIso -and [datetimeoffset]::TryParse($qGenIso, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$dtoInt)) {
+            $captureTime = $dtoInt.LocalDateTime
+        }
         $outTenant = $(if ($q.PSObject.Properties['Tenant'] -and $q.Tenant) { [string]$q.Tenant } else { $TenantKey })
         $outAccount = $(if ($q.PSObject.Properties['Account'] -and $q.Account) { [string]$q.Account } elseif ($GraphCtx) { [string]$GraphCtx.Account } else { '' })
+        $outEnv = $(if ($q.PSObject.Properties['Environment'] -and $q.Environment) { [string]$q.Environment } else { [string]$Environment })
+        $outPortalBase = $(if ($q.PSObject.Properties['PortalBase'] -and $q.PortalBase) { [string]$q.PortalBase } else { '' })
+        $outGenText = $(if ($q.PSObject.Properties['Generated'] -and $q.Generated) { [string]$q.Generated } else { '' })
+        $outUtcOffset = $(if ($q.PSObject.Properties['UtcOffset'] -and $q.UtcOffset) { [string]$q.UtcOffset } else { '' })
+        $outTelemetry = $(if ($q.PSObject.Properties['Telemetry']) { $q.Telemetry } else { $null })
         $outOmaKeys = $(if ($q.PSObject.Properties['OmaSecretKeys']) { @($q.OmaSecretKeys) } else { @() })
         $outDrift = $(if ($q.PSObject.Properties['DriftSummary']) { $q.DriftSummary } else { $null })
         $outDiffReport = $(if ($q.PSObject.Properties['DiffReport']) { $q.DiffReport } else { $null })
+        $outFastMode = ([bool]$script:FastMode -or [bool](Get-Prop $q 'FastMode'))
         $runDir = New-LensRunExportDirectory -Label $q.Label -Results $q.Results -Timestamp $captureTime
         $baseName = Get-LensExportBaseName -Label $q.Label -Results $q.Results -Tenant $outTenant -Timestamp $captureTime
         $htmlPath = New-LensOutputFile -Path (Join-Path $runDir ($baseName + '.html'))
@@ -16982,10 +17348,12 @@ function Invoke-InteractiveMenu {
         try {
             Export-LensResults -Results $q.Results -Label $q.Label -Tenant $outTenant -Account $outAccount -Mode $q.Mode -Scope $q.Scope `
                 -HtmlPath $htmlPath -CsvPath $csvPath -JsonPath $jsonPath -DiffJsonPath $diffPath `
-                -CaptureTime $captureTime -OmaSecretKeys $outOmaKeys -Hygiene $q.Hygiene -DriftSummary $outDrift -Simulation $q.Simulation -DiffDefault $q.DiffDefault `
+                -CaptureTime $captureTime -GeneratedText $outGenText -GeneratedIso $qGenIso -UtcOffset $outUtcOffset `
+                -Environment $outEnv -PortalBase $outPortalBase -Telemetry $outTelemetry `
+                -OmaSecretKeys $outOmaKeys -Hygiene $q.Hygiene -DriftSummary $outDrift -Simulation $q.Simulation -DiffDefault $q.DiffDefault `
                 -DiffReport $outDiffReport `
-                -ExcludeScriptBodies ($script:ExcludeScriptBodies -or $q.ExcludedScriptBodies) `
-                -FastMode ([bool]$script:FastMode) -RedactedSecrets ($script:RedactSecrets -or $q.RedactedSecrets)
+                -ExcludeScriptBodies ($script:ExcludeScriptBodies -or [bool](Get-Prop $q 'ExcludedScriptBodies')) `
+                -FastMode $outFastMode -RedactedSecrets ($script:RedactSecrets -or [bool](Get-Prop $q 'RedactedSecrets'))
             Write-Good ("Export folder: {0}" -f $runDir)
         }
         catch {
@@ -17023,38 +17391,43 @@ function Test-ShouldRunLensMain {
 # (`. .\IntuneLens.ps1`) without running main or authenticating to Graph,
 # while still launching when VS Code's Run button dot-sources it directly at the console prompt.
 if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostName $(if ($Host) { [string]$Host.Name } else { '' }) -ScriptPath $PSCommandPath -CallStack (Get-PSCallStack)) {
-    # Capture all piped objects immediately (before any pipeline/enumeration touches $input) so
-    # multi-object pipelines (e.g. Import-Csv devices.csv | ./IntuneLens.ps1) keep every row.
-    $pipedObjects = @($input)
+    # Read pipeline input via Get-Variable rather than a literal dollar-input token: a literal token
+    # sets PowerShell's compile-time UsesDollarInput flag, which makes pwsh -File drain stdin before
+    # line 1 executes and hang indefinitely whenever stdin is an open redirected pipe.
+    $pipedObjects = if ($MyInvocation.ExpectingInput -and $PSCmdlet.ParameterSetName -in @('ByPipeline', 'BySerial', 'ByDeviceName', 'ByDeviceId')) {
+        @((Get-Variable -Name 'input' -Scope Local -ValueOnly -ErrorAction SilentlyContinue) | Where-Object { $null -ne $_ })
+    }
+    elseif ($PSCmdlet.ParameterSetName -eq 'ByPipeline') {
+        @($InputObject | Where-Object { $null -ne $_ })
+    }
+    else {
+        @()
+    }
+    if ($PSCmdlet.ParameterSetName -eq 'ByPipeline' -and $pipedObjects.Count -eq 0 -and @($InputObject).Count -gt 0) {
+        $pipedObjects = @($InputObject | Where-Object { $null -ne $_ })
+    }
     $script:LensExitCode = 0
     $script:FastMode = [bool]$Fast
     $script:ExcludeScriptBodies = [bool]$ExcludeScriptBodies
     $script:IncludeConditionalAccess = [bool]$IncludeConditionalAccess
     $script:IncludeCloudPc = [bool]$IncludeCloudPc
     $script:ScopeTag = [string]$ScopeTag
+    $script:LLMPrivateNames.Clear()
 
     try {
         if (Get-Command Reset-LensTelemetry -ErrorAction SilentlyContinue) { Reset-LensTelemetry }
 
-        # Merge multi-object pipeline values when ValueFromPipelineByPropertyName bound only the final item
-        if ($pipedObjects.Count -gt 0) {
-            if ($PSCmdlet.ParameterSetName -eq 'BySerial') {
-                $allSn = @($pipedObjects | ForEach-Object { [string](Get-Prop $_ 'SerialNumber') } | Where-Object { $_ })
-                if ($allSn.Count -gt 0) { $SerialNumber = @(@($allSn) + @($SerialNumber) | Where-Object { $_ } | Select-Object -Unique) }
-            }
-            elseif ($PSCmdlet.ParameterSetName -eq 'ByDeviceName') {
-                $allDn = @($pipedObjects | ForEach-Object { [string](Get-Prop $_ 'DeviceName') } | Where-Object { $_ })
-                if ($allDn.Count -gt 0) { $DeviceName = @(@($allDn) + @($DeviceName) | Where-Object { $_ } | Select-Object -Unique) }
-            }
-            elseif ($PSCmdlet.ParameterSetName -eq 'ByDeviceId') {
-                $allId = @($pipedObjects | ForEach-Object {
-                    $v = [string](Get-Prop $_ 'DeviceId')
-                    if (-not $v) { $v = [string](Get-Prop $_ 'IntuneDeviceId') }
-                    $v
-                } | Where-Object { $_ })
-                if ($allId.Count -gt 0) { $DeviceId = @(@($allId) + @($DeviceId) | Where-Object { $_ } | Select-Object -Unique) }
+        $pipelineSpecs = @()
+        if ($PSCmdlet.ParameterSetName -eq 'ByPipeline') {
+            $pipelineSpecs = @(ConvertFrom-LensPipelineObjects -Items $pipedObjects)
+            if ($pipelineSpecs.Count -eq 0) {
+                throw 'No recognizable device targets (DeviceId, IntuneDeviceId, EntraDeviceId, AzureADDeviceId, SerialNumber, or DeviceName) were found in pipeline input.'
             }
         }
+
+        Assert-LensCliFlagCombinations -ParameterSetName $PSCmdlet.ParameterSetName -Baseline $Baseline `
+            -FailOnDrift:([bool]$FailOnDrift) -FailOnReportedError:([bool]$FailOnReportedError) -Fast:([bool]$Fast) `
+            -SimulateAddGroup $SimulateAddGroup -SimulateRemoveGroup $SimulateRemoveGroup -User $User
 
         if ($ExportLLM) {
             if ($PSCmdlet.ParameterSetName -eq 'Interactive') { throw 'Specify a query such as -All, -DeviceName or -FromJson with -ExportLLM.' }
@@ -17182,6 +17555,7 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
                 'BySerial'     { $mode = 'serial'; $value = $SerialNumber }
                 'ByDeviceName' { $mode = 'name'; $value = $DeviceName }
                 'ByDeviceId'   { $mode = 'deviceid'; $value = $DeviceId }
+                'ByPipeline'   { $mode = 'pipeline'; $value = $pipelineSpecs }
                 'ByGroup'      { $mode = 'group'; $value = $Group }
                 'ByFilter'     { $mode = 'filter'; $value = $AssignmentFilter }
                 'ByInputFile'  { $mode = 'inputfile'; $value = $InputFile }
@@ -17204,7 +17578,7 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
             $targetUserGroupIds = @()
             $targetDeviceCount = 0
 
-            $isSmallDeviceQuery = ($PSCmdlet.ParameterSetName -in @('BySerial', 'ByDeviceName', 'ByDeviceId', 'ByInputFile'))
+            $isSmallDeviceQuery = ($PSCmdlet.ParameterSetName -in @('BySerial', 'ByDeviceName', 'ByDeviceId', 'ByInputFile', 'ByPipeline'))
             if ($isSmallDeviceQuery) {
                 $rawCount = if ($mode -eq 'inputfile') { @(Read-LensInputFile -Path $InputFile).Count } else { @($value).Count }
                 if ($rawCount -ge 1 -and $rawCount -le 5 -and -not (Test-ValidFullCorpusCache -TenantKey $tenantKey)) {
