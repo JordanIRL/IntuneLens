@@ -75,6 +75,8 @@ Use `-All` to review tenant assignments and hygiene. Use `-All -ScopeGroup` to s
 
 Both commands run offline. `-Compare` accepts two JSON snapshots, two HTML reports or one of each.
 
+When opening several reports in the viewer, check the selected baseline and target on **Compare**. On **Overview**, switch **Scope** to see each source's tenant, capture time, collection mode and diagnostics when available. The viewer lists skipped files and keeps the valid scopes. If a compressed setting has lost its definition or policy reference, use a complete copy of the original report.
+
 ```powershell
 ./IntuneLens.ps1 -Compare ./before.json,./after.html -ExportHtml ./diff.html -ExportDiffJson ./diff.json
 ./IntuneLens.ps1 -FromJson ./snapshot.json -RedactSecrets -ExcludeScriptBodies -ExportHtml ./redacted.html
@@ -150,6 +152,8 @@ Serial numbers, device names and device IDs also accept pipeline input by proper
 
 By default, each run creates a timestamped folder under `Intune Lens Exports` beside the script. It contains HTML, CSV and JSON files, plus a structured diff when available. With explicit export paths, HTML still defaults to the run folder unless you specify `-ExportHtml` or `-NoHtml`.
 
+Use distinct paths for the inputs, exports and audit log. PowerShell checks explicit paths before collection. It writes each export to a temporary file in the destination folder and replaces the previous file only when the new one is complete. Each output is saved independently.
+
 | Parameter | Use |
 | --- | --- |
 | `-ExportHtml` | Write a self-contained, interactive HTML report. |
@@ -170,14 +174,14 @@ By default, each run creates a timestamped folder under `Intune Lens Exports` be
 
 ### Baselines and exit codes
 
-The three failure switches below set exit code `2` when their conditions are met.
+The three failure switches below set exit code `2` when their conditions are met. If there are no scopes to evaluate, the command raises an error. For `-Compare` and `-Baseline`, conflict and reported error checks apply to the targets. An error in the baseline alone does not fail the run.
 
 | Parameter | Use |
 | --- | --- |
 | `-Baseline` | Compare each target against a saved baseline JSON snapshot. |
 | `-FailOnDrift` | Detect differences in a comparison, baseline check or group simulation. |
 | `-FailOnConflict` | Detect hard setting conflicts. App intent conflicts, compliance unions, additive merges and duplicates do not trigger this check. |
-| `-FailOnReportedError` | Detect reported policy or app errors and mismatches. |
+| `-FailOnReportedError` | Detect reported policy and setting failures, noncompliance, app installation failures and app intent mismatches. Each affected policy or app counts once. Zero error counts, missing reports and appended script output alone do not trigger this check. |
 
 ### Performance
 
@@ -248,8 +252,9 @@ Replace the sample paths with your saved files. Use `-FromJson` for either HTML 
 
 - **Encrypted settings.** The policy cache stores references to encrypted custom OMA-URI values. If a report contains decrypted values, use **Review affected settings** to inspect them. Regenerate with `-RedactSecrets` before sharing.
 - **Saved reports.** Older reports can contain code despite an exclusion flag. [Re-export the original snapshot](#compare-saved-reports) with both switches and inspect the new file. Opening a file in the viewer leaves the original unchanged.
+- **Combined reports.** A combined file can identify multiple tenants and operators. The optional Schema v9 field `sourceReports` links source metadata to scopes and log entries by zero-based index. Older combined reports may only have shared metadata. The viewer builds portal links from the cloud environment of the selected scope.
 - **Scripts.** Offline script exclusion also applies to baseline, pipeline and structured diff results. Hashes describe the saved text, which may already be truncated or scrubbed. A Win32 rule list containing script text is omitted as a unit.
-- **Markdown.** The export omits script bodies, app commands, OMA-URI values, unverified conflict values, portal links and raw diagnostics. Identity masking defaults on in the browser. Enable it with `-LLMAnonymize` in PowerShell. It can mask meaningful setting IDs while leaving group names and sensitive free text visible. It affects Markdown only.
+- **Markdown.** The export omits script bodies, script output and custom attribute values appended to reported status, app commands, OMA-URI values, unverified conflict values, portal links and raw diagnostics. Identity masking defaults on in the browser. Enable it with `-LLMAnonymize` in PowerShell. It can mask meaningful setting IDs while leaving group names and sensitive free text visible. It affects Markdown only.
 - **Files.** PowerShell restricts exports, caches, audit logs and temporary downloads to the current user on macOS and Linux, and the current user, SYSTEM and Administrators on Windows. Browser downloads follow browser and operating system defaults.
 
 ## Testing
@@ -260,4 +265,5 @@ Run the offline suites in PowerShell 7.4 or later. They use synthetic data and r
 pwsh -NoProfile -File ./tests/IntuneLens.Tests.ps1
 pwsh -NoProfile -File ./tests/MarkdownExport.ps1
 pwsh -NoProfile -File ./tests/ScriptExclusion.ps1
+pwsh -NoProfile -File ./tests/Reliability.ps1
 ```

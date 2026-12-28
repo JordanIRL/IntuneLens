@@ -442,8 +442,11 @@ $script:ScopeTag = [string]$ScopeTag
 $script:LensExitCode = 0
 $script:EmptyGuid = '00000000-0000-0000-0000-000000000000'
 $script:HtmlTemplatePath = $null
+$script:ReservedOutputPaths = $null
 $script:ScriptRoot = $PSScriptRoot
 $script:LLMPrivateNames = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+# Keep source metadata out of individual rows and release it with the imported devices.
+$script:SnapshotSources = [System.Runtime.CompilerServices.ConditionalWeakTable[psobject,object]]::new()
 $script:TenantName = ''
 $script:TenantDomain = ''
 $script:TenantLicenseInfo = $null
@@ -1145,8 +1148,11 @@ function Get-LensPrivateTempDir {
 
 function Set-LensPrivateFile {
     # Restrict snapshots even when an export goes outside the user's profile.
-    param([string]$Path)
-    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return }
+    param([string]$Path, [switch]$Required)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) {
+        if ($Required) { throw "Cannot restrict permissions on missing file '$Path'." }
+        return
+    }
     try {
         # .NET resolves relative paths against the process directory, not PowerShell's location
         $Path = (Resolve-Path -LiteralPath $Path).ProviderPath
@@ -1164,7 +1170,42 @@ function Set-LensPrivateFile {
             return
         }
         [System.IO.File]::SetUnixFileMode($Path, [System.IO.UnixFileMode]'UserRead, UserWrite')
-    } catch { Add-RunLog -Level warn -Message ("Could not restrict permissions for '{0}': {1}" -f $Path, (Format-LensError $_)) }
+    } catch {
+        if ($Required) { throw }
+        Add-RunLog -Level warn -Message ("Could not restrict permissions for '{0}': {1}" -f $Path, (Format-LensError $_))
+    }
+}
+
+function Get-LensSnapshotPaths([string[]]$Paths) {
+    # pwsh -File can receive a comma-separated argument. Prefer an actual file containing a comma.
+    $files = @($Paths | Where-Object { $_ })
+    if ($files.Count -eq 1 -and $files[0].Contains(',') -and !(Test-Path -LiteralPath $files[0])) {
+        return $files[0] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+    }
+    return $files
+}
+
+function Assert-LensOutputPaths($Inputs, $Outputs) {
+    # Check every explicit destination before creating directories, collecting data or writing any file.
+    $comparer = if ($IsLinux) { [StringComparer]::Ordinal } else { [StringComparer]::OrdinalIgnoreCase }
+    $used = [Dictionary[string,string]]::new($comparer)
+    foreach ($path in $Inputs) {
+        if (!$path) { continue }
+        $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
+        $used[$full] = 'an input file, script or report template'
+    }
+    foreach ($name in $Outputs.Keys) {
+        $path = $Outputs[$name]
+        if (!$path) { continue }
+        $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
+        if ($used.ContainsKey($full)) {
+            throw "-$name points to the same file as $($used[$full]). Choose a separate output path for '$full'."
+        }
+        if ([IO.Directory]::Exists($full)) { throw "-$name requires a file path. '$full' is a directory." }
+        $used[$full] = "-$name"
+    }
+    # Additional Markdown parts and default exports must also avoid a yet-to-be-created audit log.
+    $script:ReservedOutputPaths = $used
 }
 
 function Resolve-LensWritablePath {
@@ -1180,48 +1221,35 @@ function Resolve-LensWritablePath {
 }
 
 function Write-LensPrivateFile {
-    # Writes UTF-8 text to $Path while ensuring owner-only permissions BEFORE sensitive bytes hit disk
-    # (atomic 0600 on Unix via FileStreamOptions.UnixCreateMode; pre-created ACL-restricted file on Windows).
+    # Stage beside the destination so a failed write or rename leaves the last complete report intact.
     param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Content, [switch]$Bom)
     $full = Resolve-LensWritablePath -Path $Path
+    $stage = Join-Path ([IO.Path]::GetDirectoryName($full)) ('.intunelens-' + [guid]::NewGuid().ToString('N') + '.tmp')
     $enc = [System.Text.UTF8Encoding]::new([bool]$Bom)
-    if (-not $IsWindows) {
-        $opts = [System.IO.FileStreamOptions]::new()
-        $opts.Mode = [System.IO.FileMode]::Create
-        $opts.Access = [System.IO.FileAccess]::Write
-        $opts.Share = [System.IO.FileShare]::None
-        $opts.UnixCreateMode = [System.IO.UnixFileMode]'UserRead, UserWrite'
-        $fs = [System.IO.File]::Open($full, $opts)
+    $opts = [IO.FileStreamOptions]::new()
+    $opts.Mode = [IO.FileMode]::CreateNew
+    $opts.Access = [IO.FileAccess]::Write
+    $opts.Share = [IO.FileShare]::None
+    if (!$IsWindows) { $opts.UnixCreateMode = [IO.UnixFileMode]'UserRead, UserWrite' }
+    $fs = [IO.File]::Open($stage, $opts)
+    try {
         try {
-            $sw = [System.IO.StreamWriter]::new($fs, $enc)
+            if ($IsWindows) { Set-LensPrivateFile -Path $stage -Required }
+            $sw = [IO.StreamWriter]::new($fs, $enc)
             try { $sw.Write($Content) } finally { $sw.Dispose() }
         } finally { $fs.Dispose() }
-        # Ensure mode is 0600 even when truncating a pre-existing file
-        Set-LensPrivateFile -Path $full
-        return $full
-    }
-    # Windows: create empty file (when missing), restrict ACL first, then write bytes with retry
-    # and FileShare::Read to avoid transient AV/Defender/OneDrive sharing violations leaving 0-byte files.
-    $attempt = 0
-    while ($true) {
-        $attempt++
-        try {
-            if (-not (Test-Path -LiteralPath $full)) {
-                $empty = [System.IO.FileStream]::new($full, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
-                $empty.Dispose()
-            }
-            Set-LensPrivateFile -Path $full
-            $fs = [System.IO.FileStream]::new($full, [System.IO.FileMode]::Truncate, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
+        # A scanner may briefly hold the completed file open. Retry only the rename.
+        for ($attempt = 1; ; $attempt++) {
             try {
-                $sw = [System.IO.StreamWriter]::new($fs, $enc)
-                try { $sw.Write($Content) } finally { $sw.Dispose() }
-            } finally { $fs.Dispose() }
-            return $full
+                [IO.File]::Move($stage, $full, $true)
+                return $full
+            } catch [IO.IOException] {
+                if (!$IsWindows -or $attempt -ge 4) { throw }
+                Start-Sleep -Milliseconds 150
+            }
         }
-        catch [System.IO.IOException] {
-            if ($attempt -ge 4) { throw }
-            Start-Sleep -Milliseconds 150
-        }
+    } finally {
+        if ([IO.File]::Exists($stage)) { [IO.File]::Delete($stage) }
     }
 }
 
@@ -1235,6 +1263,7 @@ function New-LensOutputFile {
     $suffix = 1
     while ($true) {
         $candidate = Join-Path $parent ($name + $(if ($suffix -gt 1) { "-$suffix" } else { '' }) + $extension)
+        if ($script:ReservedOutputPaths -and $script:ReservedOutputPaths.ContainsKey($candidate)) { $suffix++; continue }
         $file = $null
         try {
             if (-not $IsWindows) {
@@ -9821,14 +9850,32 @@ $script:DeviceReportShape = 0   # the getConfigurationPoliciesReportForDevice re
 # The lower the rank, the more the status needs attention: failures, then success, then states that say nothing.
 $script:ReportedStatusRank = @{ 5 = 0; 6 = 1; 4 = 2; 2 = 3; 3 = 4; 0 = 5; 1 = 6; 7 = 7 }
 
+function Get-LensReportedSummary([string]$Text) {
+    # Script, remediation and custom attribute reports append free text after the status.
+    # Keep that text in the source report only. It is neither a result code nor AI review data.
+    return ($Text -replace '(?s)\s*·\s*(?:output|value)\s*:.*$', '')
+}
+
+function Get-LensStatusForReview([string]$Text) {
+    $summary = Get-LensReportedSummary $Text
+    # Older snapshots can contain raw Graph states such as scriptError and uninstallFailed.
+    if ($summary -cmatch '[a-z][A-Z]') { $summary = Format-LensReportedStatus $summary }
+    # Remove just the zero count. "Failed · 0 errors" still contains a failure.
+    return $summary -replace '(?<![\d.,])\b(?:0+|no)\s+(?:errors?|failures?|failed)\b', ''
+}
+
+function Test-LensReportedFailure([string]$Text) {
+    return $Text -and (Get-LensStatusForReview $Text) -match '\b(?:errors?|failed|failures?|(?:non|not)[\s-]*compliant)\b'
+}
+
 function Get-ReportedStatusRank {
     param($Raw)
     $n = 0
     if ([int]::TryParse("$Raw", [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$n) -and $script:ReportedStatusRank.ContainsKey($n)) { return [int]$script:ReportedStatusRank[$n] }
     switch -Regex (([string]$Raw).Trim().ToLowerInvariant()) {
-        '^error$'                          { return 0 }
+        '^(error|failed|failure)$'         { return 0 }
         '^conflict$'                       { return 1 }
-        '^(noncompliant|not ?compliant)$'  { return 2 }
+        '^(non|not)[\s-]*compliant$'       { return 2 }
         '^(compliant|succeeded)$'          { return 3 }
         '^remediated$'                     { return 4 }
         '^unknown$'                        { return 5 }
@@ -11215,7 +11262,8 @@ function Add-ReportedDeviceDetail {
     if (-not $byId) { $byId = @{} }
     $live = @($PolicyResults | Where-Object { $_.Status -in @('Applies', 'Unknown') -and $_.Family -ne 'reported' })
     # policies the device reported in error, in conflict or not compliant (before any text is added below)
-    $failing = @($PolicyResults | Where-Object { $_.Family -in @('catalog', 'legacy', 'admx', 'intent', 'compliance') -and [string]$_.Reported -match '(?i)error|conflict|not compliant|non ?compliant' })
+    $failing = @($PolicyResults | Where-Object { $_.Family -in @('catalog', 'legacy', 'admx', 'intent', 'compliance') -and
+        ($_.Reported -match 'conflict' -or (Test-LensReportedFailure $_.Reported)) })
 
     $scriptLive = @($live | Where-Object { $script:ScriptCollections.ContainsKey([string]$_.FamilyLabel) })
     $scriptDirectMap = @{}
@@ -13541,13 +13589,22 @@ function Expand-LensCompressedRows {
     $defs = @($SettingDefs)
     foreach ($row in @($Rows)) {
         if ($null -eq $row) { continue }
-        if ($row -is [System.Collections.IList] -and $row.Count -ge 3) {
+        if ($row -is [System.Collections.IList]) {
+            # A missing definition can remove the key used to identify a script or secret.
+            if ($row.Count -lt 3 -or $row.Count -gt 4 -or [string]$row[0] -notmatch '^\d+$' -or
+                [string]$row[1] -notmatch '^\d+$' -or [long]$row[0] -ge $defs.Count -or [long]$row[1] -ge $pols.Count) {
+                throw 'Invalid compressed setting row or reference. Use the complete original snapshot.'
+            }
             $dIdx = [int]$row[0]
             $pIdx = [int]$row[1]
             $val = $row[2]
             $extra = $(if ($row.Count -ge 4) { $row[3] } else { $null })
-            $def = $(if ($dIdx -ge 0 -and $dIdx -lt $defs.Count) { @($defs[$dIdx]) } else { @('', '', '', '', '') })
-            $pol = $(if ($pIdx -ge 0 -and $pIdx -lt $pols.Count) { $pols[$pIdx] } else { $null })
+            $def = $defs[$dIdx]
+            $pol = $pols[$pIdx]
+            if ($def -isnot [System.Collections.IList] -or $def.Count -lt 2 -or $def[0] -isnot [string] -or !$pol -or
+                ($null -ne $extra -and $extra -isnot [System.Collections.IDictionary] -and $extra -isnot [pscustomobject])) {
+                throw 'Invalid compressed setting definition, policy or metadata. Use the complete original snapshot.'
+            }
             $key = [string]$def[0]
             $o = [ordered]@{
                 Key          = $key
@@ -13573,9 +13630,10 @@ function Expand-LensCompressedRows {
             if ($o.Contains('Status')) { [void]$o.Remove('Conflict') }
             [void]$out.Add([pscustomobject]$o)
         }
-        else {
+        elseif ($row -is [pscustomobject] -or $row -is [System.Collections.IDictionary]) {
             [void]$out.Add($row)
         }
+        else { throw 'Invalid setting row. Expected a setting object or a compressed row.' }
     }
     return $out.ToArray()
 }
@@ -14541,6 +14599,10 @@ function Resolve-BaselineDrift {
     if ($baseName -notmatch '\(Baseline\)$') { $baseDevCopy['DeviceName'] = "$baseName (Baseline)" }
     $baseCopy['Device'] = [pscustomobject]$baseDevCopy
     $baselineDevice = [pscustomobject]$baseCopy
+    $baselineSource = $null
+    if ($script:SnapshotSources.TryGetValue($baseRaw, [ref]$baselineSource)) {
+        $script:SnapshotSources.Add($baselineDevice, $baselineSource)
+    }
 
     $targetList = @($Devices | Where-Object { $null -ne $_ })
     $perDeviceSummaries = [List[object]]::new()
@@ -14630,6 +14692,53 @@ function Resolve-BaselineDrift {
 
 #region ---------- Schema v9 envelope & offline snapshot loaders -----------------------------------------
 
+function Get-LensSnapshotSource($Header, $Warnings) {
+    # Project only known metadata. Never carry input paths, raw data or an arbitrary portal URL.
+    $meta = [ordered]@{}
+    foreach ($field in 'tenant','tenantName','tenantDomain','account','environment','version','generated','generatedIso','utcOffset') {
+        $meta[$field] = [string](Get-Prop $Header $field)
+    }
+    if ($script:LLMAnonymize) {
+        foreach ($field in 'tenant','tenantName','tenantDomain','account') {
+            if ($meta[$field]) { [void]$script:LLMPrivateNames.Add($meta[$field]) }
+        }
+    }
+    $meta.fastMode = [bool](Get-Prop $Header 'fastMode')
+    $meta.excludedScriptBodies = $script:ExcludeScriptBodies -or [bool](Get-Prop $Header 'excludedScriptBodies')
+    $meta.warnings = $Warnings
+    return [pscustomobject]$meta
+}
+
+function Get-LensSourceReports($Results, $Warnings) {
+    # Store one entry per source, even if a snapshot has thousands of devices.
+    $groups = [ordered]@{}
+    $source = $null
+    for ($i = 0; $i -lt $Results.Count; $i++) {
+        if (!$script:SnapshotSources.TryGetValue($Results[$i], [ref]$source)) { continue }
+        if (!$groups.Contains($source)) { $groups[$source] = [List[int]]::new() }
+        $groups[$source].Add($i)
+    }
+    if (!$groups.Count -or ($groups.Count -eq 1 -and $groups[0].Count -eq $Results.Count)) { return }
+    # Point into the existing, deduplicated run log. Do not copy additional free text from a baseline.
+    $logIndex = [Dictionary[string,int]]::new([StringComparer]::Ordinal)
+    for ($i = 0; $i -lt $Warnings.Count; $i++) {
+        $w = $Warnings[$i]
+        $logIndex["$($w.Level)|$($w.Source)|$($w.Message)"] = $i
+    }
+    foreach ($source in $groups.Keys) {
+        $indices = [List[int]]::new()
+        foreach ($w in $source.warnings) {
+            $key = if ($w -is [string]) { "warn|Snapshot|$w" } else { "$($w.Level ?? 'warn')|$($w.Source)|$($w.Message)" }
+            if ($logIndex.ContainsKey($key)) { $indices.Add($logIndex[$key]) }
+        }
+        $entry = $source.PSObject.Copy()
+        $entry.PSObject.Properties.Remove('warnings')
+        $entry | Add-Member scopeIndexes $groups[$source].ToArray()
+        $entry | Add-Member warningIndexes $indices.ToArray()
+        $entry
+    }
+}
+
 function New-LensDataEnvelope {
     # Unified Schema v9 DATA payload shared across HTML report embedding and -ExportJson.
     param(
@@ -14680,7 +14789,7 @@ function New-LensDataEnvelope {
     $invCulture = [Globalization.CultureInfo]::InvariantCulture
     $resolvedOffset = $(if ($UtcOffset) { $UtcOffset } else { $CaptureTime.ToString('zzz', $invCulture) })
     if ($resolvedOffset -eq 'Z') { $resolvedOffset = '+00:00' }
-    return [pscustomobject]@{
+    $envelope = [pscustomobject]@{
         schema               = $script:TemplateSchema
         version              = $script:Version
         environment          = $Environment
@@ -14713,6 +14822,9 @@ function New-LensDataEnvelope {
         settingDefs          = @($settingDefs.ToArray())
         devices              = @($devices)
     }
+    $sources = @(Get-LensSourceReports $resArr $envelope.warnings)
+    if ($sources.Count) { $envelope | Add-Member sourceReports $sources }
+    return $envelope
 }
 
 function Import-LensJsonSnapshot {
@@ -14729,21 +14841,44 @@ function Import-LensJsonSnapshot {
         }
         $raw = $island.Groups[1].Value
     }
-    $obj = ConvertFrom-LensCacheJson -Json $raw
-    if ($script:LLMAnonymize) {
-        foreach ($field in 'tenant','tenantName','tenantDomain','account') {
-            if ($obj.$field) { [void]$script:LLMPrivateNames.Add([string]$obj.$field) }
-        }
-    }
+    try { $obj = ConvertFrom-LensCacheJson -Json $raw }
+    catch { throw "Cannot parse snapshot JSON in '$Path'. Use a complete Intune Lens export." }
     $defs = @(Get-PropList $obj 'settingDefs')
     $rawDevices = @()
     if ($obj -is [System.Collections.IList]) { $rawDevices = @($obj) }
-    elseif ($null -ne (Get-Prop $obj 'devices')) { $rawDevices = @(Get-PropList $obj 'devices') }
+    elseif ((Get-Prop $obj 'devices') -is [System.Collections.IList]) { $rawDevices = @(Get-PropList $obj 'devices') }
     elseif ($null -ne (Get-Prop $obj 'Device')) { $rawDevices = @($obj) }
+    else { throw "Invalid Intune Lens snapshot '$Path'. Expected a devices array or a device record." }
 
     $devices = [List[object]]::new()
+    $warnings = @(Get-PropList $obj 'warnings')
+    $defaultSource = Get-LensSnapshotSource $obj $warnings
+    $sources = @{}
+    foreach ($group in (Get-PropList $obj 'sourceReports')) {
+        $messages = [List[object]]::new()
+        foreach ($index in (Get-PropList $group 'warningIndexes')) {
+            if ([string]$index -notmatch '^\d+$' -or [long]$index -ge $warnings.Count) { throw "Invalid warning reference in '$Path'." }
+            $messages.Add($warnings[[int]$index])
+        }
+        $source = Get-LensSnapshotSource $group $messages.ToArray()
+        foreach ($index in (Get-PropList $group 'scopeIndexes')) {
+            if ([string]$index -notmatch '^\d+$' -or [long]$index -ge $rawDevices.Count -or $sources.ContainsKey([int]$index)) {
+                throw "Invalid scope reference in '$Path'."
+            }
+            $sources[[int]$index] = $source
+        }
+    }
     foreach ($d in $rawDevices) {
-        if ($null -eq $d) { continue }
+        $devObj = Get-Prop $d 'Device'
+        if ($devObj -isnot [pscustomobject]) { throw "Invalid device record in '$Path'. Expected a Device object." }
+        # Combined exports have a new generation time. Keep the actual capture time for each scope.
+        $source = $sources[$devices.Count] ?? $defaultSource
+        $stamp = if ($source.generatedIso) { $source.generatedIso } else { $source.generated }
+        if ($stamp -and !(Get-Prop $devObj 'SnapshotTime')) { Set-EntryField $devObj 'SnapshotTime' $stamp }
+        foreach ($field in 'Policies','Apps','Conflicts','Settings','Shadow','SettingRows') {
+            $v = Get-Prop $d $field
+            if ($null -ne $v -and $v -isnot [System.Collections.IList]) { throw "Invalid $field in '$Path'. Expected an array." }
+        }
         $pols = @(Get-PropList $d 'Policies')
         $rawSettings = Get-Prop $d 'Settings'
         if ($null -eq $rawSettings) { $rawSettings = Get-Prop $d 'SettingRows' }
@@ -14758,7 +14893,6 @@ function Import-LensJsonSnapshot {
                 $cf | Add-Member -NotePropertyName Kind -NotePropertyValue $normKind -Force
             }
         }
-        $devObj = Get-Prop $d 'Device'
         $entry = [ordered]@{
             Device    = $devObj
             Policies  = $pols
@@ -14773,15 +14907,17 @@ function Import-LensJsonSnapshot {
         if ($null -ne $caPols) { $entry['ConditionalAccess'] = @($caPols) }
         $devHyg = Get-Prop $d 'Hygiene'
         if ($null -ne $devHyg) { $entry['Hygiene'] = $devHyg }
-        [void]$devices.Add([pscustomobject]$entry)
+        $record = [pscustomobject]$entry
+        $script:SnapshotSources.Add($record, $source)
+        [void]$devices.Add($record)
     }
     # Older offline exports could carry the exclusion flag without removing the text.
-    $excluded = $script:ExcludeScriptBodies -or [bool](Get-Prop $obj 'excludedScriptBodies')
+    $excluded = $defaultSource.excludedScriptBodies
     if ($excluded) { Hide-LensScriptBodies -Devices $devices }
     $envVal = [string](Get-Prop $obj 'environment')
     if (-not $envVal) { $envVal = 'Global' }
-    $portalVal = [string](Get-Prop $obj 'portalBase')
-    if (-not $portalVal) { $portalVal = Get-LensDefaultPortalBase -Environment $envVal }
+    # Resolve links locally. A dropped report cannot supply an arbitrary destination.
+    $portalVal = Get-LensDefaultPortalBase -Environment $envVal
     return [pscustomobject]@{
         Path                 = $Path
         Schema               = [int](Get-Prop $obj 'schema')
@@ -14795,12 +14931,12 @@ function Import-LensJsonSnapshot {
         TenantName           = [string](Get-Prop $obj 'tenantName')
         TenantDomain         = [string](Get-Prop $obj 'tenantDomain')
         Account              = [string](Get-Prop $obj 'account')
-        Warnings             = @(Get-PropList $obj 'warnings')
+        Warnings             = $warnings
         OmaSecretKeys        = @(Get-PropList $obj 'omaSecretKeys' | ForEach-Object { [string]$_ } | Where-Object { $_ })
         DecryptedOmaSettings = @(Get-PropList $obj 'decryptedOmaSettings' | ForEach-Object { [string]$_ } | Where-Object { $_ })
         RedactedSecrets      = [bool](Get-Prop $obj 'redactedSecrets')
         ExcludedScriptBodies = $excluded
-        FastMode             = [bool](Get-Prop $obj 'fastMode')
+        FastMode             = $defaultSource.fastMode
         Telemetry            = Get-Prop $obj 'telemetry'
         Hygiene              = Get-Prop $obj 'hygiene'
         DriftSummary         = Get-Prop $obj 'driftSummary'
@@ -14812,10 +14948,7 @@ function Import-LensJsonSnapshot {
 function Resolve-FromJsonResults {
     # Offline -FromJson loader: merges 1+ saved JSON snapshots into a ready-to-render result set.
     param([string[]]$Paths)
-    $pathList = @($Paths | Where-Object { $_ })
-    if ($pathList.Count -eq 1 -and -not (Test-Path -LiteralPath $pathList[0]) -and $pathList[0].Contains(',')) {
-        $pathList = @($pathList[0] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    }
+    $pathList = @(Get-LensSnapshotPaths $Paths)
     $allDevices = [List[object]]::new()
     $tenant = ''; $account = ''; $labels = [List[string]]::new()
     $envVal = ''; $portalVal = ''; $hygiene = $null; $driftSummary = $null; $simulation = $null; $telemetry = $null
@@ -14928,11 +15061,8 @@ function Resolve-CompareResults {
     # Offline -Compare loader: loads 2 JSON snapshots, disambiguates names if identical, computes structured
     # diff aligned with IntuneLens.html computeDiffData(), prints a CLI diff summary, and returns DiffDefault = $true.
     param([string[]]$Paths)
-    $pathList = @($Paths | Where-Object { $_ })
-    if ($pathList.Count -eq 1 -and -not (Test-Path -LiteralPath $pathList[0]) -and $pathList[0].Contains(',')) {
-        $pathList = @($pathList[0] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    }
-    if ($pathList.Count -ne 2) { throw "-Compare requires exactly 2 JSON snapshot file paths (got $($pathList.Count))." }
+    $pathList = @(Get-LensSnapshotPaths $Paths)
+    if ($pathList.Count -ne 2) { throw "-Compare requires exactly two JSON or Intune Lens HTML files (got $($pathList.Count))." }
     $Paths = $pathList
     $sA = Import-LensJsonSnapshot -Path $Paths[0]
     $sB = Import-LensJsonSnapshot -Path $Paths[1]
@@ -15185,7 +15315,7 @@ function Export-HtmlReport {
     $titleQuery = $(if ($payload.query) { [string]$payload.query } else { $QueryLabel })
     $titleTenant = $(if ($payload.tenantName) { [string]$payload.tenantName } elseif ($script:TenantName) { [string]$script:TenantName } else { '' })
     $titleText = "Intune Lens - $titleQuery"
-    if ($titleTenant -and $titleQuery -ine $titleTenant -and -not $titleQuery.StartsWith("$titleTenant - ", [System.StringComparison]::OrdinalIgnoreCase)) {
+    if ($titleTenant -and !$payload.sourceReports -and $titleQuery -ine $titleTenant -and -not $titleQuery.StartsWith("$titleTenant - ", [System.StringComparison]::OrdinalIgnoreCase)) {
         $titleText += " - $titleTenant"   # tells reports of several tenants apart without duplicating tenant-named scopes
     }
     $html = $html.Replace('__TITLE__', [System.Net.WebUtility]::HtmlEncode($titleText))
@@ -15266,6 +15396,7 @@ function New-LensMarkdown {
         $items = [List[string]]::new()
         foreach ($field in $Fields) {
             $v = $Row.$field
+            if ($field -eq 'Reported') { $v = Get-LensReportedSummary $v }
             if ($null -ne $v -and ($v -join ', ') -ne '') { $items.Add("$field=$($v -join ', ')") }
         }
         return $items -join ' · '
@@ -15297,7 +15428,10 @@ function New-LensMarkdown {
             $key = [string]($p.PolicyId ?? $p.Name)
             $policies[$key] = $p
             if ($Mode -eq 'Security' -and "$($p.Area) $($p.FamilyLabel) $($p.Name)" -match $security) { $selected[$key] = $true }
-            if ($Mode -eq 'Troubleshooting' -and ($p.SettingStatus -or $p.UnsupportedSettings -or $p.ApplicabilityUnknown -or "$($p.Status) $($p.Reported)" -match $problem)) { $selected[$key] = $true }
+            if ($Mode -eq 'Troubleshooting') {
+                $reported = Get-LensStatusForReview $p.Reported
+                if ($p.SettingStatus -or $p.UnsupportedSettings -or $p.ApplicabilityUnknown -or "$($p.Status) $reported" -match $problem) { $selected[$key] = $true }
+            }
         }
         foreach ($c in $Device.Conflicts) {
             foreach ($src in $c.Sources) { $inConflict[[string]$src.PolicyId] = $true }
@@ -15377,7 +15511,7 @@ function New-LensMarkdown {
             $key = [string]($a.AppId ?? $a.Id ?? $a.Name)
             $appMap[$key] = $a
             if ($Mode -eq 'Troubleshooting' -and !$a.IntentConflict -and !$a.Reported.Mismatch -and !$inConflict[$key] -and
-                "$($a.Status) $($a.RequirementStatus) $($a.Reported.InstallState)" -notmatch $problem) { continue }
+                "$($a.Status) $($a.RequirementStatus) $(Get-LensStatusForReview $a.Reported.InstallState)" -notmatch $problem) { continue }
             if ($Mode -eq 'Security' -and $a.Name -notmatch $security) { continue }
             $queue.Enqueue($key)
         }
@@ -15556,6 +15690,9 @@ function Export-LensResults {
         $DiffReport = $null
     )
     $script:LastExportOutputs = [ordered]@{}
+    if ($LLMPath -and $script:LLMMode -eq 'Changes' -and @($Results).Count -lt 2) {
+        throw 'Changes needs two or more scopes. Use -Compare, -Baseline or a multi-scope snapshot.'
+    }
     $secretMeta = Get-ScopedOmaSecretMetadata -Results $Results -CandidateKeys $OmaSecretKeys -RedactedSecrets $RedactedSecrets
 
     $fullEnvelope = New-LensDataEnvelope -Results @($Results) -QueryLabel $Label -Tenant $Tenant -Account $Account `
@@ -15608,6 +15745,16 @@ function Export-LensResults {
     }
 }
 
+function Get-LensAuditFile([string]$Path, [string]$Kind) {
+    # Hash the actual bytes on disk without buffering another copy of a large fleet export.
+    $resolved = (Resolve-Path -LiteralPath $Path).ProviderPath
+    $stream = [IO.File]::OpenRead($resolved)
+    try {
+        $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+        return [ordered]@{ kind = $Kind; path = $resolved; sha256 = $sha; bytes = $stream.Length }
+    } finally { $stream.Dispose() }
+}
+
 function Write-LensAuditLog {
     # Appends a single JSONL audit record with owner-only private permissions (0600 on Unix / user-only ACL
     # on Windows) recording run metadata and SHA-256 digests of every written output file.
@@ -15623,19 +15770,13 @@ function Write-LensAuditLog {
         foreach ($ok in $rawOutputs.Keys) {
             $op = [string]$rawOutputs[$ok]
             if (-not $op -or -not (Test-Path -LiteralPath $op)) { continue }
-            $resolvedOp = (Resolve-Path -LiteralPath $op).ProviderPath
-            $bytes = [System.IO.File]::ReadAllBytes($resolvedOp)
-            $sha = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
-            [void]$outputsOut.Add([ordered]@{ kind = [string]$ok; path = $resolvedOp; sha256 = $sha; bytes = $bytes.LongLength })
+            [void]$outputsOut.Add((Get-LensAuditFile -Path $op -Kind $ok))
         }
     }
     elseif ($rawOutputs -is [System.Collections.IList]) {
         foreach ($item in @($rawOutputs)) {
             if ($item -is [string] -and (Test-Path -LiteralPath $item)) {
-                $resolvedOp = (Resolve-Path -LiteralPath $item).ProviderPath
-                $bytes = [System.IO.File]::ReadAllBytes($resolvedOp)
-                $sha = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
-                [void]$outputsOut.Add([ordered]@{ kind = ([IO.Path]::GetExtension($resolvedOp).TrimStart('.').ToLowerInvariant()); path = $resolvedOp; sha256 = $sha; bytes = $bytes.LongLength })
+                [void]$outputsOut.Add((Get-LensAuditFile -Path $item -Kind ([IO.Path]::GetExtension($item).TrimStart('.').ToLowerInvariant())))
             }
             elseif ($null -ne $item) {
                 [void]$outputsOut.Add($item)
@@ -15666,32 +15807,18 @@ function Write-LensAuditLog {
     $line = ($record | ConvertTo-Json -Depth 10 -Compress) + "`n"
     $enc = [System.Text.UTF8Encoding]::new($false)
 
-    if (-not $IsWindows) {
-        $opts = [System.IO.FileStreamOptions]::new()
-        $opts.Mode = [System.IO.FileMode]::Append
-        $opts.Access = [System.IO.FileAccess]::Write
-        $opts.Share = [System.IO.FileShare]::Read
-        $opts.UnixCreateMode = [System.IO.UnixFileMode]'UserRead, UserWrite'
-        $fs = [System.IO.File]::Open($full, $opts)
-        try {
-            $sw = [System.IO.StreamWriter]::new($fs, $enc)
-            try { $sw.Write($line) } finally { $sw.Dispose() }
-        } finally { $fs.Dispose() }
-        Set-LensPrivateFile -Path $full
-    }
-    else {
-        if (-not (Test-Path -LiteralPath $full)) {
-            $empty = [System.IO.FileStream]::new($full, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
-            $empty.Dispose()
-            Set-LensPrivateFile -Path $full
-        }
-        $fs = [System.IO.FileStream]::new($full, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
-        try {
-            $sw = [System.IO.StreamWriter]::new($fs, $enc)
-            try { $sw.Write($line) } finally { $sw.Dispose() }
-        } finally { $fs.Dispose() }
-        Set-LensPrivateFile -Path $full
-    }
+    $opts = [IO.FileStreamOptions]::new()
+    $opts.Mode = [IO.FileMode]::Append
+    $opts.Access = [IO.FileAccess]::Write
+    $opts.Share = [IO.FileShare]::Read
+    if (!$IsWindows) { $opts.UnixCreateMode = [IO.UnixFileMode]'UserRead, UserWrite' }
+    $fs = [IO.File]::Open($full, $opts)
+    try {
+        # Restrict pre-existing logs before appending, too.
+        Set-LensPrivateFile -Path $full -Required
+        $sw = [IO.StreamWriter]::new($fs, $enc)
+        try { $sw.Write($line) } finally { $sw.Dispose() }
+    } finally { $fs.Dispose() }
     Write-Good ("Audit log: {0}" -f $full)
     return $full
 }
@@ -15781,10 +15908,13 @@ function Test-LensCiGates {
         }
         foreach ($p in @(Get-PropList $d 'Policies')) {
             if ($null -eq $p) { continue }
-            $rep = [string](Get-Prop $p 'Reported')
-            if ($rep -and $rep -notmatch '(?i)not in device report|0\s+errors?' -and $rep -match '(?i)(?:\berror\b|\bfailed\b|\bfailure\b|\bnot\s*compliant\b|\bnoncompliant\b)') {
-                $reportedErrors++
+            $failed = Test-LensReportedFailure (Get-Prop $p 'Reported')
+            if (!$failed) {
+                foreach ($row in (Get-PropList $p 'SettingStatus')) {
+                    if (Test-LensReportedFailure (Get-Prop $row 'Status')) { $failed = $true; break }
+                }
             }
+            if ($failed) { $reportedErrors++ }
         }
         foreach ($a in @(Get-PropList $d 'Apps')) {
             if ($null -eq $a) { continue }
@@ -15792,7 +15922,7 @@ function Test-LensCiGates {
             if ($null -ne $ar) {
                 $isMismatch = [bool](Get-Prop $ar 'Mismatch')
                 $instState = [string](Get-Prop $ar 'InstallState')
-                if ($isMismatch -or ($instState -and $instState -match '(?i)\b(?:failed|error)\b')) {
+                if ($isMismatch -or (Test-LensReportedFailure $instState)) {
                     $reportedErrors++
                 }
             }
@@ -16929,18 +17059,15 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
         if ($ExportLLM) {
             if ($PSCmdlet.ParameterSetName -eq 'Interactive') { throw 'Specify a query such as -All, -DeviceName or -FromJson with -ExportLLM.' }
             if ([IO.Path]::GetExtension($ExportLLM) -ne '.md') { throw 'Use a .md filename for -ExportLLM.' }
-            $mdPath = Resolve-LensWritablePath $ExportLLM
-            foreach ($other in @($FromJson) + @($Compare) + @($Baseline,$InputFile,$AuditLog,$ExportHtml,$ExportJson,$ExportDiffJson,$ExportCsv)) {
-                if ($other -and $mdPath -eq $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($other)) {
-                    throw 'Choose a separate Markdown output path.'
-                }
-            }
         }
+        $sources = @($PSCommandPath, (Join-Path $PSScriptRoot 'IntuneLens.html'), $Baseline, $InputFile)
+        $sources += @(Get-LensSnapshotPaths $FromJson) + @(Get-LensSnapshotPaths $Compare)
+        Assert-LensOutputPaths -Inputs $sources -Outputs ([ordered]@{
+            ExportHtml = $ExportHtml; ExportCsv = $ExportCsv; ExportJson = $ExportJson
+            ExportDiffJson = $ExportDiffJson; ExportLLM = $ExportLLM; AuditLog = $AuditLog
+        })
         # Fail fast on missing template or input/baseline files before signing in to Microsoft Graph
         if ($PSCmdlet.ParameterSetName -eq 'Interactive' -or $ExportHtml -or -not $NoHtml) { $null = Get-LensReportTemplate }
-        if ($ExportHtml -and ([System.IO.Path]::GetFullPath($ExportHtml, (Get-Location).ProviderPath) -eq [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'IntuneLens.html')))) {
-            throw "-ExportHtml points at the report template (IntuneLens.html). Choose a different output file name."
-        }
         if ($PSCmdlet.ParameterSetName -eq 'ByInputFile' -and -not (Test-Path -LiteralPath $InputFile)) {
             throw "Input file not found: '$InputFile'"
         }
@@ -16952,6 +17079,7 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
         if ($PSCmdlet.ParameterSetName -in @('FromJson', 'Compare')) {
             $q = $(if ($PSCmdlet.ParameterSetName -eq 'FromJson') { Resolve-FromJsonResults -Paths $FromJson } else { Resolve-CompareResults -Paths $Compare })
             if (-not $q -or @($q.Results).Count -eq 0) {
+                if ($FailOnDrift -or $FailOnConflict -or $FailOnReportedError) { throw 'Cannot evaluate CI gates. The snapshot contains no scopes.' }
                 Write-Warn2 "Nothing loaded from JSON - no report generated."
                 return
             }
@@ -17144,6 +17272,7 @@ if (Test-ShouldRunLensMain -InvocationName $MyInvocation.InvocationName -HostNam
                 -PreResolvedDevices $preResolvedDevices -PreResolvedContexts $preResolvedContexts `
                 -PreResolvedUser $preResolvedUser -PreResolvedSimSpec $preResolvedSimSpec
             if (-not $q -or @($q.Results).Count -eq 0) {
+                if ($FailOnDrift -or $FailOnConflict -or $FailOnReportedError) { throw 'Cannot evaluate CI gates. No target was resolved.' }
                 Write-Warn2 "Nothing resolved - no report generated."
                 return
             }
