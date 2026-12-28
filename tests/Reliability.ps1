@@ -111,10 +111,40 @@ try {
 
     # Check actual process exit codes, including the direction of a comparison.
     $pwsh = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
-    & $pwsh -NoProfile -File $lens -FromJson $a -NoHtml -FailOnReportedError | Out-Null
+    & $pwsh -NoProfile -NonInteractive -InputFormat None -File $lens -FromJson $a -NoHtml -FailOnReportedError | Out-Null
     if ($LASTEXITCODE -ne 2) { throw 'A positive error count did not trip the gate.' }
-    & $pwsh -NoProfile -File $lens -Compare "$a,$b" -NoHtml -FailOnReportedError | Out-Null
+    & $pwsh -NoProfile -NonInteractive -InputFormat None -File $lens -Compare "$a,$b" -NoHtml -FailOnReportedError | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Baseline errors or script output tripped the target gate.' }
+
+    # Regression: `pwsh -File IntuneLens.ps1` must not hang when stdin is an open redirected pipe.
+    $openPsi = [System.Diagnostics.ProcessStartInfo]::new()
+    $openPsi.FileName = $pwsh
+    $openPsi.UseShellExecute = $false
+    $openPsi.RedirectStandardInput = $true
+    $openPsi.RedirectStandardOutput = $true
+    $openPsi.RedirectStandardError = $true
+    foreach ($arg in @('-NoProfile', '-NonInteractive', '-File', $lens, '-FromJson', $a, '-NoHtml')) {
+        [void]$openPsi.ArgumentList.Add($arg)
+    }
+    $openProc = [System.Diagnostics.Process]::Start($openPsi)
+    try {
+        $openOutTask = $openProc.StandardOutput.ReadToEndAsync()
+        $openErrTask = $openProc.StandardError.ReadToEndAsync()
+        $exitedCleanly = $openProc.WaitForExit(15000)
+        if (-not $exitedCleanly) {
+            try { $openProc.Kill($true) } catch { }
+            throw 'IntuneLens.ps1 -File hung for >15s when stdin remained an open redirected pipe.'
+        }
+        $openErr = $openErrTask.GetAwaiter().GetResult()
+        $null = $openOutTask.GetAwaiter().GetResult()
+        if ($openProc.ExitCode -ne 0) {
+            throw ("IntuneLens.ps1 -File failed under open stdin (exit {0}): {1}" -f $openProc.ExitCode, $openErr)
+        }
+    }
+    finally {
+        try { $openProc.StandardInput.Close() } catch { }
+        $openProc.Dispose()
+    }
 
     . $lens
     foreach ($value in 'Failed · 0 errors', '2 errors', 'Non-compliant', 'NotCompliant', '1,000 errors', 'scriptError', 'uninstallFailed') {
