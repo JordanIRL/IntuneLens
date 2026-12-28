@@ -637,8 +637,25 @@ await test('computeDiffData() & computeFleetMatrix(): pairwise diff and multi-sc
   assert.ok(out.settingRows >= 3);
 });
 
-await test('buildAiMarkdown() & aiFilteredScope(): modes, output omission, filtered Conflicts retention & app:<id> troubleshooting', () => {
+await test('buildAiMarkdown() & aiFilteredScope(): modes, output omission, SettingStatus Detail redaction, filtered Conflicts retention & app:<id> troubleshooting', () => {
   const d0 = makeBaseDevice();
+  d0.Policies.push({
+    PolicyId: '66666666-6666-6666-6666-666666666666',
+    Name: 'Contoso Secret OMA',
+    Family: 'legacy',
+    FamilyLabel: 'Template - Custom OMA-URI',
+    Area: 'configuration',
+    Platform: 'windows',
+    Status: 'Applies',
+    Reported: 'Error',
+    SettingStatus: [
+      { Setting: 'Custom OMA-URI: Escrow', Status: 'Error', Detail: 'LEAK_HTML_OMA_RAW' },
+      { Setting: 'Custom OMA-URI: Multi', Status: 'Error', Detail: 'currentValue: LEAK_HTML_CAMEL\nLEAK_HTML_LINE2' }
+    ]
+  });
+  d0.Policies[1].SettingStatus = [
+    { Setting: 'Require Device Encryption', Status: 'Error', Detail: 'current value: LEAK_HTML_CURVAL' }
+  ];
   const d1 = makeBaseDevice({ Device: { DeviceName: 'WIN-PC02', SerialNumber: 'SN-002' } });
   d1.Settings[0].Value = '0';
 
@@ -668,6 +685,9 @@ await test('buildAiMarkdown() & aiFilteredScope(): modes, output omission, filte
   assert.ok(out.chg.includes('Before') && out.chg.includes('After'), 'Changes mode must emit Before/After delta');
 
   // Track B assertions:
+  assert.ok(!out.full.includes('LEAK_HTML_OMA_RAW'), 'buildAiMarkdown() must withhold non-prefix SettingStatus[].Detail on OMA-URI policies');
+  assert.ok(!out.full.includes('LEAK_HTML_CAMEL') && !out.full.includes('LEAK_HTML_LINE2'), 'buildAiMarkdown() must redact multiline currentValue: in SettingStatus[].Detail');
+  assert.ok(!out.full.includes('LEAK_HTML_CURVAL'), 'buildAiMarkdown() must redact current value: in SettingStatus[].Detail');
   assert.ok(out.trb.includes('Contoso Agent'), 'Troubleshooting Markdown must include app referenced by app:<id> conflict');
   assert.ok(out.filtSetCount >= 1);
   assert.ok(out.filtSetConfCount >= 1, 'aiFilteredScope("settings") must preserve matching Conflicts for filtered settings');

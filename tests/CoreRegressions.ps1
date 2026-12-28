@@ -377,7 +377,8 @@ Test-Case 'Cache integrity: -CacheMinutes 0 bypasses cache, SettingsUnreadable r
         $polMod = '2026-12-01T10:00:00Z'
         $nowIso = (Get-Date).ToUniversalTime().ToString('o')
 
-        # Seed a valid-looking cache file with SettingsUnreadable policy & cloudPcCaptured=$false
+        $rsOldMod = Format-GraphDate $polMod
+        # Seed a valid-looking cache file with SettingsUnreadable policy, reusableSettingsMeta & cloudPcCaptured=$false
         $seedCache = [ordered]@{
             cacheVersion = $script:CorpusCacheVersion
             tenant = $tenantId
@@ -393,6 +394,10 @@ Test-Case 'Cache integrity: -CacheMinutes 0 bypasses cache, SettingsUnreadable r
             assignedItems = @()
             omaSecrets = @()
             conditionalAccessPolicies = @()
+            reusableSettingsMeta = [ordered]@{
+                'rs-1' = "$rsOldMod|1"
+                'rs-2' = "$rsOldMod|1"
+            }
             policies = @(
                 [ordered]@{
                     Id = 'pol-broken'; Name = 'Broken Settings Policy'; Family = 'catalog'; FamilyLabel = 'Settings Catalog'
@@ -403,7 +408,13 @@ Test-Case 'Cache integrity: -CacheMinutes 0 bypasses cache, SettingsUnreadable r
                     Id = 'pol-reusable'; Name = 'Reusable Ref Policy'; Family = 'catalog'; FamilyLabel = 'Settings Catalog'
                     Platform = 'windows'; Platforms = @('windows'); Modified = '2026-12-01'; ModifiedAt = $polMod
                     ScopeTags = @('0'); Assignments = @(); Settings = @([ordered]@{ Key = 'k1'; Setting = 'Rule'; Value = 'OldReusableVal'; Category = 'General' })
-                    AssignmentsUnreadable = $false; SettingsUnreadable = $false
+                    ReusableSettingIds = @('rs-1'); AssignmentsUnreadable = $false; SettingsUnreadable = $false
+                },
+                [ordered]@{
+                    Id = 'pol-clean-reusable'; Name = 'Unchanged Reusable Policy'; Family = 'catalog'; FamilyLabel = 'Settings Catalog'
+                    Platform = 'windows'; Platforms = @('windows'); Modified = '2026-12-01'; ModifiedAt = $polMod
+                    ScopeTags = @('0'); Assignments = @(); Settings = @([ordered]@{ Key = 'k2'; Setting = 'Rule2'; Value = 'StableReusableVal'; Category = 'General' })
+                    ReusableSettingIds = @('rs-2'); AssignmentsUnreadable = $false; SettingsUnreadable = $false
                 }
             )
         }
@@ -416,19 +427,24 @@ Test-Case 'Cache integrity: -CacheMinutes 0 bypasses cache, SettingsUnreadable r
             function Import-LensStaticDefsCache { return [pscustomobject]@{ Generated = $nowIso; Templates = @{}; CategoryNames = @{ 'c1' = 'General' }; CategoryParents = @{}; Definitions = @{} } }
             function Save-LensStaticDefsCache { param($Templates, $CategoryNames, $CategoryParents, $Definitions, $Generated) }
             function Save-CorpusCache { param($TenantKey, $Corpus) $script:CacheSavedCount++ }
-            function Get-TenantLicenseEntitlements { return [pscustomobject]@{ Checked = $true; HasWindows365 = $false } }
+            function Get-LensTenantLicenseEntitlements { return [pscustomobject]@{ Checked = $true; HasWindows365 = $false } }
             function Invoke-Lens { param([string]$Uri) return @{} }
             function Get-LensPaged {
                 param([string]$Uri, [string]$Activity, [switch]$IncludeCompletion)
                 if ($Uri -like '*configurationPolicies*') {
                     $cfg = @(
                         @{ id = 'pol-broken'; name = 'Broken Settings Policy'; platforms = 'windows10'; lastModifiedDateTime = $polMod; roleScopeTagIds = @('0'); assignments = @() },
-                        @{ id = 'pol-reusable'; name = 'Reusable Ref Policy'; platforms = 'windows10'; lastModifiedDateTime = $polMod; roleScopeTagIds = @('0'); assignments = @() }
+                        @{ id = 'pol-reusable'; name = 'Reusable Ref Policy'; platforms = 'windows10'; lastModifiedDateTime = $polMod; roleScopeTagIds = @('0'); assignments = @() },
+                        @{ id = 'pol-clean-reusable'; name = 'Unchanged Reusable Policy'; platforms = 'windows10'; lastModifiedDateTime = $polMod; roleScopeTagIds = @('0'); assignments = @() }
                     )
                     return $(if ($IncludeCompletion) { [pscustomobject]@{ Items = $cfg; Complete = $true; Error = $null } } else { $cfg })
                 }
                 if ($Uri -like '*reusablePolicySettings*') {
-                    $res = @(@{ id = 'rs-1'; displayName = 'Reusable 1'; lastModifiedDateTime = '2026-12-20T12:00:00Z'; settingInstance = @{} })
+                    $res = @(
+                        @{ id = 'rs-1'; displayName = 'Reusable 1 (Edited)'; lastModifiedDateTime = '2026-12-20T12:00:00Z'; version = 2; settingInstance = @{} },
+                        @{ id = 'rs-2'; displayName = 'Reusable 2 (Unchanged)'; lastModifiedDateTime = $polMod; version = 1; settingInstance = @{} },
+                        @{ id = 'rs-unreferenced'; displayName = 'Unreferenced Tenant Reusable'; lastModifiedDateTime = '2026-12-22T00:00:00Z'; version = 1; settingInstance = @{} }
+                    )
                     return $(if ($IncludeCompletion) { [pscustomobject]@{ Items = $res; Complete = $true; Error = $null } } else { $res })
                 }
                 return $(if ($IncludeCompletion) { [pscustomobject]@{ Items = @(); Complete = $true; Error = $null } } else { @() })
@@ -452,17 +468,20 @@ Test-Case 'Cache integrity: -CacheMinutes 0 bypasses cache, SettingsUnreadable r
             $CacheMinutes = 0
             $Refresh = $false
             $null = Get-PolicyCorpus -TenantKey $tenantId
-            Assert-True ($script:FetchedUrls.Count -ge 2) 'With -CacheMinutes 0, cached policies must NOT be incrementally reused (must re-fetch settings)'
+            Assert-True ($script:FetchedUrls.Count -ge 3) 'With -CacheMinutes 0, cached policies must NOT be incrementally reused (must re-fetch settings)'
             Assert-Equal $script:CacheSavedCount 0 'With -CacheMinutes 0, Save-CorpusCache must not be called'
 
-            # 5b) With -Refresh and CacheMinutes=60, SettingsUnreadable policy MUST be re-fetched (never reused)
-            #     and reusablePolicySettings change must invalidate cached configurationPolicies
+            # 5b) With -Refresh and CacheMinutes=60:
+            #     - SettingsUnreadable policy MUST be re-fetched
+            #     - Edited reusable setting (rs-1) MUST invalidate pol-reusable
+            #     - Unreferenced tenant reusable setting (rs-unreferenced) MUST NOT invalidate unchanged pol-clean-reusable (rs-2)
             $script:FetchedUrls.Clear()
             $CacheMinutes = 60
             $Refresh = $true
             $null = Get-PolicyCorpus -TenantKey $tenantId
             Assert-True (@($script:FetchedUrls | Where-Object { $_ -like '*pol-broken/settings*' }).Count -ge 1) 'Policy with SettingsUnreadable=$true must NOT be reused from cache'
-            Assert-True (@($script:FetchedUrls | Where-Object { $_ -like '*pol-reusable/settings*' }).Count -ge 1) 'Edited reusablePolicySettings must invalidate cached configurationPolicy'
+            Assert-True (@($script:FetchedUrls | Where-Object { $_ -like '*pol-reusable/settings*' }).Count -ge 1) 'Edited reusablePolicySettings (rs-1) must invalidate referencing configurationPolicy'
+            Assert-Equal (@($script:FetchedUrls | Where-Object { $_ -like '*pol-clean-reusable/settings*' }).Count) 0 'Unreferenced tenant reusable setting must NOT invalidate unchanged cached catalog policy (rs-2)'
 
             # 5c) Full-hit cache check must miss when -IncludeCloudPc is enabled but cache had cloudPcCaptured=$false
             $script:FetchedUrls.Clear()
@@ -654,6 +673,9 @@ Test-Case 'Fail-fast validation rejects silent no-op CI flag combinations [Track
         $rNoDiff = Invoke-LensCli @('-FromJson', $snapPath, '-FailOnDrift', '-NoHtml')
         Assert-True ($rNoDiff.ExitCode -ne 0) '-FailOnDrift without -Compare/-Baseline/-Simulate* must fail fast'
 
+        $rUserDrift = Invoke-LensCli @('-DeviceName', 'PC-1', '-User', 'alex@contoso.com', '-FailOnDrift', '-NoHtml')
+        Assert-True ($rUserDrift.ExitCode -ne 0) '-User alone with -FailOnDrift (no -Baseline/-Simulate*Group) must fail fast'
+
         $rFastErr = Invoke-LensCli @('-FromJson', $snapPath, '-Fast', '-FailOnReportedError', '-NoHtml')
         Assert-True ($rFastErr.ExitCode -ne 0) '-Fast combined with -FailOnReportedError must fail fast'
     }
@@ -670,7 +692,7 @@ Test-Case 'Redaction hardening: SettingStatus[].Detail, Redact-LensSnapshotDevic
     # 9a) Format-LensReportedStatus stops camelCase splitting at · value: as well as · output:
     Assert-Equal (Format-LensReportedStatus 'Succeeded · value: customCamelPayload') 'Succeeded · value: customCamelPayload'
 
-    # 9b) Redact-LensSnapshotDevices scrubs script secrets in Settings, Conflicts, and historical Reported output
+    # 9b) Redact-LensSnapshotDevices scrubs script secrets in Settings, 2-source Conflicts, and SettingStatus[].Detail
     $dev = [pscustomobject]@{
         Device = [pscustomobject]@{ DeviceName = 'RED-PC'; Scope = 'device' }
         Policies = @(
@@ -678,7 +700,15 @@ Test-Case 'Redaction hardening: SettingStatus[].Detail, Redact-LensSnapshotDevic
                 PolicyId = 'p-scr'; Name = 'Setup Script'; FamilyLabel = 'Platform Script (PowerShell)'
                 Status = 'Applies'; Reported = 'Succeeded · output: $apiSecret = "LEAK_OUT_99"'
                 SettingStatus = @(
-                    [pscustomobject]@{ Setting = 'Custom OMA-URI: Secret'; Status = 'Error'; Detail = 'currentValue: LEAK_DETAIL_88' }
+                    [pscustomobject]@{ Setting = 'Space Detail'; Status = 'Error'; Detail = 'current value: LEAK_DETAIL_SPACE' },
+                    [pscustomobject]@{ Setting = 'Camel Detail'; Status = 'Error'; Detail = "currentValue: LEAK_DETAIL_CAMEL`nLEAK_DETAIL_LINE2" }
+                )
+            },
+            [pscustomobject]@{
+                PolicyId = 'p-oma'; Name = 'Custom OMA Secret'; FamilyLabel = 'Template - Custom OMA-URI'
+                Status = 'Applies'; Reported = 'Error'
+                SettingStatus = @(
+                    [pscustomobject]@{ Setting = 'Custom OMA-URI: Secret'; Status = 'Error'; Detail = 'LEAK_OMA_NO_PREFIX' }
                 )
             }
         )
@@ -687,13 +717,21 @@ Test-Case 'Redaction hardening: SettingStatus[].Detail, Redact-LensSnapshotDevic
                 PolicyId = 'p-scr'; PolicyName = 'Setup Script'; Category = 'Script body'
                 Key = 'script:p-scr:scriptContent'; Setting = 'Script content'; Value = '$apiSecret = "LEAK_SCRIPT_77"'
                 ConflictKeys = @('shared_k')
+            },
+            [pscustomobject]@{
+                PolicyId = 'p-other'; PolicyName = 'Other Script'; Category = 'Script body'
+                Key = 'script:p-other:scriptContent'; Setting = 'Script content'; Value = 'Write-Output "BenignOther"'
+                ConflictKeys = @('shared_k')
             }
         )
         Shadow = @()
         Conflicts = @(
             [pscustomobject]@{
                 Key = 'shared_k'; Kind = 'conflict'; Setting = 'Script content'
-                Sources = @([pscustomobject]@{ PolicyId = 'p-scr'; Policy = 'Setup Script'; Value = '$apiSecret = "LEAK_SCRIPT_77"' })
+                Sources = @(
+                    [pscustomobject]@{ PolicyId = 'p-scr'; Policy = 'Setup Script'; Value = '$apiSecret = "LEAK_SCRIPT_77"' },
+                    [pscustomobject]@{ PolicyId = 'p-other'; Policy = 'Other Script'; Value = 'Write-Output "BenignOther"' }
+                )
             }
         )
         Apps = @(
@@ -706,8 +744,11 @@ Test-Case 'Redaction hardening: SettingStatus[].Detail, Redact-LensSnapshotDevic
 
     $null = Redact-LensSnapshotDevices -Devices @($dev) -OmaSecretKeys @() -DecryptedOmaSettings @()
     Assert-NotMatch ([string]$dev.Settings[0].Value) 'LEAK_SCRIPT_77' 'Script body secret must be scrubbed in Settings'
+    Assert-True (@($dev.Conflicts).Count -ge 1) 'Valid 2-source conflict must be preserved after script redaction'
     Assert-NotMatch ([string]$dev.Conflicts[0].Sources[0].Value) 'LEAK_SCRIPT_77' 'Script body secret must be scrubbed in Conflicts[].Sources[].Value'
-    Assert-NotMatch ([string]$dev.Policies[0].SettingStatus[0].Detail) 'LEAK_DETAIL_88' 'Secret-bearing SettingStatus[].Detail must be redacted under Redact-LensSnapshotDevices'
+    Assert-NotMatch ([string]$dev.Policies[0].SettingStatus[0].Detail) 'LEAK_DETAIL_SPACE' 'current value: SettingStatus[].Detail must be redacted'
+    Assert-NotMatch ([string]$dev.Policies[0].SettingStatus[1].Detail) 'LEAK_DETAIL_CAMEL|LEAK_DETAIL_LINE2' 'Multiline currentValue: SettingStatus[].Detail must be redacted'
+    Assert-NotMatch ([string]$dev.Policies[1].SettingStatus[0].Detail) 'LEAK_OMA_NO_PREFIX' 'OMA-URI SettingStatus[].Detail without current value: prefix must be redacted'
 
     # 9c) New-LensMarkdown: resets stale LLMPrivateNames, harvests sourceReports names, hides SettingStatus[].Detail secret, and includes app:<id> conflict in Troubleshooting
     [void]$script:LLMPrivateNames.Add('StaleTenantFromPriorRun')

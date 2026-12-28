@@ -107,6 +107,10 @@ Invoke-Check -Name 'tests/HtmlViewer.Tests.mjs' -Action {
 }
 
 Write-Host "`n================ SUMMARY ================" -ForegroundColor Cyan
+if ($summary.Count -eq 0) {
+    Write-Host ("FAILED: Filter '{0}' matched 0 test checks." -f $Filter) -ForegroundColor Red
+    exit 1
+}
 $summary | Format-Table -AutoSize | Out-String | Write-Host
 
 $failed = @($summary | Where-Object { $_.Status -ne 'PASS' })
