@@ -490,7 +490,7 @@ tr.is-selected .vwrap.expandable::after,.card tr.is-selected .vwrap.expandable::
 .rich-list-count{display:inline-flex;align-items:center;margin:0 0 6px;padding:1px 7px;border-radius:10px;background:var(--hover);border:1px solid var(--divider);color:var(--muted);font-size:11px;font-weight:600}
 .rich-list{margin:0;padding-left:18px;font-size:13px;line-height:19px}
 .rich-list li{margin:2px 0;overflow-wrap:anywhere}
-.rich-code,.code-hl{display:block;font-family:var(--mono);font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+.code-hl{display:block;font-family:var(--mono);font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}
 .tok-kw{color:var(--tok-kw);font-weight:600}
 .tok-str{color:var(--tok-str)}
 .tok-num{color:var(--tok-num)}
@@ -510,9 +510,9 @@ tr.is-selected .vwrap.expandable::after,.card tr.is-selected .vwrap.expandable::
 .diff-hunk{display:block;font-family:var(--mono);font-size:12px;line-height:18px;background:var(--canvas);border:1px solid var(--divider);border-radius:var(--r);overflow:hidden}
 .diff-wrap .diff-hunk{border:0;border-radius:0}
 .diff-line{display:block;padding:1px 8px;white-space:pre-wrap;overflow-wrap:anywhere}
-.diff-line-add,.diff-line.diff-add-line,.diff-line.diff-add{background:var(--diff-add-bg);color:var(--diff-add-ink)}
-.diff-line-del,.diff-line.diff-del-line,.diff-line.diff-del{background:var(--diff-del-bg);color:var(--diff-del-ink);text-decoration:none}
-.diff-line-ctx,.diff-line-eq,.diff-line.diff-eq{color:var(--ink-2)}
+.diff-line.diff-add{background:var(--diff-add-bg);color:var(--diff-add-ink)}
+.diff-line.diff-del{background:var(--diff-del-bg);color:var(--diff-del-ink);text-decoration:none}
+.diff-line.diff-eq{color:var(--ink-2)}
 .diff-collapsed{display:block;border-top:1px dashed var(--divider);border-bottom:1px dashed var(--divider);background:var(--hover);text-align:center}
 .diff-expand-btn{display:block;width:100%;padding:4px 8px;font-family:var(--font);font-size:11px;font-weight:600;text-align:center}
 .diff-expand-btn:hover{background:var(--brand-bg);text-decoration:none}
@@ -521,8 +521,6 @@ tr.is-selected .vwrap.expandable::after,.card tr.is-selected .vwrap.expandable::
 .diff-sbs-col{min-width:0;background:var(--canvas)}
 .diff-sbs-head{padding:4px 8px;background:var(--surface);border-bottom:1px solid var(--divider);font-size:11px;font-weight:600;color:var(--muted)}
 .diff-sbs-pre{margin:0;padding:8px;max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:18px}
-.diff-toggle{border:0;background:none;padding:0;color:var(--brand);font-size:11px;font-weight:600;cursor:pointer}
-.diff-toggle:hover{text-decoration:underline}
 
 /* ---------- overview: unified summary panel and tiles ---------- */
 .essentials{margin:0 0 16px;padding:0;border-bottom:0}
@@ -771,8 +769,8 @@ tr:hover .cp,.app-target-line:hover .cp,.app-assignment-target:hover .cp,.kv>div
 .app-reported-state{margin-top:6px;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
 .app-result-cell .mismatch{display:block;margin-top:4px;font-size:12px;overflow:hidden;text-overflow:ellipsis}
 .app-result-summary{min-width:0}
-.app-action-btn,.app-copy-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:28px;padding:3px 10px;border:1px solid var(--stroke);border-radius:var(--r);background:var(--surface);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
-.app-action-btn:hover,.app-copy-btn:hover{background:var(--hover)}
+.app-copy-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:28px;padding:3px 10px;border:1px solid var(--stroke);border-radius:var(--r);background:var(--surface);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.app-copy-btn:hover{background:var(--hover)}
 .app-copy-btn svg{width:16px;height:16px}
 .app-copy-icon{width:28px;padding:0;border-color:transparent;background:transparent;color:var(--muted)}.app-copy-icon:hover{color:var(--brand)}
 #tblApps{table-layout:fixed;min-width:820px}
@@ -909,41 +907,34 @@ tr.cmp-row:hover .cmp-cell-flex .chev{color:var(--brand)}
 #cmpPanel .fm-legend{padding:0 16px}
 #cmpPanel .fm-grid-wrap{border:0;border-top:1px solid var(--divider);border-radius:0}
 .fm-leader{min-width:0;max-width:100%;padding:14px 16px;border:1px solid var(--divider);border-radius:var(--r-panel);background:var(--surface)}
-.fm-leader-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}
-.fm-leader-head h3{font-size:15px;line-height:20px}
 .fm-leader-list{display:grid;gap:8px;min-width:0}
 .fm-leader-row{display:grid;grid-template-columns:36px minmax(150px,1fr) auto auto;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--divider-2);font-size:13px;min-width:0}
 .fm-leader-row:last-child{border-bottom:0;padding-bottom:0}
 .fm-rank{font-size:12px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
 .fm-leader-info{min-width:0;overflow-wrap:break-word}
-.fm-leader-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fm-leader-bar{height:8px;border-radius:4px;background:var(--divider-2);overflow:hidden}
-.fm-leader-fill{height:100%;border-radius:4px;background:var(--warning)}
-.fm-leader-fill.clean{background:var(--success)}
 .fm-leader-count{font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .fm-leader-act{flex:0 0 auto}
 .fm-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--muted);min-width:0}
 .fm-legend .fm-cell{display:inline-block;width:auto;padding:4px 8px;border:1px solid transparent;border-radius:3px;cursor:default}
-.fm-legend-item{display:inline-flex;align-items:center;gap:6px}
 .fm-grid-wrap,#pane-compare .fm-grid-wrap{min-width:0;max-width:100%;overflow-x:auto;border:1px solid var(--divider);border-radius:var(--r);background:var(--surface)}
 .fm-grid{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
 .fm-grid th,.fm-grid td{padding:7px 10px;border-bottom:1px solid var(--divider-2);border-right:1px solid var(--divider-2);vertical-align:middle}
 .fm-grid th:last-child,.fm-grid td:last-child{border-right:0}
-.fm-grid .fm-sticky,.fm-grid .fm-item{position:sticky;left:0;z-index:3;min-width:180px;max-width:280px;background:var(--surface)}
+.fm-grid .fm-item{position:sticky;left:0;z-index:3;min-width:180px;max-width:280px;background:var(--surface)}
 .fm-grid tbody th.fm-item{white-space:normal;overflow-wrap:break-word;text-transform:none;letter-spacing:0;font-size:12px;font-weight:400;color:var(--ink);background:var(--surface);vertical-align:top;overflow:hidden}
 .fm-grid tbody th.fm-item .cell-body{min-width:0;max-width:100%}
 .fm-grid thead th,#pane-compare .fm-grid thead th{background:var(--canvas)}
-.fm-grid thead .fm-sticky,.fm-grid thead .fm-item{z-index:4;background:var(--canvas)}
+.fm-grid thead .fm-item{z-index:4;background:var(--canvas)}
 .fm-dev-col{min-width:120px;max-width:200px;white-space:nowrap}
 .fm-cell{font-size:12px;font-weight:600;text-align:left;max-width:200px}
 td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
 .fm-cell-btn,.fm-cell-txt{display:block;width:100%;padding:4px 6px;border:0;border-radius:3px;background:none;color:inherit;font:inherit;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fm-cell-btn{cursor:pointer}
 .fm-cell-btn:hover,.fm-cell-btn:focus-visible{outline:1px solid var(--brand);outline-offset:-1px}
-.fm-cell.fm-consensus,.fm-cell.fm-cell-ok,.fm-grid tbody tr:hover>td.fm-consensus{background:var(--success-bg);color:var(--success-ink);border-color:var(--success-stroke)}
-.fm-cell.fm-outlier,.fm-cell.fm-cell-outlier,.fm-grid tbody tr:hover>td.fm-outlier{background:var(--warning-bg);color:var(--warning-ink);border-color:var(--warning-stroke)}
-.fm-cell.fm-missing,.fm-cell.fm-cell-missing,.fm-grid tbody tr:hover>td.fm-missing{background:var(--hover);color:var(--muted);border-color:var(--divider)}
-.fm-cell.fm-conflict,.fm-cell.fm-cell-conflict,.fm-grid tbody tr:hover>td.fm-conflict{background:var(--danger-bg);color:var(--danger-ink);border-color:var(--danger-stroke)}
+.fm-cell.fm-consensus,.fm-grid tbody tr:hover>td.fm-consensus{background:var(--success-bg);color:var(--success-ink);border-color:var(--success-stroke)}
+.fm-cell.fm-outlier,.fm-grid tbody tr:hover>td.fm-outlier{background:var(--warning-bg);color:var(--warning-ink);border-color:var(--warning-stroke)}
+.fm-cell.fm-missing,.fm-grid tbody tr:hover>td.fm-missing{background:var(--hover);color:var(--muted);border-color:var(--divider)}
+.fm-cell.fm-conflict,.fm-grid tbody tr:hover>td.fm-conflict{background:var(--danger-bg);color:var(--danger-ink);border-color:var(--danger-stroke)}
 
 /* === Source: styles/40-responsive-print.css === */
 /* ---------- print-only & scale utility defaults ---------- */
@@ -966,7 +957,7 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
   .fleet-matrix{grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%}
   .fleet-matrix .fm-leader,.fleet-matrix .fm-grid-wrap{min-width:0;max-width:100%}
   .fleet-matrix .fm-grid-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
-  .fleet-matrix .fm-grid .fm-sticky,.fleet-matrix .fm-grid .fm-item{max-width:210px}
+  .fleet-matrix .fm-grid .fm-item{max-width:210px}
   .waterfall{flex-wrap:wrap;gap:8px}
   .wf-step{flex:1 1 calc(50% - 8px);min-width:160px}
 }
@@ -977,7 +968,6 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
   .fm-leader-row{grid-template-columns:28px minmax(0,1fr);gap:4px 8px;align-items:start}
   .fm-rank{grid-column:1;grid-row:1}
   .fm-leader-info{grid-column:2;grid-row:1;min-width:0}
-  .fm-leader-name{white-space:normal;overflow-wrap:anywhere}
   .fm-leader-count{grid-column:2;grid-row:2;white-space:normal}
   .fm-leader-act{grid-column:2;grid-row:3;justify-self:start;margin-top:2px}
   .fm-leader-act .btn{max-width:100%;white-space:normal;height:auto;min-height:32px}
@@ -1003,7 +993,7 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
   .cmp-dropzone{padding:24px 16px}
   .cmp-dropzone .btn{width:100%}
   .fleet-matrix .fm-grid-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
-  .fleet-matrix .fm-grid .fm-sticky,.fleet-matrix .fm-grid .fm-item{min-width:130px;max-width:165px}
+  .fleet-matrix .fm-grid .fm-item{min-width:130px;max-width:165px}
   .fleet-matrix .fm-grid th,.fleet-matrix .fm-grid td{padding:5px 6px}
   .fleet-matrix .fm-cell{padding:4px 6px;font-size:12px}
   .cmp-pickers{flex:1 1 100%;flex-direction:column;align-items:stretch;gap:8px}
@@ -1068,18 +1058,19 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
     --danger:#c50f1f;--danger-ink:#b10e1c;--danger-bg:#fdf3f4;--danger-stroke:#eeacb2;--warning:#bc4b09;--warning-ink:#8a3707;--warning-bg:#fff9f5;--warning-stroke:#fdcfb4;
     --info-bg:#f5f5f5;--info-stroke:#e0e0e0;--neutral-fill:#d1d1d1;--neutral-fill-2:#8a8a8a;--mark:#fff4ce}
   body,body.drawer-open,body.filter-drawer-open,body.nav-open{overflow:visible!important;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .masthead,.side-nav,.nav-backdrop,.card.controls,#toTop,.skip-link,#insp,#inspBackdrop,.filter-drawer,.table-footer .btn,.card-link,.qhelp,.app-copy-toast,.app-copy-dialog,.cp,.app-copy-btn,.app-row-tools,.crumbs,.pivots,.cmp-bar,.cmp-tabs,.cmp-summary,.cmp-inspect-links,.empty-state .btn,.triage-bar,.conf-kind-bar,.drop-overlay,.cmp-dropzone,.cmp-mode-switch,[data-copy-md],#cmpCopyMd,#cmpLoadBtn,[data-diff-toggle],.render-progress{display:none!important}
+  .masthead,.side-nav,.nav-backdrop,.card.controls,#toTop,.skip-link,#insp,#inspBackdrop,.filter-drawer,.table-footer .btn,.card-link,.qhelp,.app-copy-toast,.app-copy-dialog,.cp,.app-copy-btn,.app-row-tools,.crumbs,.pivots,.cmp-bar,.cmp-tabs,.cmp-summary,.empty-state .btn,.triage-bar,.conf-kind-bar,.drop-overlay,.cmp-dropzone,.cmp-mode-switch,[data-copy-md],#cmpCopyMd,#cmpLoadBtn,#aiOpen,#dismissImportIssues,[data-hygiene-csv],.fm-cmp-btn,[data-diff-toggle],.render-progress{display:none!important}
   .cmp-print-sub{display:block!important}
   .print-trunc-note{display:block!important;margin:0 0 12px;padding:8px 12px;border:1px solid var(--warning-stroke);border-left:4px solid var(--warning);border-radius:var(--r);background:var(--warning-bg);color:var(--warning-ink);font-size:12px;line-height:17px}
   .app-name{color:var(--ink);min-height:0}
   .workspace{margin:0;padding:0}
   table{font-size:11px;line-height:15px}
-  #tblSettings,#tblPolicies,#tblApps,#tblAppConfigs,#tblCompare,#tblConflicts{min-width:0!important}
+  #tblSettings,#tblPolicies,#tblApps,#tblAppConfigs,#tblCompare,#tblConflicts,#tblFleetMatrix{min-width:0!important}
   .ess-grid dd,.metric-sub,.stg-path,.stg-leaf,.app-name,.app-sub,.app-reported-state,.app-result-cell .mismatch,.config-app-target,.cmp-item-title,#tblCompare .cell-sub,.cmp-delta-line,.asg-line,.asg-tgt,.asg-flt,.app-target-line,.app-target-name,.app-target-line .app-target-filter,#tblPolicies td .cell-body,#tblPolicies td:nth-child(2) .linkish,#tblSettings td .cell-body,#tblSettings .val-cell-main.cell-body,.val-state{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:none!important}
   .asg-line,.app-target-line{flex-wrap:wrap!important}
   thead th{position:static!important}tr,.tile{break-inside:avoid}
   h1,h2,h3{break-after:avoid}
-  .tblwrap{overflow:visible!important}.vwrap{max-height:none;padding-bottom:0}.vwrap.expandable::after{content:none}
+  .tblwrap,.fm-grid-wrap,#pane-compare .fm-grid-wrap{overflow:visible!important}.vwrap{max-height:none;padding-bottom:0}.vwrap.expandable::after{content:none}
+  .fm-grid .fm-item{position:static!important;min-width:0!important;max-width:none!important}
   .tiles{grid-template-columns:1fr 1fr}
   .tile,.card,.summary-panel,.waterfall,.cmp-bar{box-shadow:none!important}
 }
@@ -1326,7 +1317,7 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
   <div class="cmp-summary" id="cmpSummary" role="group" aria-label="Filter by change type"></div>
   <div class="card" id="cmpPanel" hidden>
     <div id="cmpBody" role="tabpanel" aria-labelledby="cmpTab-policies"></div>
-    <div id="cmpMatrixWrap" class="fleet-matrix" hidden></div>
+    <div id="cmpMatrixWrap" class="fleet-matrix" role="tabpanel" aria-labelledby="cmpTab-policies" hidden></div>
     <div class="table-footer"><div class="small" id="cmpCount"></div><div class="pager-btns"><button type="button" class="btn ghost" id="cmpLoadMore" hidden>Load more</button><button type="button" class="btn ghost" id="cmpShowAll" hidden>Show all</button></div></div>
   </div>
 </section>
@@ -1500,7 +1491,8 @@ function normalizePayload(obj) {
     const meta = {
       tenant:group.tenant, tenantName:group.tenantName, tenantDomain:group.tenantDomain, account:group.account,
       version:group.version, generated:group.generated, generatedIso:group.generatedIso, utcOffset:group.utcOffset,
-      portalBase:defaultPortalBase(group.environment), driftSummary:out.driftSummary,
+      query:group.query ?? out.query, mode:group.mode ?? out.mode, scope:group.scope ?? out.scope,
+      portalBase:defaultPortalBase(group.environment), driftSummary:out.driftSummary, simulation:out.simulation,
       fastMode:group.fastMode === true, excludedScriptBodies:out.excludedScriptBodies || group.excludedScriptBodies === true,
       warnings:group.warningIndexes.map(i => {
         if (!Number.isInteger(i) || !out.warnings[i]) throw new Error("Invalid warning reference.");
@@ -1754,13 +1746,21 @@ function statGroupLabel(k) {
 const settingConflictKeys = s => [...new Set([s.Key, ...(s.ConflictKeys || [])].filter(Boolean))];
 // Match the PowerShell review projection. Script output can contain private text and unrelated errors.
 const reportedSummary = value => String(value ?? "").replace(/\s*·\s*(?:output|value)\s*:[\s\S]*$/i, "");
-const statusForReview = value => reportedSummary(value).replace(/(?<![\d.,])\b(?:0+|no)\s+(?:errors?|failures?|failed)\b/gi, "");
-const reportedIssue = value => /error|fail|conflict|(?:non|not)[\s-]*compliant|not the profile/i.test(statusForReview(value));
+const statusForReview = value => {
+  let summary = reportedSummary(value);
+  if (/[a-z][A-Z]/.test(summary)) summary = reportedStatusText(summary);
+  return summary.replace(/(?<![\d.,])\b(?:0+|no)\s+(?:errors?|failures?|failed)\b/gi, "");
+};
+const reportedIssue = value => /\b(?:errors?|fail(?:ed|ures?)?|conflicts?|(?:non|not)[\s-]*compliant|not the profile)\b/i.test(statusForReview(value));
 const policyReportedIssue = p => reportedIssue(p.Reported) || p.SettingStatus?.some(row => reportedIssue(row.Status));
 const policyNotInReport = p => Boolean(p && (p.NotInDeviceReport || /not in device report/i.test(reportedSummary(p.Reported))));
 
+let platNavCacheKey = "", triageCountCache = { key: "", counts: null };
+
 function rebuildIndex() {
   configExpanded.clear();
+  platNavCacheKey = "";
+  triageCountCache = { key: "", counts: null };
   const d = D(), dev = isDevScope();
   const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(d._snapshotStamp || "");
   snapshotDay = date ? Date.UTC(+date[1], date[2] - 1, +date[3]) : Date.now();
@@ -2034,8 +2034,8 @@ function humanizeEnum(val) {
 // Graph is one camelCase word ("notInstalled" becomes "Not installed"); worded text such as "Failed (0x80070643)"
 // keeps its wording. A policy's reported status spells out camelCase words ("No issues (withoutRemediation)"
 // becomes "No issues (without remediation)"), leaving script output after "output:" as the device wrote it.
-const splitCaseWords = w => String(w).replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
-const upperFirst = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+function splitCaseWords(w) { return String(w).replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2"); }
+function upperFirst(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 function installStateText(state) {
   const s = String(state == null ? "" : state).trim();
   if (!/^[A-Za-z]+$/.test(s)) return upperFirst(s);
@@ -2043,7 +2043,7 @@ function installStateText(state) {
 }
 function reportedStatusText(reported) {
   const s = String(reported == null ? "" : reported).trim();
-  const cut = s.search(/output:/i);
+  const cut = s.search(/(?:·\s*)?\b(?:output|value)\s*:/i);
   const head = cut < 0 ? s : s.slice(0, cut), tail = cut < 0 ? "" : s.slice(cut);
   return upperFirst(head.replace(/\b[a-z]{2,}(?:[A-Z][a-z]+)+\b/g, w => splitCaseWords(w).toLowerCase()) + tail);
 }
@@ -2924,6 +2924,8 @@ function buildHashUrl() {
   TOGGLES.forEach(t => { if (TS[t.id]) s.o.push(t.id); });
   const prVal = typeof activeTriagePreset === "string" ? activeTriagePreset : "";
   if (prVal) s.pr = prVal;
+  const hygVal = typeof activeHygieneFilter === "string" ? activeHygieneFilter : "";
+  if (hygVal) s.hyg = hygVal;
   const ckindVal = typeof confKindFilter === "string" ? confKindFilter : "all";
   if (ckindVal && ckindVal !== "all") s.ckind = ckindVal;
 
@@ -2940,7 +2942,7 @@ function buildHashUrl() {
       s.ca = cmpIdxA; s.cb = cmpIdxB; s.ct = cmpTab; s.ck = cmpStatusFilter; s.co = coVal; s.cq = cqVal; s.cm = modeVal;
     }
   }
-  const empty = !hasCmp && !s.q && !Object.keys(s.f).length && !s.o.length && !s.g && s.t === "overview" && !s.d && !s.a && !s.pr && !s.ckind;
+  const empty = !hasCmp && !s.q && !Object.keys(s.f).length && !s.o.length && !s.g && s.t === "overview" && !s.d && !s.a && !s.pr && !s.hyg && !s.ckind;
   const base = location.href.split("#")[0];
   return empty ? base : base + "#" + encodeURIComponent(JSON.stringify(s));
 }
@@ -2975,12 +2977,15 @@ function applyStateObj(st0) {
     TOGGLES.forEach(t => TS[t.id] = false);
     reportSearch.value = "";
     if (typeof activeTriagePreset !== "undefined") activeTriagePreset = "";
+    if (typeof activeHygieneFilter !== "undefined") activeHygieneFilter = "";
     const nextPr = (st0 && typeof st0.pr === "string") ? st0.pr : "";
     if (nextPr) {
       try { applyTriagePreset(nextPr, { noNav: true, silent: true }); } catch (e) { if (typeof activeTriagePreset !== "undefined") activeTriagePreset = nextPr; }
     } else if (typeof activeTriagePreset !== "undefined") {
       activeTriagePreset = nextPr;
     }
+    const nextHyg = (!nextPr && st0 && typeof st0.hyg === "string" && typeof HYGIENE_LABELS === "object" && Object.prototype.hasOwnProperty.call(HYGIENE_LABELS, st0.hyg)) ? st0.hyg : "";
+    if (typeof activeHygieneFilter !== "undefined") activeHygieneFilter = nextHyg;
     if (st0 && typeof st0.q === "string" && st0.q) reportSearch.value = st0.q;
     if (st0 && st0.f && typeof st0.f === "object") {
       FACETS.forEach(f => {
@@ -2989,7 +2994,7 @@ function applyStateObj(st0) {
     }
     const hasHardConflicts = D().Settings.some(s => s.Conflict === "CONFLICT") || AP().some(a => a.IntentConflict);
     if (st0 && Array.isArray(st0.o)) st0.o.forEach(id => { if (id in TS && (id !== "confOnly" || hasHardConflicts)) TS[id] = true; });
-    const nextCkind = (st0 && ["all", "conflict", "compliance-union", "additive-merge"].includes(st0.ckind)) ? st0.ckind : "all";
+    const nextCkind = (st0 && ["all", "conflict", "app", "compliance-union", "additive-merge"].includes(st0.ckind)) ? st0.ckind : "all";
     if (typeof confKindFilter !== "undefined") confKindFilter = nextCkind;
     groupBy = (st0 && typeof st0.g === "string" && [...gb.options].some(o => o.value === st0.g)) ? st0.g : "";
     gb.value = groupBy;
@@ -3081,7 +3086,11 @@ function intunePortalUrl(kind, obj) {
     if (fam === "intent") return base + "/#view/Microsoft_Intune_Workflows/SecurityManagementMenuBlade/~/overview/policyId/" + enc;
     if (fam === "autopilot") return base + "/#view/Microsoft_Intune_Enrollment/AutopilotProfileMenuBlade/~/overview/profileId/" + enc;
     if (fam === "enrollment") return base + "/#view/Microsoft_Intune_Enrollment/EnrollmentRestrictionMenuBlade/~/overview/restrictionId/" + enc;
-    if (fam === "extra") return base + "/#view/Microsoft_Intune_DeviceSettings/ConfigureScriptMenuBlade/~/overview/scriptId/" + enc;
+    if (fam === "extra") {
+      const fl = lc(obj.FamilyLabel);
+      const isWinPsScript = fl.includes("powershell") || (/\bplatform script\b/.test(fl) && normPlat(obj.Platform) === "windows");
+      return isWinPsScript ? base + "/#view/Microsoft_Intune_DeviceSettings/ConfigureScriptMenuBlade/~/overview/scriptId/" + enc : "";
+    }
     return "";
   }
   return "";
@@ -3103,7 +3112,10 @@ function safeRichValueHtml(rawVal, ctx, fallbackHtml) {
     const res = renderRichValue(rawVal, ctx || {});
     const html = typeof res === "string" ? res : (res && typeof res === "object" && typeof res.html === "string" ? res.html : "");
     if (!html) return fallbackHtml;
-    if (ctx && Array.isArray(ctx.groups) && ctx.groups.length && !/<mark>/i.test(html)) return fallbackHtml;
+    if (ctx && Array.isArray(ctx.groups) && ctx.groups.length) {
+      const valTerms = termsForField(ctx.groups, ctx.fieldName || ctx.field || "value");
+      if (valTerms.length && !/<mark>/i.test(html) && /<mark>/i.test(String(fallbackHtml || ""))) return fallbackHtml;
+    }
     return html;
   } catch (e) { return fallbackHtml; }
 }
@@ -3126,7 +3138,7 @@ const SAVED_VIEWS_KEY = "intuneLensSavedViews";
 
 const TRIAGE_PRESETS = [
   { id: "errors", label: "Errors & mismatches", sev: "danger", desc: "Policies or apps with reported errors, mismatches, requirement failures, or missing device reports" },
-  { id: "conflicts", label: "Hard conflicts", sev: "danger", desc: "Settings or app intents with hard competing values" },
+  { id: "conflicts", label: "Hard conflicts", sev: "danger", desc: "Settings with hard competing values" },
   { id: "changed", label: "Changed after check-in", sev: "warn", desc: "Policies modified after the device last synced" },
   { id: "deleted-groups", label: "Deleted groups", sev: "warn", desc: "Policies or apps assigned to Entra groups that no longer exist" },
   { id: "unsupported", label: "Unsupported", sev: "warn", desc: "Settings not supported on this device's OS edition or version" },
@@ -3166,8 +3178,8 @@ const isDuplicateNamePolicy = p => Boolean(p && POL_DUP_NAMES.has(lc(cleanPolicy
 
 function matchesConflictKind(c, kind) {
   if (!kind || kind === "all") return true;
-  const ck = String((c && c.Kind) || "conflict");
-  if (kind === "conflict") return ck !== "compliance-union" && ck !== "additive-merge";
+  const ck = normConflictKind(c && c.Kind, c && c.Key);
+  if (kind === "conflict") return ck === "conflict";
   return ck === kind;
 }
 
@@ -3199,23 +3211,34 @@ function matchesExtraFilter(kind, x) {
   return true;
 }
 
-function triagePresetCount(id, d) {
+function triagePresetCounts(d) {
   d = d || D();
+  const isCur = d === D();
+  const platKey = [...FS.plat].sort().join(",");
+  const cacheKey = isCur ? (cur + "|" + DATA.devices.length + "|" + platKey) : "";
+  if (isCur && triageCountCache.counts && triageCountCache.key === cacheKey) return triageCountCache.counts;
   const platOk = item => !FS.plat.size || FS.plat.has(normPlat(item && item.Platform));
+  const confPlatOk = c => !FS.plat.size || facetVals("plat", "conflict", c).some(p => FS.plat.has(p));
   const pols = d.Policies.filter(platOk);
   const sets = d.Settings.filter(s => platOk(POLBYID[s.PolicyId] || {}));
   const apps = (d.Apps || []).filter(platOk);
-  const confs = d.Conflicts || [];
-  if (id === "errors") return pols.filter(policyHasErrorOrMismatch).length + apps.filter(appHasErrorOrMismatch).length;
-  if (id === "conflicts") return confs.filter(c => matchesConflictKind(c, "conflict")).length;
-  if (id === "changed") return pols.filter(p => p.ChangedSinceSync).length;
-  if (id === "deleted-groups") return pols.filter(policyHasDeletedGroup).length + apps.filter(appHasDeletedGroup).length;
-  if (id === "unsupported") return sets.filter(s => s.Unsupported).length;
-  if (id === "scripts-secrets") {
-    const nSet = sets.filter(isScriptOrSecretSetting).length;
-    return nSet || pols.filter(isScriptOrSecretPolicy).length;
-  }
-  return 0;
+  const confs = (d.Conflicts || []).filter(confPlatOk);
+  const nSet = sets.filter(isScriptOrSecretSetting).length;
+  const counts = {
+    errors: pols.filter(policyHasErrorOrMismatch).length + apps.filter(appHasErrorOrMismatch).length,
+    conflicts: confs.filter(c => matchesConflictKind(c, "conflict")).length,
+    changed: pols.filter(p => p.ChangedSinceSync).length,
+    "deleted-groups": pols.filter(policyHasDeletedGroup).length + apps.filter(appHasDeletedGroup).length,
+    unsupported: sets.filter(s => s.Unsupported).length,
+    "scripts-secrets": nSet || pols.filter(isScriptOrSecretPolicy).length
+  };
+  if (isCur) triageCountCache = { key: cacheKey, counts };
+  return counts;
+}
+
+function triagePresetCount(id, d) {
+  const counts = triagePresetCounts(d);
+  return Object.prototype.hasOwnProperty.call(counts, id) ? counts[id] : 0;
 }
 
 function getSavedViews() {
@@ -3302,10 +3325,14 @@ function applyTriagePreset(id, opts) {
     return;
   }
   const d = D();
+  const platOk = item => !FS.plat.size || FS.plat.has(normPlat(item && item.Platform));
+  const pols = d.Policies.filter(platOk);
+  const apps = AP().filter(platOk);
+  const sets = d.Settings.filter(s => platOk(POLBYID[s.PolicyId] || {}));
   let targetTab = activeTab();
   if (id === "errors") {
-    const polN = d.Policies.filter(policyHasErrorOrMismatch).length;
-    const appN = AP().filter(appHasErrorOrMismatch).length;
+    const polN = pols.filter(policyHasErrorOrMismatch).length;
+    const appN = apps.filter(appHasErrorOrMismatch).length;
     targetTab = (polN === 0 && appN > 0) ? "apps" : "policies";
   } else if (id === "conflicts") {
     if (anyConflicts()) {
@@ -3319,14 +3346,14 @@ function applyTriagePreset(id, opts) {
     TS.chg = true;
     targetTab = "policies";
   } else if (id === "deleted-groups") {
-    const polN = d.Policies.filter(policyHasDeletedGroup).length;
-    const appN = AP().filter(appHasDeletedGroup).length;
+    const polN = pols.filter(policyHasDeletedGroup).length;
+    const appN = apps.filter(appHasDeletedGroup).length;
     targetTab = (polN === 0 && appN > 0) ? "apps" : "policies";
   } else if (id === "unsupported") {
     TS.unsup = true;
     targetTab = "settings";
   } else if (id === "scripts-secrets") {
-    const setN = d.Settings.filter(isScriptOrSecretSetting).length;
+    const setN = sets.filter(isScriptOrSecretSetting).length;
     targetTab = setN > 0 ? "settings" : "policies";
   }
   resetPagination();
@@ -3339,7 +3366,7 @@ function applyTriagePreset(id, opts) {
 }
 
 function setConflictKind(k) {
-  confKindFilter = ["all", "conflict", "compliance-union", "additive-merge"].includes(k) ? k : "all";
+  confKindFilter = ["all", "conflict", "app", "compliance-union", "additive-merge"].includes(k) ? k : "all";
   conflictsLimit = PAGE_SIZE;
   renderAll(false);
 }
@@ -3647,6 +3674,17 @@ function syncTitle(view) {
   const btn = syncNavActive(tab), ico = btn && btn.querySelector("svg");
   byId("titleIco").innerHTML = ico ? ico.outerHTML : "";
   const pv = byId("pivots"); pv.hidden = !inArea;
+  ["policies", "settings"].forEach(pName => {
+    const pane = byId("pane-" + pName);
+    if (!pane) return;
+    if (inArea) {
+      pane.setAttribute("role", "tabpanel");
+      pane.setAttribute("aria-labelledby", "pivot-" + pName);
+    } else {
+      pane.removeAttribute("role");
+      pane.removeAttribute("aria-labelledby");
+    }
+  });
   if (inArea && view) {
     byId("pvPolicies").textContent = fmtNum(view.policies.length);
     byId("pvSettings").textContent = fmtNum(view.settings.length);
@@ -3672,10 +3710,14 @@ const PLAT_ICON = {
 };
 
 function renderPlatNav() {
+  const onCompare = activeTab() === "compare";
+  const platKey = [...FS.plat].sort().join(",");
+  const nextKey = cur + "|" + DATA.devices.length + "|" + (onCompare ? "cmp" : platKey);
+  if (nextKey === platNavCacheKey) return;
+  platNavCacheKey = nextKey;
   const n = {}, apps = {};
   D().Policies.forEach(p => { const k = normPlat(p.Platform); n[k] = (n[k] || 0) + 1; });
   AP().forEach(a => { const k = normPlat(a.Platform); apps[k] = (apps[k] || 0) + 1; });
-  const onCompare = activeTab() === "compare";
   const sel = onCompare ? "" : (FS.plat.size === 1 ? [...FS.plat][0] : FS.plat.size ? "*multi" : "*");
   const total = D().Policies.length;
   const item = (k, label, count) => {
@@ -3808,7 +3850,7 @@ function appendExtraFilterPills() {
     extra.push('<span class="pill"><span class="pl" title="' + esc(lbl) + '">' + esc(lbl) + '</span><button type="button" class="px" data-clear-extra="hygiene" aria-label="Remove filter ' + esc(lbl) + '">×</button></span>');
   }
   if (activeTab() === "conflicts" && confKindFilter !== "all") {
-    const map = { "conflict": "Hard conflicts", "compliance-union": "Compliance union", "additive-merge": "Merged additively" };
+    const map = { "conflict": "Hard conflicts", "app": "App intent", "compliance-union": "Compliance union", "additive-merge": "Merged additively" };
     const lbl = "Conflict kind: " + (map[confKindFilter] || confKindFilter);
     extra.push('<span class="pill"><span class="pl" title="' + esc(lbl) + '">' + esc(lbl) + '</span><button type="button" class="px" data-clear-extra="ckind" aria-label="Remove filter ' + esc(lbl) + '">×</button></span>');
   }
@@ -4021,12 +4063,14 @@ function renderOverview() {
   const polSub = (cnt.applying === pols.length ? (isDev ? "all apply" : "all assigned") : fmtNum(cnt.applying) + (isDev ? " apply" : " assigned")) + unassignedLink;
   const changedN = isDev ? pols.filter(p => p.ChangedSinceSync).length : 0;
   const unsupCount = isDev ? (FS.plat.size ? sets.filter(s => s.Unsupported).length : (sets.filter(s => s.Unsupported).length || g.UnsupportedSettings || 0)) : 0;
-  const hardConfs = confs.filter(c => c.Kind !== "compliance-union" && c.Kind !== "additive-merge");
+  const hardConfs = confs.filter(c => normConflictKind(c.Kind, c.Key) === "conflict");
+  const appConfs = confs.filter(c => normConflictKind(c.Kind, c.Key) === "app");
   const unionConfs = confs.filter(c => c.Kind === "compliance-union");
   const addConfs = confs.filter(c => c.Kind === "additive-merge");
   const confParts = [];
-  if (unionConfs.length || addConfs.length) {
+  if (appConfs.length || unionConfs.length || addConfs.length) {
     if (hardConfs.length) confParts.push(fmtNum(hardConfs.length) + " conflict");
+    if (appConfs.length) confParts.push(fmtNum(appConfs.length) + " app intent");
     if (unionConfs.length) confParts.push(fmtNum(unionConfs.length) + " compliance union");
     if (addConfs.length) confParts.push(fmtNum(addConfs.length) + " merged additively");
   }
@@ -4037,11 +4081,12 @@ function renderOverview() {
   const leftMeta = row("Tenant", tenantLine, tenantTitle) +
     row("Tenant ID", esc(report.tenant || ""), report.tenant || "") +
     row("Signed in as", esc(report.account || ""), report.account || "");
-  const metricCell = (lbl, val, sub, tone, navTab, statusAttr) => {
+  const metricCell = (lbl, val, sub, tone, navTab, statusAttr, hygieneAttr) => {
     const cls = "metric-cell" + (tone ? " " + tone : "");
     const inner = '<span class="metric-label">' + esc(lbl) + '</span>' +
       '<span class="metric-val">' + esc(val) + '</span>' +
       '<span class="metric-sub" title="' + esc(sub) + '">' + esc(sub) + '</span>';
+    if (hygieneAttr) return '<button type="button" class="' + cls + '" data-hygiene-filter="' + esc(hygieneAttr) + '">' + inner + '</button>';
     if (navTab) return '<button type="button" class="' + cls + '" data-nav-tab="' + esc(navTab) + '">' + inner + '</button>';
     if (statusAttr) return '<button type="button" class="' + cls + '" data-apply-status="' + esc(statusAttr) + '">' + inner + '</button>';
     return '<div class="' + cls + '">' + inner + '</div>';
@@ -4052,7 +4097,12 @@ function renderOverview() {
         const hygIssues = h.unassignedTotal + h.deletedGroupCount + h.excludeOnlyCount + h.emptyCount;
         const tone = h.deletedGroupCount ? "metric-danger" : (hygIssues ? "metric-warn" : "metric-ok");
         const sub = hygIssues ? fmtNum(h.legacyCount) + " legacy · " + fmtNum(h.staleCount) + " stale" : "Clean configuration baseline";
-        return metricCell("Hygiene findings", fmtNum(hygIssues), sub, tone, h.unassignedPoliciesCount ? "" : "policies", h.unassignedPoliciesCount ? "notassigned" : "");
+        const topHyg = h.deletedGroupCount ? "deleted-groups"
+          : h.unassignedTotal ? "unassigned"
+          : h.excludeOnlyCount ? "exclude-only"
+          : h.emptyCount ? "empty"
+          : "";
+        return metricCell("Hygiene findings", fmtNum(hygIssues), sub, tone, topHyg ? "" : "policies", "", topHyg);
       })()
     : (() => {
         const compText = String(g.Compliance || (g.OS ? "Reviewed" : "Ready"));
@@ -4063,7 +4113,7 @@ function renderOverview() {
   const metricStripHtml = '<div class="metric-strip">' +
     metricCell("Policies", fmtNum(pols.length), polSub + (changedN ? " · " + fmtNum(changedN) + " changed" : ""), "", "policies") +
     metricCell("Settings", fmtNum(sets.length), unsupCount ? fmtNum(unsupCount) + " not supported" : "Evaluated policy values", unsupCount ? "metric-warn" : "", "settings") +
-    metricCell("Conflicts", fmtNum(hardConfs.length), confs.length ? (confExtra || fmtNum(confs.length) + " total") : (isDev ? "No competing values" : "Checked per device"), hardConfs.length ? "metric-danger" : "", anyConflicts() ? "conflicts" : "") +
+    metricCell("Conflicts", fmtNum(hardConfs.length), confs.length ? (confExtra || fmtNum(confs.length) + " total") : (isDev ? "No competing values" : "Checked per device"), hardConfs.length ? "metric-danger" : (appConfs.length ? "metric-warn" : ""), anyConflicts() ? "conflicts" : "") +
     metricCell("Apps", fmtNum(apps.length), AP().length ? fmtNum(appsOn) + (isDev ? " apply" : " assigned") : "No apps in scope", apps.some(a => a.IntentConflict || a.Status === "RequirementNotMet") ? "metric-warn" : "", AP().length ? "apps" : "") +
     fifthMetric +
   '</div>';
@@ -4726,10 +4776,11 @@ function renderConfKindBar(baseRows) {
   if (!D().Conflicts.length) { bar.innerHTML = ""; bar.hidden = true; return; }
   const cntAll = rows.length;
   const cntHard = rows.filter(c => matchesConflictKind(c, "conflict")).length;
+  const cntApp = rows.filter(c => matchesConflictKind(c, "app")).length;
   const cntUnion = rows.filter(c => c.Kind === "compliance-union").length;
   const cntAdd = rows.filter(c => c.Kind === "additive-merge").length;
   const btn = (k, lbl, n) => '<button type="button" class="conf-kind-btn" data-conf-kind="' + k + '" aria-pressed="' + (confKindFilter === k ? "true" : "false") + '"><span>' + esc(lbl) + '</span><span class="ck-n">' + fmtNum(n) + '</span></button>';
-  bar.innerHTML = btn("all", "All", cntAll) + btn("conflict", "Hard conflicts", cntHard) + btn("compliance-union", "Compliance union", cntUnion) + btn("additive-merge", "Merged additively", cntAdd);
+  bar.innerHTML = btn("all", "All", cntAll) + btn("conflict", "Hard conflicts", cntHard) + btn("app", "App intent", cntApp) + btn("compliance-union", "Compliance union", cntUnion) + btn("additive-merge", "Merged additively", cntAdd);
   bar.hidden = false;
 }
 function conflictDiffHint(c) {
@@ -4918,19 +4969,27 @@ function appTargetCsvLine(t) {
 /* ---------- Local Markdown export. Keep the field list aligned with New-LensMarkdown. ------- */
 function aiFilteredScope(tab) {
   const d = D(), subset = { Device: d.Device, _snapshotStamp: d._snapshotStamp, Policies: [], Settings: [], Shadow: [], Conflicts: [], Apps: [] };
-  if (tab === "apps") subset.Apps = getSortedApps();
+  if (tab === "apps") {
+    subset.Apps = getSortedApps();
+    const appKeys = new Set(subset.Apps.map(a => "app:" + normId(a.AppId)));
+    subset.Conflicts = d.Conflicts.filter(c => appKeys.has(normId(c.Key)) || (c.Sources || []).some(src => appKeys.has(normId(src.PolicyId))));
+  }
   if (tab === "conflicts") subset.Conflicts = conflictRows();
   if (tab === "settings") {
     subset.Settings = getSortedSettings();
     const ids = new Set(subset.Settings.map(s => normId(s.PolicyId)));
+    const keys = new Set();
+    subset.Settings.forEach(s => settingConflictKeys(s).forEach(k => keys.add(normId(k))));
     subset.Policies = d.Policies.filter(p => ids.has(normId(p.PolicyId)));
+    subset.Conflicts = d.Conflicts.filter(c => keys.has(normId(c.Key)));
   }
   if (tab === "policies" || tab === "appconfigs") {
     const st = filterState();
     subset.Policies = tab === "policies" ? policyRows() :
-      appConfigPolicies().filter(p => inScope("policy", p, st, tab) && matchesExtraFilter("policy", p));
+      appConfigPolicies().filter(p => inScope("policy", p, st, tab) && matchesExtraFilter("policy", p)).sort((a, b) => cmp(a, b, sortCfg.k, sortCfg.d));
     const ids = new Set(subset.Policies.map(p => normId(p.PolicyId)));
     for (const key of ["Settings", "Shadow"]) subset[key] = d[key].filter(s => ids.has(normId(s.PolicyId)));
+    subset.Conflicts = d.Conflicts.filter(c => (c.Sources || []).some(src => ids.has(normId(src.PolicyId))));
   }
   // Inspect withheld source keys against the full scope even when only conflicts are exported.
   subset._source = d;
@@ -5044,7 +5103,7 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
     }
     const apps = new Map(d.Apps.map(a => [appKey(a),a])), wanted = new Set();
     for (const [k,a] of apps) {
-      if (mode === "Troubleshooting" && !a.IntentConflict && !a.Reported?.Mismatch && !conflicts.has(k)
+      if (mode === "Troubleshooting" && !a.IntentConflict && !a.Reported?.Mismatch && !conflicts.has(k) && !conflicts.has("app:" + k)
         && !problem.test([a.Status,a.RequirementStatus,statusForReview(a.Reported?.InstallState)].join(" "))) continue;
       if (mode === "Security" && !security.test(a.Name)) continue;
       wanted.add(k);
@@ -5198,7 +5257,17 @@ function bindAiExport() {
     start.value = String(cmpIdxA); end.value = String(cmpIdxB);
     if (hasCompare() && start.value === end.value) end.value = start.value === "0" ? "1" : "0";
     scope.options[1].textContent = "Current · " + scopeLabel(D().Device);
-    refresh(); dialog.showModal();
+    const estRows = (mode.value === "Changes" ? [DATA.devices[start.value], DATA.devices[end.value]] : [D()]).reduce((n, dv) => n + ((dv && dv.Settings) ? dv.Settings.length : 0), 0);
+    dialog.showModal();
+    if (estRows >= 2000) {
+      parts = [];
+      preview.value = "";
+      status.textContent = "Generating Markdown…";
+      copy.disabled = download.disabled = true;
+      setTimeout(() => { if (dialog.open) refresh(); }, 0);
+    } else {
+      refresh();
+    }
   });
   dialog.addEventListener("keydown", e => e.stopPropagation());
   dialog.addEventListener("click", e => {
@@ -6079,9 +6148,6 @@ function openConfigInspector(keyPid, isBack) {
 
 /* === Source: js/50-compare-diff.js === */
 /* ---------- Compare, Drag-and-Drop Snapshot Import & Fleet Drift Matrix ------------ */
-if (typeof STATUS_TEXT === "object" && STATUS_TEXT && !STATUS_TEXT.RequirementNotMet) {
-  STATUS_TEXT.RequirementNotMet = "Requirement not met";
-}
 
 let cmpIdxA = 0, cmpIdxB = Math.min(1, Math.max(0, DATA.devices.length - 1));
 let cmpTab = "policies", cmpStatusFilter = "", cmpLimit = PAGE_SIZE;
@@ -6303,6 +6369,8 @@ async function loadSnapshotBatch(files) {
   }
 
   refreshScopeSelects();
+  platNavCacheKey = "";
+  triageCountCache = { key: "", counts: null };
   cmpCache = null;
   cmpFleetCache = null;
   cmpStatusFilter = "";
@@ -7589,6 +7657,10 @@ function renderFleetMatrix(appendOnly) {
     b.setAttribute("aria-selected", on ? "true" : "false");
     b.tabIndex = on ? 0 : -1;
   });
+  wrap.setAttribute("aria-labelledby", "cmpTab-" + cmpTab);
+  const tabTitle = { policies: "Policies", settings: "Settings", conflicts: "Conflicts", apps: "Apps" }[cmpTab] || cmpTab;
+  const printSub = byId("cmpPrintSub");
+  if (printSub) printSub.textContent = "All scopes (" + fmtNum(devices.length) + ") · " + refPrefix + ": " + fm.refLabel + " · " + tabTitle + (driftOnly ? " (drift only)" : "");
 
   if (activeTab() === "compare") {
     const sub = byId("subline");
@@ -7727,12 +7799,7 @@ function syncCompareChrome(active) {
   if (sc) sc.hidden = false;
 
   if (!active) {
-    if (dropEmpty) {
-      dropEmpty.hidden = false;
-      if (!dropEmpty.children.length) {
-        dropEmpty.innerHTML = '<div class="empty-state"><strong>Compare snapshots or devices side-by-side</strong><p>Drop one or more Intune Lens <code>.json</code> or <code>.html</code> report files anywhere on this window, or use <strong>Load snapshot</strong> above to compare configurations across devices or snapshots.</p></div>';
-      }
-    }
+    if (dropEmpty) dropEmpty.hidden = false;
     if (modeSwitch) modeSwitch.hidden = true;
     if (pickers) pickers.hidden = true;
     if (cmpTabs) cmpTabs.hidden = true;
@@ -7760,7 +7827,10 @@ function syncCompareChrome(active) {
     modeMatrix.setAttribute("aria-pressed", isMatrix ? "true" : "false");
   }
   if (pickers) pickers.hidden = isMatrix;
-  if (cmpTabs) cmpTabs.hidden = false;
+  if (cmpTabs) {
+    cmpTabs.hidden = false;
+    cmpTabs.querySelectorAll("[data-cmp-tab]").forEach(b => b.setAttribute("aria-controls", isMatrix ? "cmpMatrixWrap" : "cmpBody"));
+  }
   if (cmpSummary) cmpSummary.hidden = isMatrix;
   if (cmpPanel) cmpPanel.hidden = false;
   if (cmpBody) cmpBody.hidden = isMatrix;
@@ -7802,7 +7872,7 @@ function renderCompare(appendOnly) {
   const qStr = lc((byId("cmpQ").value || "").trim());
   const changesOnly = byId("cmpChangesOnly").checked;
   if (!appendOnly || !cmpCache) {
-    cmpCache = computeDiffData();
+    if (!cmpCache) cmpCache = computeDiffData();
     cmpLastQStr = qStr;
     const countDiffs = arr => filterCmpRowsByQuery(arr, qStr).filter(r => r.change !== "same").length;
     byId("cmpNPolicies").textContent = fmtNum(countDiffs(cmpCache.policies));
@@ -8265,11 +8335,45 @@ function filterFacetIcon(fid) {
   };
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + (shapes[fid] || '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/>') + '</svg>';
 }
-function filterSectionHtml(fid) {
-  const f = FACET_BY_ID[fid], { counts } = facetCounts(fid), vals = filterValues(fid, counts), n = FS[fid].size;
-  const isOpen = n > 0 || fid === "grp";
+function filterSectionPlaceholder(fid) {
   const placeholders = { grp: "Find a group…", flt: "Find an assignment filter…", plat: "Find a platform…", mod: "Find a date range…", cat: "Find a category…", pol: "Find a policy…", atype: "Find an app type…", int: "Find an intent…" };
-  return '<details class="fd-section" data-fid="' + fid + '"' + (isOpen ? " open" : "") + '><summary><span class="fd-icon" aria-hidden="true">' + filterFacetIcon(fid) + '</span><span>' + esc(f.label) + '</span><span class="fd-n' + (n ? " has" : "") + '">' + n + '</span><span class="fd-chevron" aria-hidden="true">' + CHEV_DOWN_SVG + '</span></summary><div class="fd-section-body"><div class="fd-search"><span aria-hidden="true">⌕</span><input type="text" class="drawer-facet-q" placeholder="' + esc(placeholders[fid] || "Find a value…") + '" aria-label="Find a ' + esc(f.label) + ' value" autocomplete="off"></div><div class="facet-list">' + filterOptionsHtml(fid, counts, vals, "") + '</div><div class="drawer-search-empty facet-empty" hidden>No values match your search.</div><button type="button" class="fd-clear" data-fclear="' + fid + '"' + (n ? "" : " hidden") + '>Clear this filter</button></div></details>';
+  return placeholders[fid] || "Find a value…";
+}
+function filterSectionBodyHtml(fid) {
+  const f = FACET_BY_ID[fid], { counts } = facetCounts(fid), vals = filterValues(fid, counts), n = FS[fid].size;
+  return '<div class="fd-search"><span aria-hidden="true">⌕</span><input type="text" class="drawer-facet-q" placeholder="' + esc(filterSectionPlaceholder(fid)) + '" aria-label="Find a ' + esc(f.label) + ' value" autocomplete="off"></div><div class="facet-list">' + filterOptionsHtml(fid, counts, vals, "") + '</div><div class="drawer-search-empty facet-empty" hidden>No values match your search.</div><button type="button" class="fd-clear" data-fclear="' + fid + '"' + (n ? "" : " hidden") + '>Clear this filter</button>';
+}
+function filterSectionHtml(fid) {
+  const f = FACET_BY_ID[fid], n = FS[fid].size;
+  const isOpen = n > 0 || fid === "grp";
+  const bodyHtml = isOpen ? filterSectionBodyHtml(fid) : "";
+  return '<details class="fd-section" data-fid="' + fid + '"' + (isOpen ? " open" : ' data-lazy="1"') + '><summary><span class="fd-icon" aria-hidden="true">' + filterFacetIcon(fid) + '</span><span>' + esc(f.label) + '</span><span class="fd-n' + (n ? " has" : "") + '">' + n + '</span><span class="fd-chevron" aria-hidden="true">' + CHEV_DOWN_SVG + '</span></summary><div class="fd-section-body">' + bodyHtml + '</div></details>';
+}
+function refreshFilterSection(section) {
+  const fid = section && section.dataset.fid;
+  if (!fid || fid === "opts") return;
+  const n = FS[fid].size;
+  const badge = section.querySelector(".fd-n");
+  if (badge) { badge.textContent = n; badge.classList.toggle("has", !!n); }
+  const clearBtn = section.querySelector(".fd-clear");
+  if (clearBtn) clearBtn.hidden = !n;
+  if (!section.open) {
+    section.dataset.stale = "1";
+    return;
+  }
+  if (section.dataset.lazy === "1") {
+    const body = section.querySelector(".fd-section-body");
+    if (body) body.innerHTML = filterSectionBodyHtml(fid);
+    delete section.dataset.lazy;
+    delete section.dataset.stale;
+    return;
+  }
+  const { counts } = facetCounts(fid);
+  section.querySelectorAll("label.facet-opt").forEach(l => {
+    const cb = l.querySelector("input"), v = cb.dataset.v, count = counts.get(v) || 0;
+    cb.checked = FS[fid].has(v); l.querySelector(".fn").textContent = count; l.querySelector(".fn").setAttribute("aria-label", count + " matches"); l.classList.toggle("zero", !count);
+  });
+  delete section.dataset.stale;
 }
 function filterOptionsSectionHtml() {
   const ts = TOGGLES.filter(t => t.tabs.includes(activeTab()) && (!t.when || t.when() || TS[t.id]));
@@ -8318,6 +8422,12 @@ function installFilterDrawer() {
     if (!e.target.classList.contains("drawer-facet-q")) return;
     filterDrawerSearch(e.target);
   });
+  dialog.addEventListener("toggle", e => {
+    const section = e.target;
+    if (section && section.classList && section.classList.contains("fd-section") && section.open && (section.dataset.lazy === "1" || section.dataset.stale === "1")) {
+      refreshFilterSection(section);
+    }
+  }, true);
   dialog.addEventListener("keydown", e => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeFilterDrawer(true); return; }
     if (e.key !== "Tab") return;
@@ -8353,13 +8463,7 @@ function updateFilterDrawer() {
       section.querySelectorAll("[data-toggle]").forEach(cb => cb.checked = TS[cb.dataset.toggle]);
       return;
     }
-    const { counts } = facetCounts(fid), n = FS[fid].size;
-    section.querySelector(".fd-n").textContent = n; section.querySelector(".fd-n").classList.toggle("has", !!n);
-    section.querySelector(".fd-clear").hidden = !n;
-    section.querySelectorAll("label.facet-opt").forEach(l => {
-      const cb = l.querySelector("input"), v = cb.dataset.v, count = counts.get(v) || 0;
-      cb.checked = FS[fid].has(v); l.querySelector(".fn").textContent = count; l.querySelector(".fn").setAttribute("aria-label", count + " matches"); l.classList.toggle("zero", !count);
-    });
+    refreshFilterSection(section);
   });
   const summary = viewFilterSummary(cachedView);
   byId("filterDrawerDone").textContent = "Done · " + fmtNum(summary.shown) + " " + summary.noun;
@@ -8663,7 +8767,7 @@ function renderReportContext(device, scopes = []) {
   const mixed = scopes.some(d => reportFor(d) !== source);
   const report = mixed ? {
     mixed: true, query: "Multiple snapshots",
-    driftSummary: DATA.driftSummary,
+    driftSummary: DATA.driftSummary, simulation: DATA.simulation,
     fastMode: scopes.some(d => reportFor(d).fastMode),
     excludedScriptBodies: scopes.every(d => reportFor(d).excludedScriptBodies)
   } : source;
