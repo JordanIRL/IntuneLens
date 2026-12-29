@@ -727,20 +727,52 @@ tr:hover .cp,.app-target-line:hover .cp,.app-assignment-target:hover .cp,.kv>div
 .app-copy-toast.visible{opacity:1;transform:translate(-50%,0)}
 .app-copy-dialog{width:min(640px,calc(100vw - 32px));padding:20px 24px;border:1px solid var(--divider);border-radius:var(--r);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-28)}
 #aiOpen{margin-inline-start:auto}
-#aiDialog{width:min(720px,calc(100vw - 24px));max-height:92dvh;overflow:auto}
+#aiDialog{width:min(760px,calc(100vw - 24px));max-height:92dvh;overflow:auto}
+.app-copy-dialog:modal{overscroll-behavior:contain}
 #aiDialog h3,#aiDialog p{margin:0}
 #aiDialog p{font-size:13px;line-height:1.45}
-#aiDialog .ai-options,.ai-line,.ai-mask{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+#aiDialog .ai-options,.ai-line,.ai-mask{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
 #aiDialog [hidden]{display:none}
 #aiDialog .ai-options label{flex:1 1 155px;min-width:0;font-size:13px;font-weight:600}
 #aiDialog select{width:100%;margin-top:4px;min-height:34px;background-color:var(--surface);color:var(--ink);border:1px solid var(--stroke);border-radius:var(--r);padding-inline-start:8px}
-#aiDialog .ai-mask{flex-wrap:nowrap;font-weight:500;cursor:pointer;font-size:14px}
+#aiSummary{display:grid;gap:6px;margin:10px 0;padding:10px 12px;border:1px solid var(--divider);border-left:3px solid var(--brand);border-radius:var(--r);background:var(--surface-2);color:var(--ink-2);font-size:12.5px;line-height:1.45}
+#aiSummary.is-warn{border-left-color:var(--warning)}
+#aiSummary .ai-sum-row{margin:0;color:var(--ink-2)}
+#aiSummary .ai-sum-row strong{color:var(--ink);font-weight:600}
+#aiSummary .ai-sum-row.is-warn{padding:5px 8px;border:1px solid var(--warning-stroke);border-radius:var(--r);background:var(--warning-bg);color:var(--ink)}
+#aiSummary .ai-sum-row.is-warn strong{color:var(--warning-ink)}
+#aiSummary .ai-sum-counts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding-top:6px;border-top:1px solid var(--divider-2);font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+#aiSummary .ai-sum-counts .ai-cnt-label{font-weight:600;color:var(--ink)}
+#aiSummary .ai-sum-counts .ai-cnt-sep{color:var(--subtle)}
+#aiSummary .ai-sum-counts .ai-cnt-omit{color:var(--warning-ink);font-weight:600}
+#aiSummary .ai-sum-counts .ai-cnt-withheld{color:var(--muted)}
+#aiDialog .ai-mask{flex-wrap:nowrap;font-weight:500;cursor:pointer;font-size:13.5px;margin:10px 0 6px}
 #aiDialog .ai-mask input{flex:none;width:16px;height:16px;accent-color:var(--brand)}
-#aiStatus{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
-#aiPreview{display:block;color:var(--ink);height:clamp(125px,30dvh,350px)}
+#aiNotice{margin:0 0 10px;color:var(--muted);font-size:12.5px}
+.ai-guide{margin:10px 0;border:1px solid var(--divider);border-radius:var(--r);background:var(--surface-2)}
+.ai-guide>summary{list-style:none;display:flex;align-items:center;gap:6px;min-height:32px;padding:6px 10px;color:var(--brand);font-size:12.5px;font-weight:600;cursor:pointer;border-radius:var(--r)}
+.ai-guide>summary::-webkit-details-marker{display:none}
+.ai-guide>summary:hover{background:var(--hover)}
+.ai-guide>summary::before{content:"";inline-size:12px;block-size:12px;flex:0 0 12px;background-color:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 6l4 4 4-4'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 6l4 4 4-4'/%3E%3C/svg%3E") center/contain no-repeat;rotate:-90deg}
+.ai-guide[open]>summary::before{rotate:0deg}
+.ai-guide::details-content{interpolate-size:allow-keywords;overflow:clip;contain:layout}
+.ai-guide:not([open])::details-content{block-size:0}
+@media(prefers-reduced-motion:no-preference){.ai-guide>summary::before{transition:rotate .2s}.ai-guide::details-content{transition:block-size .24s ease,content-visibility .24s ease,display .24s ease;transition-behavior:allow-discrete}}
+.ai-guide-body{padding:0 10px 10px;border-top:1px solid var(--divider-2)}
+.ai-guide-table-wrap{overflow-x:auto;margin-top:8px}
+.ai-guide-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.4;color:var(--ink-2)}
+.ai-guide-table th,.ai-guide-table td{padding:6px 8px;border-bottom:1px solid var(--divider-2);text-align:left;vertical-align:top}
+.ai-guide-table thead th{background:var(--canvas);color:var(--ink);font-weight:600;white-space:nowrap;border-bottom:1px solid var(--divider)}
+.ai-guide-table tbody th{color:var(--ink);font-weight:600;white-space:nowrap}
+.ai-guide-table tbody tr:last-child th,.ai-guide-table tbody tr:last-child td{border-bottom:0}
+.ai-guide-notes{display:grid;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--divider-2)}
+.ai-guide-notes p{font-size:12px;line-height:1.45;color:var(--ink-2)}
+.ai-guide-notes strong{color:var(--ink)}
+#aiStatus{font-size:12.5px;line-height:1.4;color:var(--muted);font-variant-numeric:tabular-nums}
+#aiPreview{display:block;color:var(--ink);height:clamp(125px,26dvh,320px)}
 #aiDialog .ai-actions{justify-content:flex-end;margin-bottom:0}
 @media(max-width:540px){#aiDialog{padding:14px}#aiDialog .ai-options label{flex-basis:100%}#aiDialog .ai-actions .btn{flex:auto}}
-.app-copy-dialog::backdrop{background:var(--scrim)}
+.app-copy-dialog::backdrop{background:var(--scrim);overflow:hidden;overscroll-behavior:contain}
 .app-copy-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.app-copy-dialog h3{font-size:20px;line-height:28px}
 .app-copy-dialog p{color:var(--muted)}
 .app-copy-dialog textarea{width:100%;height:280px;padding:10px;border:1px solid var(--stroke);border-radius:var(--r);background:var(--canvas);font:12px/18px var(--mono);resize:vertical}
@@ -1344,16 +1376,45 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
 <dialog class="app-copy-dialog" id="aiDialog" aria-labelledby="aiTitle" aria-describedby="aiNotice">
   <div class="app-copy-dialog-head"><h3 id="aiTitle">Export for AI</h3><button type="button" class="xbtn" id="aiClose" title="Close" aria-label="Close"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
   <div class="ai-options">
-    <label>Mode<select id="aiMode"><option>Full</option><option>Troubleshooting</option><option>Security</option><option>Changes</option></select></label>
-    <label id="aiScopeLabel">Scope<select id="aiScope"><option value="filtered">Current filtered view</option><option value="current">Current scope</option><option value="all">All scopes</option></select></label>
-    <label>Split near<select id="aiLimit"><option value="8000">8,000 tokens</option><option value="16000">16,000 tokens</option><option value="32000" selected>32,000 tokens</option><option value="64000">64,000 tokens</option><option value="0">One file</option></select></label>
+    <label for="aiMode">Mode<select id="aiMode"><option>Full</option><option>Troubleshooting</option><option>Security</option><option>Changes</option></select></label>
+    <label id="aiScopeLabel" for="aiScope">Scope<select id="aiScope"><option value="filtered">Current filtered view</option><option value="current">Current scope</option><option value="all">All scopes</option></select></label>
+    <label for="aiLimit">Split near<select id="aiLimit"><option value="8000">8,000 tokens</option><option value="16000">16,000 tokens</option><option value="32000" selected>32,000 tokens</option><option value="64000">64,000 tokens</option><option value="0">One file</option></select></label>
   </div>
   <div id="aiPair" class="ai-options" hidden>
-    <label>Before<select id="aiStart"></select></label><label>After<select id="aiEnd"></select></label>
+    <label for="aiStart">Before<select id="aiStart"></select></label><label for="aiEnd">After<select id="aiEnd"></select></label>
   </div>
-  <label class="ai-mask"><input id="aiMask" type="checkbox" checked> Mask known tenant, device and user identifiers</label>
-  <p id="aiNotice">Generated locally. Review names and setting values before sharing. Scripts, app commands and OMA-URI values are withheld.</p>
-  <div class="ai-line"><label id="aiPartLabel" hidden><select id="aiPart" aria-label="Markdown part"></select></label><span id="aiStatus" role="status"></span></div>
+  <div id="aiSummary" class="ai-summary" aria-live="polite">
+    <div id="aiSummaryMode" class="ai-sum-row"></div>
+    <div id="aiSummaryScope" class="ai-sum-row"></div>
+    <div id="aiSummaryCounts" class="ai-sum-counts"></div>
+    <div id="aiSummaryMask" class="ai-sum-row"></div>
+  </div>
+  <label class="ai-mask" for="aiMask"><input id="aiMask" type="checkbox" checked> Mask known tenant, device and user identifiers</label>
+  <p id="aiNotice">Generated locally in your browser. Scripts, OMA-URI/secret values, and app commands are always withheld even when masking is off.</p>
+  <details id="aiGuide" class="ai-guide">
+    <summary>Compare modes &amp; always-omitted data</summary>
+    <div class="ai-guide-body">
+      <div class="ai-guide-table-wrap">
+        <table class="ai-guide-table">
+          <caption class="sr-only">Comparison of AI export modes</caption>
+          <thead>
+            <tr><th scope="col">Mode</th><th scope="col">Keeps</th><th scope="col">Drops / Loses</th><th scope="col">Best for</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Full</th><td>All policies, settings, shadow rows, apps, conflicts, Default Compliance, and Conditional Access in selected scope(s).</td><td>Always-withheld values and report-only metadata listed below.</td><td>Complete snapshot or general review.</td></tr>
+            <tr><th scope="row">Troubleshooting</th><td>Flagged errors, conflicts, mismatches, policy setting-status rows, dependent apps (<code>Depends on</code>), and blocked/failing Conditional Access.</td><td>Healthy policies and apps, passing Conditional Access, <code>Supersedes</code> targets, and Default Compliance (always omitted).</td><td>Diagnosing failures, conflicts, and mismatches.</td></tr>
+            <tr><th scope="row">Security</th><td>Security-keyword policies and conflicts, apps matched by name only, Default Compliance, and all Conditional Access.</td><td>Custom or non-keyword hardening (e.g. update rings, certs, VPN, browser), non-keyword security agents, and app dependencies.</td><td>Focused security posture review (verify custom controls).</td></tr>
+            <tr><th scope="row">Changes</th><td>Only Added, Removed, and Changed lines between two full scopes (Before &rarr; After).</td><td>Unchanged records and lines, withheld values (not compared), and omitted fields; cannot use UI filters.</td><td>Drift analysis or before/after snapshot diffs.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="ai-guide-notes">
+        <p><strong>Always withheld (even unmasked):</strong> Script bodies and reported outputs (<code>&middot; output:</code> / <code>&middot; value:</code>), custom OMA-URI and secret setting values, setting status <code>current value:</code> text, unverified conflict source values, and app install/uninstall commands, detection rules, and requirement rules (<code>App.Info</code>).</p>
+        <p><strong>Always omitted from AI Markdown (vs. HTML/JSON report):</strong> Device hardware/serial/IDs, primary/evaluated users, enrollment, Autopilot, Cloud PC, Co-management details, and device/user group lists; policy descriptions, timestamps, and Scope Tags; setting descriptions and documentation links; Tenant Hygiene findings, Group Simulation context, and raw warning messages.</p>
+      </div>
+    </div>
+  </details>
+  <div class="ai-line"><label id="aiPartLabel" for="aiPart" hidden><select id="aiPart" aria-label="Markdown part"></select></label><span id="aiStatus" role="status"></span></div>
   <textarea readonly id="aiPreview" spellcheck="false" aria-label="Markdown preview"></textarea>
   <div class="ai-line ai-actions"><button type="button" id="aiCopy" class="btn ghost">Copy for AI</button><button type="button" id="aiDownload" class="btn">Download Markdown</button></div>
 </dialog>
@@ -4967,6 +5028,35 @@ function appTargetCsvLine(t) {
     (t.Hit ? " {" + t.Hit + "}" : "");
 }
 /* ---------- Local Markdown export. Keep the field list aligned with New-LensMarkdown. ------- */
+const AI_TAB_LABELS = {
+  settings: "Settings",
+  policies: "Policies",
+  apps: "Apps",
+  conflicts: "Conflicts",
+  appconfigs: "App configuration"
+};
+
+function aiTabHasActiveFilters(tab) {
+  if (!Object.prototype.hasOwnProperty.call(AI_TAB_LABELS, tab)) return false;
+  const st = filterState();
+  const kind = KIND_OF_TAB[tab] || "policy";
+  if (st.groups.length) return true;
+  if (st.area && (tab === "policies" || tab === "settings")) return true;
+  if (FACETS.some(f => f.tabs.includes(tab) && f.kinds.includes(kind) && FS[f.id] && FS[f.id].size > 0)) return true;
+  if (TOGGLES.some(t => t.tabs.includes(tab) && TS[t.id])) return true;
+  if (tab === "conflicts" && typeof confKindFilter === "string" && confKindFilter !== "all") return true;
+  if (typeof activeTriagePreset === "string" && activeTriagePreset) {
+    if ((activeTriagePreset === "errors" || activeTriagePreset === "deleted-groups") && (kind === "policy" || kind === "app" || kind === "setting")) return true;
+    if (activeTriagePreset === "scripts-secrets" && (kind === "policy" || kind === "setting")) return true;
+  }
+  if (typeof activeHygieneFilter === "string" && activeHygieneFilter) {
+    if (activeHygieneFilter === "deleted-groups" && (kind === "policy" || kind === "app")) return true;
+    if (["exclude-only", "empty", "duplicates", "legacy"].includes(activeHygieneFilter) && kind === "policy") return true;
+    if (activeHygieneFilter === "unassigned-apps" && kind === "app") return true;
+  }
+  return false;
+}
+
 function aiFilteredScope(tab) {
   const d = D(), subset = { Device: d.Device, _snapshotStamp: d._snapshotStamp, Policies: [], Settings: [], Shadow: [], Conflicts: [], Apps: [] };
   if (tab === "apps") {
@@ -4996,7 +5086,7 @@ function aiFilteredScope(tab) {
   return subset;
 }
 
-function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
+function buildAiExport(devices, mode, anonymous, maxTokens, view) {
   const security = /security|compliance|appprotection|app protection|defender|antivirus|firewall|bitlocker|encrypt|attack surface|\basr\b|credential|password|passcode|smart.?screen|wdac|app.?control|endpoint protection|secure boot|windows hello|laps\b|threat|malware|exploit|device guard|application guard|tamper protection|controlled folder|account protection|conditional access/i;
   const problem = /error|fail|conflict|non.?compliant|not.?compliant|unknown|not.?supported|unsupported|requirement.?not.?met|mismatch|not in device report|blocked/i;
   const ids = new Map(), groups = new Map(), names = new Map();
@@ -5046,15 +5136,37 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
     || /^Custom OMA-URI:/i.test(s.Setting) || /^script body$/i.test(s.Category) || /OMA-URI/i.test(s.FamilyLabel) || s.IsSecret || secrets.has(sourceKey(s.PolicyId,s.Key));
   const polKey = p => normId(p.PolicyId ?? p.PolicyName ?? p.Name ?? p.Policy);
   const appKey = a => normId(a.AppId ?? a.Id ?? a.Name);
+  const stats = {
+    mode,
+    scopeCount: devices.length,
+    distinctRecords: 0,
+    included: { policies: 0, settings: 0, shadow: 0, apps: 0, conflicts: 0, defaultCompliance: 0, ca: 0 },
+    total: { policies: 0, settings: 0, shadow: 0, apps: 0, conflicts: 0, defaultCompliance: 0, ca: 0 },
+    withheld: 0,
+    changes: { added: 0, removed: 0, changed: 0, unchanged: 0 }
+  };
+  const changesWithheldKeys = new Set();
   function project(d) {
-    const rows = new Map(), policies = new Map(), selected = new Set(), conflicts = new Set(), visible = new Map(), secretSettingNames = new Set(), output = new Map();
+    const src = d._source || d;
+    if (mode !== "Changes") {
+      const srcPolKeys = new Set((src.Policies || []).map(polKey));
+      for (const part of ["Settings","Shadow"]) for (const s of (src[part] || [])) srcPolKeys.add(polKey(s));
+      stats.total.policies += srcPolKeys.size;
+      stats.total.settings += (src.Settings || []).length;
+      stats.total.shadow += (src.Shadow || []).length;
+      stats.total.apps += (src.Apps || []).length;
+      stats.total.conflicts += (src.Conflicts || []).length;
+      stats.total.defaultCompliance += src.DefaultCompliance ? 1 : 0;
+      stats.total.ca += (src.ConditionalAccess || []).length;
+    }
+    const rows = new Map(), rowMeta = new Map(), policies = new Map(), selected = new Set(), conflicts = new Set(), visible = new Map(), secretSettingNames = new Set(), output = new Map();
     for (const p of d.Policies) {
       const k = polKey(p);
       policies.set(k,p);
       if (mode === "Security" && security.test([p.Area,p.FamilyLabel,p.Name].join(" "))) selected.add(k);
       if (mode === "Troubleshooting" && (p.SettingStatus?.length || p.UnsupportedSettings || p.ApplicabilityUnknown || problem.test([p.Status,statusForReview(p.Reported)].join(" ")))) selected.add(k);
     }
-    for (const c of d.Conflicts) for (const src of c.Sources) conflicts.add(polKey(src));
+    for (const c of d.Conflicts) for (const srcItem of c.Sources) conflicts.add(polKey(srcItem));
     for (const part of ["Settings","Shadow"]) {
       for (const s of (d._source || d)[part]) {
         if (hidden(s)) {
@@ -5078,16 +5190,35 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
         const k = polKey(s);
         if (!policies.has(k)) policies.set(k,{Name:s.PolicyName,FamilyLabel:s.FamilyLabel,Via:s.Via});
         if (!rows.has(k)) rows.set(k,[]);
+        if (!rowMeta.has(k)) rowMeta.set(k,{ settings: 0, shadow: 0, withheld: 0, withheldKeys: [] });
+        const meta = rowMeta.get(k);
+        if (part === "Settings") meta.settings++; else meta.shadow++;
         if (mode === "Security" && security.test([s.Category,s.Setting,s.Key].join(" "))) selected.add(k);
         if (mode === "Troubleshooting" && (s.Conflict || s.Unsupported || problem.test(s.Status))) selected.add(k);
         const label = (part === "Shadow" ? "[shadow] " : "") + (s.Category ? s.Category + " / " : "") + (s.Setting || s.Key || "");
         const note = [facts(s,"Status Conflict Requires"),s.Unsupported ? "unsupported" : ""].filter(Boolean).join(" · ");
-        rows.get(k).push("- " + label + " = " + (hidden(s) ? "[withheld]" : (s.Value ?? "")) + (note ? " · " + note : ""));
+        const isHidden = hidden(s);
+        if (isHidden) {
+          meta.withheld++;
+          meta.withheldKeys.push("s|" + k + "|" + part + "|" + lc(s.Key || s.Setting || ""));
+        }
+        rows.get(k).push("- " + label + " = " + (isHidden ? "[withheld]" : (s.Value ?? "")) + (note ? " · " + note : ""));
       }
     }
     for (const [k,p] of policies) {
       if (mode === "Security" && !selected.has(k)) continue;
       if (mode === "Troubleshooting" && !selected.has(k) && !conflicts.has(k)) continue;
+      if (mode !== "Changes") stats.included.policies++;
+      const meta = rowMeta.get(k);
+      if (meta) {
+        if (mode !== "Changes") {
+          stats.included.settings += meta.settings;
+          stats.included.shadow += meta.shadow;
+          stats.withheld += meta.withheld;
+        } else {
+          meta.withheldKeys.forEach(wk => changesWithheldKeys.add(wk));
+        }
+      }
       const id = ref("P",k);
       const lines = [id + " " + (p.Name || ""), facts(p,"FamilyLabel Platform Status Reported Via Priority Applicability CoManagementWorkload")];
       for (const t of p.AssignmentDetail || []) lines.push("- " + target(t));
@@ -5096,14 +5227,19 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
       const isOmaPolicy = /OMA-URI/i.test(String(p.FamilyLabel || ""));
       for (const s of p.SettingStatus || []) {
         let det = String(s.Detail ?? "");
+        let detWithheld = false;
         if (det) {
           const sn = lc(String(s.Setting || "").trim());
           const snBare = sn.replace(/^custom oma-uri:\s*/i, "");
           const isSecretRow = isOmaPolicy || Boolean(s.IsSecret) || hidden({ ...s, PolicyId: p.PolicyId, FamilyLabel: p.FamilyLabel }) ||
             secretSettingNames.has(k + "|" + sn) || (snBare && secretSettingNames.has(k + "|" + snBare)) ||
             /(?:^|\b)(?:oma-uri|password|secret|passphrase|pre-?shared|private\s*key|recovery\s*key|token|credential|pfx)\b/i.test(sn);
-          if (isSecretRow) det = "[withheld]";
-          else if (/current\s*value\s*:/i.test(det)) det = det.replace(/(current\s*value\s*:\s*)[\s\S]+$/i, "$1[withheld]");
+          if (isSecretRow) { det = "[withheld]"; detWithheld = true; }
+          else if (/current\s*value\s*:/i.test(det)) { det = det.replace(/(current\s*value\s*:\s*)[\s\S]+$/i, "$1[withheld]"); detWithheld = true; }
+        }
+        if (detWithheld) {
+          if (mode !== "Changes") stats.withheld++;
+          else changesWithheldKeys.add("st|" + k + "|" + lc(s.Setting || ""));
         }
         lines.push("- Reported " + s.Setting + " = " + s.Status + (det ? " " + det : ""));
       }
@@ -5111,6 +5247,7 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
     }
     for (const c of d.Conflicts) {
       if (mode === "Security" && !security.test([c.Key,c.Setting].join(" ")) && !c.Sources.some(s => selected.has(polKey(s)))) continue;
+      if (mode !== "Changes") stats.included.conflicts++;
       const id = ref("C",c.Key ?? c.Setting);
       const lines = [[id,c.Kind,c.Setting || c.Key].join(" ")];
       for (const s of c.Sources) {
@@ -5118,7 +5255,12 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
         const name = output.has(pid) ? pid : pid + " " + (s.Policy || policies.get(key)?.Name || "");
         // Do not reintroduce a removed setting through an orphaned conflict source.
         const verified = (c.Kind === "app" && key.startsWith("app:")) || visible.get(ck)?.has(String(s.Value ?? ""));
-        const val = verified && !hidden(c) && !secrets.has(ck) ? (s.Value ?? "") : "[withheld]";
+        const valWithheld = !(verified && !hidden(c) && !secrets.has(ck));
+        const val = valWithheld ? "[withheld]" : (s.Value ?? "");
+        if (valWithheld) {
+          if (mode !== "Changes") stats.withheld++;
+          else changesWithheldKeys.add("c|" + lc(c.Key || c.Setting || "") + "|" + key);
+        }
         lines.push("- " + name + " = " + val);
       }
       output.set(id,lines);
@@ -5146,9 +5288,14 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
       }
       output.set(id,lines.filter(Boolean));
     }
-    if (d.DefaultCompliance && mode !== "Troubleshooting") output.set("defaults",["Default compliance", facts(d.DefaultCompliance,"SecureByDefault CheckinThresholdDays EnhancedJailbreakDetection")]);
+    if (mode !== "Changes") stats.included.apps += wanted.size;
+    if (d.DefaultCompliance && mode !== "Troubleshooting") {
+      if (mode !== "Changes") stats.included.defaultCompliance++;
+      output.set("defaults",["Default compliance", facts(d.DefaultCompliance,"SecureByDefault CheckinThresholdDays EnhancedJailbreakDetection")]);
+    }
     for (const ca of d.ConditionalAccess || []) {
       if (mode === "Troubleshooting" && !problem.test(ca.Outcome) && !/block|not satisf/i.test(ca.Outcome)) continue;
+      if (mode !== "Changes") stats.included.ca++;
       output.set("ca:" + (ca.Id ?? ca.Name), ["Conditional Access · " + ca.Name, facts(ca,"State GrantControls Outcome Reason")]);
     }
     return output;
@@ -5159,6 +5306,7 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
       const a = base.get(k), b = current.get(k);
       if (!a || !b) {
         const rows = b || a;
+        if (b) stats.changes.added++; else stats.changes.removed++;
         out.set(k,[(b ? "Added " : "Removed ") + rows[0],...rows.slice(1)]);
         continue;
       }
@@ -5169,7 +5317,12 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
       for (const [line,n] of counts) {
         for (let i=0;i<Math.abs(n);i++) delta.push((n>0 ? "- Before " : "- After ") + line.replace(/^\s*-\s+/,""));
       }
-      if (delta.length) out.set(k,["Changed " + b[0],...delta]);
+      if (delta.length) {
+        stats.changes.changed++;
+        out.set(k,["Changed " + b[0],...delta]);
+      } else {
+        stats.changes.unchanged++;
+      }
     }
     return out;
   }
@@ -5189,6 +5342,8 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
       blocks.get(text).push(tag);
     }
   });
+  if (mode === "Changes") stats.withheld = changesWithheldKeys.size;
+  stats.distinctRecords = blocks.size;
   const header = [
     "# Intune Lens — " + mode + (view ? " · filtered " + view : ""),
     devices.length + (devices.length === 1 ? " scope · " : " scopes · ") + blocks.size + (blocks.size === 1 ? " distinct record" : " distinct records"),
@@ -5200,7 +5355,7 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
     mode === "Security" && "Selection by workload and security keywords.",
     mode === "Changes" && "D1 is the baseline. Only differences in included fields are shown. Withheld values are not compared."
   ].filter(Boolean).join("\n") + "\n\n" + scopes.join("\n") + "\n";
-  if (!blocks.size) return [header + (mode === "Changes" ? "\nNo differences in exported fields.\n" : "\nNo matching records.\n")];
+  if (!blocks.size) return { parts: [header + (mode === "Changes" ? "\nNo differences in exported fields.\n" : "\nNo matching records.\n")], stats };
   const parts = [], legend = new Map();
   let body = "", size = header.length;
   function flush() {
@@ -5222,23 +5377,170 @@ function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
     body += record; size += record.length;
   }
   flush();
-  return parts.length > 1 ? parts.map((text,i) => "Part " + (i+1) + " of " + parts.length + "\n" + text) : parts;
+  return { parts: parts.length > 1 ? parts.map((text,i) => "Part " + (i+1) + " of " + parts.length + "\n" + text) : parts, stats };
+}
+
+function buildAiMarkdown(devices, mode, anonymous, maxTokens, view) {
+  return buildAiExport(devices, mode, anonymous, maxTokens, view).parts;
+}
+
+function aiSummaryModel(opts) {
+  const mode = opts.mode, scopeVal = opts.scopeVal, tab = opts.tab, masked = opts.masked, stats = opts.stats;
+  const modeCopy = {
+    Full: {
+      title: "Mode — Full:",
+      body: "Includes all policies, settings, shadow rows, apps, conflicts, Default Compliance, and Conditional Access in the selected scope."
+    },
+    Troubleshooting: {
+      title: "Mode — Troubleshooting:",
+      body: "Includes only flagged errors, conflicts, mismatches, policy setting-status rows, dependent apps (Depends on), and blocked/failing Conditional Access. Drops healthy items and always omits Default Compliance."
+    },
+    Security: {
+      title: "Mode — Security:",
+      body: "Includes keyword-matched security policies and conflicts plus Default Compliance and Conditional Access. Apps are matched by name only (no dependency traversal) — custom or non-keyword hardening and security agents can be missed."
+    },
+    Changes: {
+      title: "Mode — Changes:",
+      body: "Includes only Added, Removed, and Changed lines between Before and After. Omits unchanged items and cannot diff withheld values or omitted fields."
+    }
+  }[mode] || { title: "Mode:", body: "" };
+
+  let scopeInfo = null;
+  if (mode !== "Changes") {
+    if (scopeVal === "filtered") {
+      const tabLabel = AI_TAB_LABELS[tab] || "Current";
+      const filtered = opts.hasTabFilters;
+      const tabDrops = {
+        settings: "Exports visible settings, their parent policies, and matching conflicts. Drops all Apps, Shadow rows, 0-setting policies (such as scripts), Default Compliance, and Conditional Access.",
+        policies: "Exports visible policies, their settings and shadow rows, and matching conflicts. Drops all Apps, app-intent conflicts, Default Compliance, and Conditional Access.",
+        appconfigs: "Exports only visible app configuration policies, their settings and shadow rows, and matching conflicts. Drops all other policies, all Apps, Default Compliance, and Conditional Access.",
+        apps: "Exports visible apps and app conflicts only. Drops all Policies, Settings, Shadow rows, non-app conflicts, Default Compliance, and Conditional Access.",
+        conflicts: "Exports visible conflicts only. Drops all Policies, Settings, Shadow rows, Apps, Default Compliance, and Conditional Access."
+      };
+      scopeInfo = {
+        title: "Scope — " + tabLabel + " tab only" + (filtered ? " (filtered):" : ":"),
+        body: tabDrops[tab] || "Exports only the active tab's rows and drops other sections.",
+        warn: true
+      };
+    } else if (scopeVal === "all") {
+      scopeInfo = {
+        title: "Scope — All scopes (" + fmtNum(opts.totalScopes || DATA.devices.length) + "):",
+        body: "Exports all loaded scopes with identical records deduplicated across scopes.",
+        warn: false
+      };
+    } else {
+      scopeInfo = {
+        title: "Scope — Current scope:",
+        body: "Exports the entire active scope (" + (opts.currentLabel || scopeLabel(D().Device)) + "), ignoring UI search and tab filters.",
+        warn: false
+      };
+    }
+  }
+
+  const maskInfo = masked
+    ? {
+        title: "Masking ON:",
+        body: "Masks known tenant, device, and user names, emails, and all GUIDs (including Microsoft rule/policy GUIDs in values). Group, policy, and app names remain readable."
+      }
+    : {
+        title: "Masking OFF:",
+        body: "Keeps device names, emails, and raw GUIDs visible. Scripts, OMA-URI/secret values, and app commands remain withheld."
+      };
+
+  const countItems = [];
+  let countsLabel = mode === "Changes" ? "Diff:" : "Included:";
+  if (opts.error) {
+    countItems.push({ text: opts.error, omit: true });
+  } else if (opts.pending) {
+    countItems.push({ text: "Calculating counts…", withheld: true });
+  } else if (stats) {
+    if (mode === "Changes") {
+      const ch = stats.changes;
+      countItems.push({ text: "Added " + fmtNum(ch.added) });
+      countItems.push({ text: "Removed " + fmtNum(ch.removed) });
+      countItems.push({ text: "Changed " + fmtNum(ch.changed) });
+      countItems.push({ text: fmtNum(ch.unchanged) + " unchanged " + (ch.unchanged === 1 ? "record" : "records") + " omitted", omit: ch.unchanged > 0 && (ch.added + ch.removed + ch.changed) === 0 });
+      if (stats.withheld > 0) {
+        countItems.push({ text: fmtNum(stats.withheld) + " withheld " + (stats.withheld === 1 ? "value" : "values") + " not compared", withheld: true });
+      }
+    } else {
+      const inc = stats.included, tot = stats.total;
+      const ratio = (label, a, b) => ({ text: label + " " + fmtNum(a) + "/" + fmtNum(b) + (b > 0 && a === 0 ? " (omitted)" : ""), omit: b > 0 && a === 0 });
+      countItems.push(ratio("Policies", inc.policies, tot.policies));
+      countItems.push(ratio("Settings", inc.settings, tot.settings));
+      if (tot.shadow > 0) countItems.push(ratio("Shadow", inc.shadow, tot.shadow));
+      countItems.push(ratio("Apps", inc.apps, tot.apps));
+      countItems.push(ratio("Conflicts", inc.conflicts, tot.conflicts));
+      if (tot.defaultCompliance > 0) {
+        countItems.push({ text: inc.defaultCompliance > 0 ? "Default compliance included" : "Default compliance omitted", omit: inc.defaultCompliance === 0 });
+      }
+      if (tot.ca > 0) countItems.push(ratio("CA", inc.ca, tot.ca));
+      if (stats.withheld > 0) {
+        countItems.push({ text: fmtNum(stats.withheld) + " " + (stats.withheld === 1 ? "value" : "values") + " withheld", withheld: true });
+      }
+    }
+  }
+  return { modeInfo: modeCopy, scopeInfo, maskInfo, countsLabel, countItems };
 }
 
 function bindAiExport() {
   const dialog = byId("aiDialog"), mode = byId("aiMode"), scope = byId("aiScope"), part = byId("aiPart");
   const preview = byId("aiPreview"), status = byId("aiStatus"), copy = byId("aiCopy"), download = byId("aiDownload");
   const start = byId("aiStart"), end = byId("aiEnd"), pair = byId("aiPair");
-  let parts = [];
+  const summary = byId("aiSummary"), sumMode = byId("aiSummaryMode"), sumScope = byId("aiSummaryScope");
+  const sumCounts = byId("aiSummaryCounts"), sumMask = byId("aiSummaryMask");
+  let parts = [], totalTokensAll = 0;
+  function renderSummary(stats, extra) {
+    if (!summary) return;
+    const tab = activeTab();
+    const model = aiSummaryModel({
+      mode: mode.value,
+      scopeVal: scope.value,
+      tab,
+      hasTabFilters: aiTabHasActiveFilters(tab),
+      masked: byId("aiMask").checked,
+      currentLabel: scopeLabel(D().Device),
+      totalScopes: DATA.devices.length,
+      stats,
+      error: extra && extra.error,
+      pending: extra && extra.pending
+    });
+    summary.classList.toggle("is-warn", Boolean(model.scopeInfo && model.scopeInfo.warn));
+    if (sumMode) {
+      sumMode.innerHTML = "<strong>" + esc(model.modeInfo.title) + "</strong> " + esc(model.modeInfo.body);
+    }
+    if (sumScope) {
+      sumScope.hidden = !model.scopeInfo;
+      sumScope.classList.toggle("is-warn", Boolean(model.scopeInfo && model.scopeInfo.warn));
+      sumScope.innerHTML = model.scopeInfo
+        ? "<strong>" + esc(model.scopeInfo.title) + "</strong> " + esc(model.scopeInfo.body)
+        : "";
+    }
+    if (sumCounts) {
+      sumCounts.innerHTML = '<span class="ai-cnt-label">' + esc(model.countsLabel) + "</span> " +
+        model.countItems.map(x => '<span class="' + (x.omit ? "ai-cnt-omit" : x.withheld ? "ai-cnt-withheld" : "ai-cnt-val") + '">' + esc(x.text) + "</span>")
+          .join('<span class="ai-cnt-sep" aria-hidden="true">·</span>');
+    }
+    if (sumMask) {
+      sumMask.innerHTML = "<strong>" + esc(model.maskInfo.title) + "</strong> " + esc(model.maskInfo.body);
+    }
+  }
   function showPart() {
     download.textContent = parts.length > 1 ? "Download part" : "Download Markdown";
     copy.textContent = parts.length > 1 ? "Copy part" : "Copy for AI";
-    const text = parts[Number(part.value)] || "";
+    const idx = Number(part.value) || 0;
+    const text = parts[idx] || "";
     preview.value = text;
     preview.scrollTop = 0;
     const tokens = Math.ceil(text.length / 4), limit = Number(byId("aiLimit").value);
-    status.textContent = text ? fmtNum(new Blob([text]).size) + " bytes · ~" + fmtNum(tokens) + " tokens" +
-      (limit && tokens > limit ? " · Kept a large record intact" : "") : "";
+    const largeNote = limit && tokens > limit ? " · Kept a large record intact" : "";
+    if (!text) {
+      status.textContent = "";
+    } else if (parts.length > 1) {
+      status.textContent = "Part " + (idx + 1) + " of " + parts.length + ": " + fmtNum(new Blob([text]).size) + " bytes · ~" + fmtNum(tokens) + " tokens · Total: ~" + fmtNum(totalTokensAll) + " tokens" + largeNote + " (splitting drops no data; header and referenced groups repeat in each part; Copy/Download uses selected part)";
+    } else {
+      status.textContent = fmtNum(new Blob([text]).size) + " bytes · ~" + fmtNum(tokens) + " tokens" + largeNote;
+    }
     copy.disabled = download.disabled = !text;
   }
   function refresh() {
@@ -5248,6 +5550,7 @@ function bindAiExport() {
     const filtered = !delta && scope.value === "filtered";
     const all = !delta && scope.value === "all";
     parts = [];
+    totalTokensAll = 0;
     part.replaceChildren();
     byId("aiPartLabel").hidden = true;
     showPart();
@@ -5255,22 +5558,35 @@ function bindAiExport() {
       if (delta && start.value === end.value) throw new Error("Choose two different scopes.");
       const devices = delta ? [DATA.devices[start.value],DATA.devices[end.value]] :
         all ? DATA.devices : [filtered ? aiFilteredScope(activeTab()) : D()];
-      parts = buildAiMarkdown(devices,mode.value,byId("aiMask").checked,Number(byId("aiLimit").value),filtered ? activeTab() : "");
+      const built = buildAiExport(devices,mode.value,byId("aiMask").checked,Number(byId("aiLimit").value),filtered ? activeTab() : "");
+      parts = built.parts;
+      totalTokensAll = parts.reduce((sum, p) => sum + Math.ceil(p.length / 4), 0);
       parts.forEach((_,i) => part.add(new Option("Part " + (i+1) + " of " + parts.length,i)));
+      if (parts.length) part.value = "0";
       byId("aiPartLabel").hidden = parts.length < 2;
+      renderSummary(built.stats);
       showPart();
-    } catch (e) { status.textContent = "Cannot export. " + e.message; }
+    } catch (e) {
+      renderSummary(null, { error: e.message });
+      status.textContent = "Cannot export. " + e.message;
+    }
   }
   let aiReturnFocus = null;
   byId("aiOpen").hidden = !DATA.devices.length;
   byId("aiOpen").addEventListener("click", () => {
     aiReturnFocus = document.activeElement;
-    const canFilter = ["settings","apps","policies","conflicts","appconfigs"].includes(activeTab());
+    const tab = activeTab();
+    const canFilter = Object.prototype.hasOwnProperty.call(AI_TAB_LABELS, tab);
+    const hasTabFilters = canFilter && aiTabHasActiveFilters(tab);
     scope.options[0].disabled = !canFilter;
+    scope.options[0].textContent = canFilter
+      ? (hasTabFilters ? "Filtered · " + AI_TAB_LABELS[tab] + " tab only" : "Current tab · " + AI_TAB_LABELS[tab] + " tab only")
+      : "Filtered view (open a data tab)";
     scope.options[2].disabled = !hasCompare();
-    scope.value = canFilter ? "filtered" : "current";
+    scope.options[2].textContent = hasCompare() ? "All scopes (" + fmtNum(DATA.devices.length) + ")" : "All scopes";
+    scope.value = (canFilter && hasTabFilters) ? "filtered" : "current";
     mode.options[3].disabled = !hasCompare();
-    mode.value = activeTab() === "compare" && hasCompare() ? "Changes" : "Full";
+    mode.value = tab === "compare" && hasCompare() ? "Changes" : "Full";
     start.replaceChildren(); end.replaceChildren();
     DATA.devices.forEach((d,i) => {
       const label = (i+1) + ". " + scopeLabel(d.Device);
@@ -5283,7 +5599,9 @@ function bindAiExport() {
     dialog.showModal();
     if (estRows >= 2000) {
       parts = [];
+      totalTokensAll = 0;
       preview.value = "";
+      renderSummary(null, { pending: true });
       status.textContent = "Generating Markdown…";
       copy.disabled = download.disabled = true;
       setTimeout(() => { if (dialog.open) refresh(); }, 0);
@@ -5298,7 +5616,7 @@ function bindAiExport() {
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
   });
   dialog.addEventListener("close", () => {
-    parts = []; preview.value = "";
+    parts = []; totalTokensAll = 0; preview.value = "";
     const ret = aiReturnFocus; aiReturnFocus = null;
     if (ret && ret.isConnected && !ret.hidden) ret.focus({ preventScroll: true });
   });

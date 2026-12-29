@@ -97,6 +97,12 @@ function createViewerSandbox(initialPayload) {
         fn({ preventDefault() {}, stopPropagation() {}, target: this });
       }
     },
+    dispatchEvent(ev) {
+      const type = typeof ev === 'string' ? ev : ev?.type;
+      const evt = typeof ev === 'string' ? { type, target: this, preventDefault() {}, stopPropagation() {} } : { target: this, preventDefault() {}, stopPropagation() {}, ...ev };
+      for (const fn of (this._listeners[type] || [])) fn(evt);
+      return true;
+    },
     getBoundingClientRect() { return { height: 48, width: 1200, left: 0, right: 1200, top: 0, bottom: 48 }; },
     getClientRects() { return [{ width: 100, height: 20 }]; },
     getAnimations() { return []; },
@@ -810,6 +816,365 @@ await test('Hard vs app-intent conflict separation, platform-aware triage, URL h
   assert.equal(out.restoredHygiene, 'deleted-groups', 'buildHashUrl/applyStateObj must round-trip activeHygieneFilter');
   assert.equal(out.restoredCkind, 'app', 'applyStateObj must allow ckind="app"');
   assert.equal(out.clearedHygiene, '', 'applyStateObj must clear activeHygieneFilter when absent');
+});
+
+await test('AI Export dialog: smart Scope defaults, tab labels, live summary, counts & masking toggle', () => {
+  const d0 = makeBaseDevice({
+    DefaultCompliance: { SecureByDefault: true, CheckinThresholdDays: 30, EnhancedJailbreakDetection: false },
+    ConditionalAccess: [
+      { Id: 'ca-1', Name: 'Require MFA', State: 'enabled', GrantControls: 'mfa', Outcome: 'Satisfied', Reason: 'MFA met' },
+      { Id: 'ca-2', Name: 'Block legacy auth', State: 'enabled', GrantControls: 'block', Outcome: 'Blocked', Reason: 'Legacy client' }
+    ],
+    Shadow: [
+      {
+        PolicyId: '11111111-1111-1111-1111-111111111111',
+        PolicyName: 'Contoso BitLocker Baseline',
+        FamilyLabel: 'Endpoint Security - Disk Encryption',
+        Category: 'BitLocker',
+        Key: 'bl_shadow',
+        Setting: 'Shadow Setting',
+        Value: '1'
+      }
+    ]
+  });
+  d0.Policies.push({
+    PolicyId: '66666666-6666-6666-6666-666666666666',
+    Name: 'Contoso Secret OMA',
+    Family: 'legacy',
+    FamilyLabel: 'Template - Custom OMA-URI',
+    Area: 'configuration',
+    Platform: 'windows',
+    Status: 'Applies',
+    Reported: 'Succeeded',
+    SettingStatus: [
+      { Setting: 'Custom OMA-URI: Token', Status: 'Error', Detail: 'SECRET_OMA_DETAIL' }
+    ]
+  });
+  d0.Settings.push({
+    PolicyId: '66666666-6666-6666-6666-666666666666',
+    PolicyName: 'Contoso Secret OMA',
+    FamilyLabel: 'Template - Custom OMA-URI',
+    Category: 'Custom',
+    Key: 'oma:secret-token',
+    Setting: 'Custom OMA-URI: Token',
+    Value: 'RAW_SECRET_VALUE',
+    IsSecret: true
+  });
+  d0.Policies.push({
+    PolicyId: '77777777-7777-7777-7777-777777777777',
+    Name: 'Edge App Config',
+    Family: 'appconfig',
+    FamilyLabel: 'App configuration policy',
+    Area: 'apps',
+    Platform: 'windows',
+    Status: 'Applies',
+    Reported: 'Succeeded'
+  });
+
+  const d1 = makeBaseDevice({
+    Device: { DeviceName: 'WIN-PC02', SerialNumber: 'SN-002' },
+    DefaultCompliance: { SecureByDefault: true, CheckinThresholdDays: 30, EnhancedJailbreakDetection: false },
+    ConditionalAccess: [
+      { Id: 'ca-1', Name: 'Require MFA', State: 'enabled', GrantControls: 'mfa', Outcome: 'Satisfied', Reason: 'MFA met' }
+    ]
+  });
+  d1.Settings[0].Value = '0';
+  d1.Conflicts[0].Sources[0].Value = '0';
+  d1.Policies.push({
+    PolicyId: '66666666-6666-6666-6666-666666666666',
+    Name: 'Contoso Secret OMA',
+    Family: 'legacy',
+    FamilyLabel: 'Template - Custom OMA-URI',
+    Area: 'configuration',
+    Platform: 'windows',
+    Status: 'Applies',
+    Reported: 'Succeeded'
+  });
+  d1.Settings.push({
+    PolicyId: '66666666-6666-6666-6666-666666666666',
+    PolicyName: 'Contoso Secret OMA',
+    FamilyLabel: 'Template - Custom OMA-URI',
+    Category: 'Custom',
+    Key: 'oma:secret-token',
+    Setting: 'Custom OMA-URI: Token',
+    Value: 'RAW_SECRET_VALUE_2',
+    IsSecret: true
+  });
+  d1.Policies.push({
+    PolicyId: '88888888-8888-8888-8888-888888888888',
+    Name: 'Added Extra Policy',
+    Family: 'catalog',
+    FamilyLabel: 'Settings Catalog',
+    Area: 'configuration',
+    Platform: 'windows',
+    Status: 'Applies',
+    Reported: 'Succeeded'
+  });
+
+  const sb = createViewerSandbox({ schema: 9, tenantName: 'Contoso', devices: [d0, d1] });
+  const strip = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+  const res = sb.eval(`
+    rebuildIndex();
+    bindAiExport();
+    const snap = () => ({
+      mode: byId("aiMode").value,
+      scope: byId("aiScope").value,
+      scope0Label: byId("aiScope").options[0].textContent,
+      scope0Disabled: byId("aiScope").options[0].disabled,
+      scope1Label: byId("aiScope").options[1].textContent,
+      scope2Label: byId("aiScope").options[2].textContent,
+      scopeHidden: byId("aiScopeLabel").hidden,
+      sumWarn: byId("aiSummary").classList.contains("is-warn"),
+      sumScopeHidden: byId("aiSummaryScope").hidden,
+      sumScopeWarn: byId("aiSummaryScope").classList.contains("is-warn"),
+      sumMode: byId("aiSummaryMode").innerHTML,
+      sumScope: byId("aiSummaryScope").innerHTML,
+      sumCounts: byId("aiSummaryCounts").innerHTML,
+      sumMask: byId("aiSummaryMask").innerHTML,
+      status: byId("aiStatus").textContent
+    });
+
+    // 1. Unfiltered settings tab -> defaults to "current", label shows "Current tab · Settings tab only"
+    currentTab = "settings";
+    byId("q").value = "";
+    byId("aiOpen").click();
+    const unfilteredSettings = snap();
+
+    // 2. Filtered settings tab (search query) -> defaults to "filtered", label shows "Filtered · Settings tab only"
+    byId("q").value = "BitLocker";
+    byId("aiOpen").click();
+    const filteredSettings = snap();
+    byId("q").value = "";
+
+    // 3. Unfiltered overview tab -> option 0 disabled, defaults to "current"
+    currentTab = "overview";
+    byId("aiOpen").click();
+    const overviewSnap = snap();
+
+    // 4. Filtered policies tab (platform facet) -> defaults to "filtered"
+    currentTab = "policies";
+    FS.plat.add("windows");
+    byId("aiOpen").click();
+    const filteredPolicies = snap();
+    FS.plat.clear();
+
+    // 5. Filtered apps tab (platform facet) -> defaults to "filtered"
+    currentTab = "apps";
+    FS.plat.add("windows");
+    byId("aiOpen").click();
+    const filteredApps = snap();
+    FS.plat.clear();
+
+    // 6. Filtered conflicts tab (confKindFilter) -> defaults to "filtered"
+    currentTab = "conflicts";
+    confKindFilter = "conflict";
+    byId("aiOpen").click();
+    const filteredConflicts = snap();
+    confKindFilter = "all";
+
+    // 7. Filtered appconfigs tab (search query) -> defaults to "filtered"
+    currentTab = "appconfigs";
+    byId("q").value = "Edge";
+    byId("aiOpen").click();
+    const filteredAppConfigs = snap();
+    byId("q").value = "";
+
+    // 8. Modes on full current scope: Full, Troubleshooting, Security, All scopes, Mask OFF
+    currentTab = "settings";
+    byId("aiOpen").click();
+    const fullCurrent = snap();
+
+    byId("aiMode").value = "Troubleshooting";
+    byId("aiMode").dispatchEvent("change");
+    const trbCurrent = snap();
+
+    byId("aiMode").value = "Security";
+    byId("aiMode").dispatchEvent("change");
+    const secCurrent = snap();
+
+    byId("aiMode").value = "Full";
+    byId("aiScope").value = "all";
+    byId("aiScope").dispatchEvent("change");
+    const fullAll = snap();
+
+    byId("aiMask").checked = false;
+    byId("aiMask").dispatchEvent("change");
+    const maskOff = snap();
+    byId("aiMask").checked = true;
+    byId("aiMask").dispatchEvent("change");
+
+    // 9. Changes mode: valid pair + equal pair error
+    byId("aiMode").value = "Changes";
+    byId("aiStart").value = "0";
+    byId("aiEnd").value = "1";
+    byId("aiMode").dispatchEvent("change");
+    const changesPair = snap();
+
+    byId("aiEnd").value = "0";
+    byId("aiEnd").dispatchEvent("change");
+    const changesEqualErr = snap();
+
+    ({
+      unfilteredSettings, filteredSettings, overviewSnap,
+      filteredPolicies, filteredApps, filteredConflicts, filteredAppConfigs,
+      fullCurrent, trbCurrent, secCurrent, fullAll, maskOff, changesPair, changesEqualErr
+    })
+  `);
+
+  // Smart default & tab labels
+  assert.equal(res.unfilteredSettings.scope, 'current', 'Unfiltered settings tab must default to current scope');
+  assert.equal(res.unfilteredSettings.scope0Disabled, false, 'Tab-only option must remain selectable on unfiltered data tab');
+  assert.equal(res.unfilteredSettings.scope0Label, 'Current tab · Settings tab only');
+  assert.equal(res.unfilteredSettings.sumScopeWarn, false);
+  assert.match(strip(res.unfilteredSettings.sumScope), /entire active scope/i);
+
+  assert.equal(res.filteredSettings.scope, 'filtered', 'Filtered settings tab must default to filtered scope');
+  assert.equal(res.filteredSettings.scope0Label, 'Filtered · Settings tab only');
+  assert.equal(res.filteredSettings.sumScopeWarn, true);
+  assert.match(strip(res.filteredSettings.sumScope), /Drops all Apps, Shadow rows, 0-setting policies.*Default Compliance, and Conditional Access/i);
+  assert.match(strip(res.filteredSettings.sumCounts), /Shadow 0\/1 \(omitted\)/);
+  assert.match(strip(res.filteredSettings.sumCounts), /Apps 0\/2 \(omitted\)/);
+  assert.match(strip(res.filteredSettings.sumCounts), /Default compliance omitted/);
+  assert.match(strip(res.filteredSettings.sumCounts), /CA 0\/2 \(omitted\)/);
+
+  assert.equal(res.overviewSnap.scope, 'current');
+  assert.equal(res.overviewSnap.scope0Disabled, true);
+
+  // Per-tab filtered Scope descriptions
+  assert.equal(res.filteredPolicies.scope, 'filtered');
+  assert.equal(res.filteredPolicies.scope0Label, 'Filtered · Policies tab only');
+  assert.match(strip(res.filteredPolicies.sumScope), /Drops all Apps, app-intent conflicts, Default Compliance, and Conditional Access/i);
+
+  assert.equal(res.filteredApps.scope, 'filtered');
+  assert.equal(res.filteredApps.scope0Label, 'Filtered · Apps tab only');
+  assert.match(strip(res.filteredApps.sumScope), /Drops all Policies, Settings, Shadow rows, non-app conflicts, Default Compliance, and Conditional Access/i);
+
+  assert.equal(res.filteredConflicts.scope, 'filtered');
+  assert.equal(res.filteredConflicts.scope0Label, 'Filtered · Conflicts tab only');
+  assert.match(strip(res.filteredConflicts.sumScope), /Drops all Policies, Settings, Shadow rows, Apps, Default Compliance, and Conditional Access/i);
+
+  assert.equal(res.filteredAppConfigs.scope, 'filtered');
+  assert.equal(res.filteredAppConfigs.scope0Label, 'Filtered · App configuration tab only');
+  assert.match(strip(res.filteredAppConfigs.sumScope), /Drops all other policies, all Apps, Default Compliance, and Conditional Access/i);
+
+  // Full current counts + exact withheld count (1 hidden OMA setting + 1 OMA SettingStatus detail = 2 withheld)
+  assert.match(strip(res.fullCurrent.sumMode), /Mode — Full:/);
+  assert.match(strip(res.fullCurrent.sumCounts), /Policies 5\/5/);
+  assert.match(strip(res.fullCurrent.sumCounts), /Settings 4\/4/);
+  assert.match(strip(res.fullCurrent.sumCounts), /Shadow 1\/1/);
+  assert.match(strip(res.fullCurrent.sumCounts), /Apps 2\/2/);
+  assert.match(strip(res.fullCurrent.sumCounts), /Conflicts 2\/2/);
+  assert.match(strip(res.fullCurrent.sumCounts), /Default compliance included/);
+  assert.match(strip(res.fullCurrent.sumCounts), /CA 2\/2/);
+  assert.match(strip(res.fullCurrent.sumCounts), /2 values withheld/);
+
+  // Troubleshooting counts & description
+  assert.match(strip(res.trbCurrent.sumMode), /Mode — Troubleshooting:.*Drops healthy items and always omits Default Compliance/i);
+  assert.match(strip(res.trbCurrent.sumCounts), /Policies 3\/5/);
+  assert.match(strip(res.trbCurrent.sumCounts), /Apps 1\/2/);
+  assert.match(strip(res.trbCurrent.sumCounts), /Default compliance omitted/);
+  assert.match(strip(res.trbCurrent.sumCounts), /CA 1\/2/);
+
+  // Security counts & description
+  assert.match(strip(res.secCurrent.sumMode), /Mode — Security:.*Apps are matched by name only/i);
+  assert.match(strip(res.secCurrent.sumCounts), /Apps 0\/2 \(omitted\)/);
+  assert.match(strip(res.secCurrent.sumCounts), /Default compliance included/);
+  assert.match(strip(res.secCurrent.sumCounts), /CA 2\/2/);
+
+  // All scopes & Mask ON/OFF
+  assert.match(strip(res.fullAll.sumScope), /All scopes \(2\).*deduplicated across scopes/i);
+  assert.match(strip(res.fullAll.sumMask), /Masking ON:.*all GUIDs.*Group, policy, and app names remain readable/i);
+  assert.match(strip(res.maskOff.sumMask), /Masking OFF:.*Keeps device names, emails, and raw GUIDs visible/i);
+
+  // Changes mode counts & equal-pair error
+  assert.equal(res.changesPair.scopeHidden, true);
+  assert.equal(res.changesPair.sumScopeHidden, true);
+  assert.match(strip(res.changesPair.sumMode), /Mode — Changes:.*Added, Removed, and Changed.*cannot diff withheld values/i);
+  assert.match(strip(res.changesPair.sumCounts), /Added 1/);
+  assert.match(strip(res.changesPair.sumCounts), /Removed 2/);
+  assert.match(strip(res.changesPair.sumCounts), /Changed 3/);
+  assert.match(strip(res.changesPair.sumCounts), /unchanged records omitted/);
+  assert.match(strip(res.changesPair.sumCounts), /2 withheld values not compared/);
+  assert.match(res.changesEqualErr.status, /Cannot export\. Choose two different scopes\./);
+  assert.match(strip(res.changesEqualErr.sumCounts), /Choose two different scopes\./);
+});
+
+await test('AI Export dialog: multi-part status shows part & total tokens, large record note, and collapsible guide markup', () => {
+  const bigPolicies = [];
+  const bigSettings = [];
+  for (let i = 1; i <= 45; i++) {
+    const pid = `10000000-0000-0000-0000-${String(i).padStart(12, '0')}`;
+    bigPolicies.push({
+      PolicyId: pid,
+      Name: `Policy ${i} ` + 'Configuration Baseline '.repeat(4),
+      Family: 'catalog',
+      FamilyLabel: 'Settings Catalog',
+      Area: 'configuration',
+      Platform: 'windows',
+      Status: 'Applies',
+      Reported: 'Succeeded',
+      AssignmentDetail: [{ Mode: 'Include', Target: 'Group: All Corporate Workstations', GroupId: 'aaaaaaaa-1111-2222-3333-444444444444' }]
+    });
+    for (let j = 1; j <= 8; j++) {
+      bigSettings.push({
+        PolicyId: pid,
+        PolicyName: `Policy ${i}`,
+        FamilyLabel: 'Settings Catalog',
+        Category: 'Security Baseline',
+        Key: `k_${i}_${j}`,
+        Setting: `Setting ${i}.${j} Long Descriptive Name For Token Split Testing`,
+        Value: `ConfiguredValue_${i}_${j}_` + 'x'.repeat(60)
+      });
+    }
+  }
+  const d = makeBaseDevice({ Policies: bigPolicies, Settings: bigSettings, Conflicts: [], Apps: [] });
+  const sb = createViewerSandbox({ schema: 9, tenantName: 'Contoso', devices: [d] });
+
+  const out = sb.eval(`
+    rebuildIndex();
+    bindAiExport();
+    currentTab = "overview";
+    byId("aiLimit").value = "8000";
+    byId("aiOpen").click();
+    const p1 = {
+      partsCount: byId("aiPart").options.length,
+      partHidden: byId("aiPartLabel").hidden,
+      copyText: byId("aiCopy").textContent,
+      dlText: byId("aiDownload").textContent,
+      status: byId("aiStatus").textContent
+    };
+    byId("aiPart").value = "1";
+    byId("aiPart").dispatchEvent("change");
+    const p2 = {
+      status: byId("aiStatus").textContent
+    };
+    // Force a single oversized record to verify "Kept a large record intact"
+    byId("aiLimit").value = "50";
+    byId("aiLimit").dispatchEvent("change");
+    const largeStatus = byId("aiStatus").textContent;
+    ({ p1, p2, largeStatus })
+  `);
+
+  assert.ok(out.p1.partsCount >= 2, `Expected multi-part split at 8,000 tokens, got ${out.p1.partsCount} part(s)`);
+  assert.equal(out.p1.partHidden, false);
+  assert.equal(out.p1.copyText, 'Copy part');
+  assert.equal(out.p1.dlText, 'Download part');
+  assert.match(out.p1.status, new RegExp(`^Part 1 of ${out.p1.partsCount}: [\\d,]+ bytes · ~[\\d,]+ tokens · Total: ~[\\d,]+ tokens`));
+  assert.ok(out.p1.status.includes('(splitting drops no data; header and referenced groups repeat in each part; Copy/Download uses selected part)'));
+  assert.match(out.p2.status, new RegExp(`^Part 2 of ${out.p1.partsCount}: [\\d,]+ bytes · ~[\\d,]+ tokens · Total: ~[\\d,]+ tokens`));
+  const tot1 = /Total: ~([\d,]+) tokens/.exec(out.p1.status)?.[1];
+  const tot2 = /Total: ~([\d,]+) tokens/.exec(out.p2.status)?.[1];
+  assert.equal(tot1, tot2, 'Total tokens across parts must stay consistent when switching selected part');
+  assert.ok(out.largeStatus.includes('Kept a large record intact'), 'Oversized record must retain large-record notice');
+
+  // Verify static HTML structure for live summary and closed collapsible guide
+  assert.ok(HTML_SOURCE.includes('<div id="aiSummary" class="ai-summary" aria-live="polite">'), 'Missing polite live summary card in #aiDialog');
+  assert.ok(HTML_SOURCE.includes('<details id="aiGuide" class="ai-guide">'), 'Collapsible comparison guide must be closed by default');
+  assert.ok(!/<details[^>]*id="aiGuide"[^>]*\bopen\b/i.test(HTML_SOURCE), '#aiGuide must not have the open attribute by default');
+  assert.ok(HTML_SOURCE.includes('<th scope="col">Mode</th><th scope="col">Keeps</th><th scope="col">Drops / Loses</th><th scope="col">Best for</th>'), 'Comparison table must use semantic column headers');
+  assert.ok(HTML_SOURCE.includes('Always withheld (even unmasked):'), 'Guide must list always-withheld data');
+  assert.ok(HTML_SOURCE.includes('Always omitted from AI Markdown (vs. HTML/JSON report):'), 'Guide must list always-omitted report metadata');
 });
 
 function osTmpDir() {
