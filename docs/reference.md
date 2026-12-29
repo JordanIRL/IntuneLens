@@ -161,10 +161,10 @@ Use distinct paths for the inputs, exports and audit log. PowerShell checks expl
 | `-ExportCsv` | Write a flat table of settings and app assignments. |
 | `-ExportJson` | Save a schema 9 snapshot for future reports, comparisons or baselines. |
 | `-ExportDiffJson` | Write the structured differences from a comparison, baseline check or group simulation. |
-| `-ExportLLM` | Write [Markdown for AI review](#ai-export-options) to a `.md` file. |
-| `-LLMMode` | Select `Full` (default), `Troubleshooting`, `Security` or `Changes`. |
-| `-LLMAnonymize` | Mask known identifiers in Markdown only. |
-| `-LLMMaxTokens` | Target an estimated number of tokens per part. Defaults to 32,000. Use `0` for one file. |
+| `-ExportLLM` | Write a redacted [Markdown review file for AI](#ai-export-options). Requires a `.md` extension and non-interactive parameters (cannot be combined with the interactive menu). Suppresses default CSV/JSON, while the default HTML report is still generated unless `-NoHtml` is also passed. |
+| `-LLMMode` | Select `Full` (default), `Troubleshooting`, `Security` or `Changes`. `Changes` requires at least two scopes and compares `D1` against each later scope (`D2..Dn`). |
+| `-LLMAnonymize` | Off by default (unlike the browser modal, which defaults on). Masks known tenant, device and user identifiers, emails and all GUIDs in Markdown only without altering other outputs. |
+| `-LLMMaxTokens` | Target an estimated number of tokens per part (`0`–`100,000,000`; defaults to `32,000`; `0` for one file). Splitting drops no data and keeps oversized records intact. |
 | `-NoHtml` | Suppress default HTML generation. |
 | `-Open` | Open the generated report in your default browser after a command-line query. |
 | `-PassThru` | Return result objects to the PowerShell pipeline. |
@@ -209,33 +209,83 @@ Invalid combinations fail fast before sign-in or export: `-Baseline` cannot be u
 
 ## AI export options
 
-[Open a saved report and export Markdown](../README.md#export-for-ai) in your browser. The preview, copying and download all work locally. Intune Lens does not send files to an AI service.
+[Open a saved report and export Markdown](../README.md#export-for-ai) in your browser, or generate the same format from PowerShell with `-ExportLLM`. Preview, copying and downloading all run locally without PowerShell or a Graph sign-in. Intune Lens never sends files to an AI service.
+
+AI Markdown is a **compact, redacted subset** designed for prompt efficiency and safety, not a raw dump of the HTML or JSON report. Synthetic references identify each scope (`D#`), policy (`P#`), app (`A#`), conflict (`C#`) and group (`G#`).
 
 ![Export for AI dialog showing the mode, scope, masking option and Markdown preview for a sample device](../assets/export-for-ai.png)
 
-| Mode | What it includes |
-| --- | --- |
-| **Full** | Policies, settings, targeting, conflicts, apps, device reports and available compliance and Conditional Access data. |
-| **Troubleshooting** | Errors, conflicts, uncertain targeting, failed or mismatched apps, dependencies and adverse Conditional Access results. |
-| **Security** | Policies selected by workload or terms such as Defender, BitLocker and firewall. Custom configurations can be missed. |
-| **Changes** | Records added, removed or changed between two scopes. This only compares fields included in Markdown. Use `-ExportDiffJson` for a structured report comparison. |
+### Modes
 
-**Filter the export.** From a table, **Current filtered view** includes matching rows across all pages and their policy context, and retains matching `Conflicts` when exporting filtered Settings, Policies, App Configurations or Apps. Select the current device or **All scopes** to broaden the export.
+| Mode | Includes | Drops / loses | Best for |
+| --- | --- | --- | --- |
+| **Full** | All policies, settings, shadow settings, conflicts, apps, `DefaultCompliance` and `ConditionalAccess` in the selected scope(s). Deduplicates identical records across multi-scope exports (`[all]`, `[D1,D2]`). | Everything always withheld or omitted from Markdown (see below). Does not filter out healthy items. | General review of a device, filtered slice or tenant snapshot with full policy and app context. |
+| **Troubleshooting** | Policies with errors/warnings, conflicts, unsupported settings, unknown applicability or any `SettingStatus` rows (emitting all settings of each selected policy); all conflicts; apps with install failures, intent conflicts, mismatches or conflict references plus transitive `Depends on` targets; blocked or failing Conditional Access policies. | Healthy policies and apps; excluded or filtered-out policies without errors or conflicts; passing Conditional Access policies; `DefaultCompliance` (always omitted, even when non-compliant); and `Supersedes` / `Superseded by` target apps (noted on selected apps, not pulled in). | Investigating failures, conflicts and delivery mismatches with minimal token noise. |
+| **Security** | Policies matching built-in security workload/keyword terms (by area, family, name or setting category/name/key); conflicts matching those terms or referencing a selected policy; apps whose **`Name`** matches those terms; plus `DefaultCompliance` and all `ConditionalAccess` policies. | Custom or generically named hardening policies/scripts without matching English security keywords (such as Update rings, SCEP/PKCS certs, VPN/Wi-Fi, USB or browser policies); security apps whose names lack those keywords (for example third-party EDR/VPN agents); dependencies of matched apps; and non-matching conflicts. | Fast posture reviews of Defender, BitLocker, firewall, compliance and Conditional Access settings. |
+| **Changes** | Line-level `Added`, `Removed` and `Changed` (`- Before` / `- After`) entries across emitted Markdown lines. Compares the two selected scopes (**Before** vs. **After**) in the browser, or baseline `D1` against each later scope (`D2..Dn`) in PowerShell. | All unchanged records and unchanged lines within modified policies. Cannot detect changes to `[withheld]` values (scripts, OMA-URI, secrets) or omitted fields (device properties/groups, policy metadata, `App.Info`). Cannot combine with browser filtered view or All scopes. | Reviewing snapshot diffs, baseline drift or group simulation changes. Use `-ExportDiffJson` for a structured report diff. |
 
-**Compare reports.** Load both files with **Choose reports**, select **Changes**, then check **Before** and **After**. Compare table filters do not affect this selection.
+### Browser scope options
 
-**Handle large exports.** For a split preview, select each part in order and choose **Copy part** or **Download part**. Set **Split near** to **One file** to keep everything together.
+When **Mode** is not **Changes** (which uses **Before** and **After** scope pickers instead), the browser dialog offers three scopes:
 
-After reviewing a filtered BitLocker export, try this prompt in your approved AI tool.
+- **Current tab / filtered view** *(labeled with the active tab, e.g. `Filtered · Settings tab only` or `Current tab · Policies tab only`; available on **All settings**, **All policies**, **App configurations**, **Apps** and **Conflicts**)*: Exports matching rows across all pages of the active tab only, **dropping sections outside that tab**. `DefaultCompliance` and `ConditionalAccess` are always excluded in filtered mode:
+  - **All settings**: matching settings, their parent policies and matching conflicts — drops all Apps, shadow settings, zero-setting policies (such as scripts and remediations), `DefaultCompliance` and `ConditionalAccess`.
+  - **All policies**: matching policies, their settings/shadow rows and matching conflicts — drops all Apps, app-intent conflicts, `DefaultCompliance` and `ConditionalAccess`.
+  - **App configurations**: matching app-config policies, their settings/shadow rows and matching conflicts — drops all other policies, Apps, `DefaultCompliance` and `ConditionalAccess`.
+  - **Apps**: matching apps and app conflicts — drops all Policies, Settings, shadow rows, non-app conflicts, `DefaultCompliance` and `ConditionalAccess`.
+  - **Conflicts**: matching conflicts only — drops all Policies, Settings, shadow rows, Apps, `DefaultCompliance` and `ConditionalAccess`.
+  - On these tabs, **Scope** defaults to the filtered tab view only when a search or filter is active on that tab; otherwise it defaults to **Current scope** so other sections are not silently dropped.
+- **Current scope** (`Current · <scope>`): Exports the entire active device or tenant scope, ignoring active UI table filters.
+- **All scopes**: Exports every loaded scope with cross-scope record deduplication (`[all]`, `[D1,D2]`). Available when two or more scopes are loaded.
+
+### What is always withheld or omitted (vs. HTML/JSON report)
+
+All four modes—including **Full** with masking turned off—apply two layers of reduction:
+
+1. **Withheld for safety (even unmasked):**
+   - **Script bodies and reported outputs**: Platform, remediation and compliance script bodies are replaced with `[withheld]`. Appended script/remediation output (`· output:`) and custom attribute values (`· value:`) are stripped from policy `Reported` summaries.
+   - **OMA-URI and secret values**: Custom OMA-URI values, secret-flagged settings (`IsSecret` / `omaSecretKeys`) and unverified conflict source values are replaced with `[withheld]`.
+   - **`SettingStatus[].Detail` redaction**: Secret and OMA-URI setting details are withheld in both exports, with a slight path difference: the browser checks `IsSecret` and cross-references hidden setting keys to withhold the entire detail, and strips `current value:` broadly on non-secret rows as well; PowerShell withholds text after `current value:` on OMA-URI and secret-named rows, and runs command-line and script-body scrubbers on non-secret rows.
+   - **App `Info` details**: The entire app `Info` block—install/uninstall commands, detection rules, requirement rules, MSI/bundle IDs and return codes—is omitted.
+2. **Omitted for token efficiency (structural data loss):**
+   - **Report-level sections**: Tenant Hygiene findings, what-if Group Simulation metadata, structured drift summaries, telemetry, portal links, per-source report metadata and raw warning entries (only a summary count or note appears in the header).
+   - **Device metadata**: Only `DeviceName` (when unmasked), `Scope`, `OS`, `Model`, `LastSync`, `Compliance`, `Encrypted`, `JoinType` and snapshot timestamp are emitted. Omitted: serial number, Intune/Entra device IDs, primary/evaluated user fields, ownership, device category, Scope Tags, enrollment details, management agent, Co-management, Autopilot, Apple ADE, Cloud PC, App Protection and raw group membership lists (`DeviceGroups`, `UserGroups`).
+   - **Policy and app metadata**: Real `PolicyId`, `AppId` and `GroupId` GUIDs (replaced by `P#`, `A#`, `G#`), descriptions (`Desc`), created/modified timestamps, `ChangedSinceSync`, Scope Tags, policy `Area`/`Family`/`Detail`, `ReportedDetail`, app `ConfigPolicies` and relationship notes.
+   - **Setting and compliance details**: Setting descriptions (`Info`), documentation links (`InfoUrl`), raw setting `Key` (when `Setting` is present), conflict keys, exact unsupported-reason text (flattened to `unsupported`) and `DefaultCompliance` summary text.
+
+### Masking (`Mask identifiers` vs. `-LLMAnonymize`)
+
+- **Opposite defaults**: Masking defaults **ON** in the browser (`Mask known tenant, device and user identifiers`) and **OFF** in PowerShell CLI (`-LLMAnonymize`). It affects Markdown output only and leaves the report and other exports untouched.
+- **What gets replaced**: Known tenant names/domains/accounts become `[tenant]`, known device names/serials/IDs become `D#` (and `DeviceName` is omitted from the scope line), known users and all email addresses become `U#`, and **every GUID** becomes `ID#`—including public Microsoft GUIDs inside setting values such as ASR or WDAC rule GUIDs.
+- **What stays readable**: Group display names in the `## Groups` legend, policy, app and assignment-filter names, setting values without registered tokens/emails/GUIDs, hostnames, IPs, URLs, local paths and other free text. Review the preview or file before sharing.
+
+### Splitting (`Split near` vs. `-LLMMaxTokens`)
+
+- Splitting **drops no data**. Exports break cleanly between `##` records using an estimate of four characters per token (`ceil(chars / 4)`). A single record larger than the target stays intact and can exceed the limit.
+- Every part repeats the export header, scope list and a per-part `## Groups` legend listing only the groups referenced in that part. Multi-part outputs prepend `Part X of Y`.
+- **Browser**: Offers presets (`8,000`, `16,000`, `32,000` default, `64,000` or `One file`). Select each part in order to **Copy part** or **Download part**. Filenames use `IntuneLens-<Mode>.md` (one file) or `IntuneLens-<Mode>.part001.md`, `.part002.md`, etc.
+- **PowerShell CLI**: Accepts any integer `0`–`100,000,000` (default `32,000`; `0` for one file). Part 1 writes to the exact `-ExportLLM` path (`<name>.md`), and later parts write to `<name>.part002.md`, `<name>.part003.md`, etc. (appending `-2`, `-3` on filename collisions). Check the printed filenames if earlier parts already exist.
+
+### Browser modal vs. PowerShell CLI
+
+| Capability | Browser modal (`Export for AI`) | PowerShell CLI (`-ExportLLM`) |
+| --- | --- | --- |
+| **Default masking** | **ON** (checkbox checked) | **OFF** (pass `-LLMAnonymize`) |
+| **Scope selection** | Active tab / filtered view, current scope or all scopes | All resolved scopes (no UI filter slice) |
+| **`Changes` comparison** | Any two chosen scopes (**Before** and **After**); Compare table filters do not apply | First scope (`D1`) against each later scope (`D2..Dn`); with `-Compare`, pairs first baseline scope with matching device/tenant in second file |
+| **Split target & Part 1 name** | Presets (`8k`–`64k` or `One file`); `IntuneLens-<Mode>.part001.md` | Any integer `0`–`100,000,000`; `<name>.md`, then `<name>.part002.md` |
+| **Execution context** | Offline in browser from any saved HTML or JSON report | Non-interactive CLI only (rejected in interactive menu); add `-NoHtml` to skip default HTML |
+
+After reviewing a filtered BitLocker export, try this prompt in your approved AI tool:
 
 > Which policies configure BitLocker? List the policy reference and value for each setting. Separate what the policy requires from what the device reported, and flag anything the export cannot confirm.
 
 ### Export Markdown in PowerShell
 
-Replace the sample paths with your saved files. Use `-FromJson` for either HTML or JSON input.
+Replace the sample paths with your saved files. Use `-FromJson` for either HTML or JSON input, and pass `-NoHtml` when you only want Markdown.
 
 ```powershell
-# Convert one report offline
+# Convert one report offline (masking enabled)
 ./IntuneLens.ps1 -FromJson ./report.html -ExportLLM ./review.md -LLMAnonymize -NoHtml
 
 # Compare snapshots offline
@@ -245,10 +295,6 @@ Replace the sample paths with your saved files. Use `-FromJson` for either HTML 
 ./IntuneLens.ps1 -All -RedactSecrets -ExcludeScriptBodies -ExportLLM ./security.md -LLMMode Security -LLMAnonymize -LLMMaxTokens 16000 -NoHtml
 ```
 
-- **References** identify a scope (`D`), policy (`P`), app (`A`), conflict (`C`) or group (`G`) within the export. Shared records appear once.
-- **Changes** compares the first scope with each later scope in a multi-scope file. With `-Compare`, the first baseline scope is paired with the matching tenant or device in the second file using device ID, serial number or name. If no match exists, check the selected pair because the first scopes may be used.
-- **Split files** use the requested filename followed by `.part002.md`, `.part003.md` and so on. Check the printed filenames if earlier parts already exist. Token estimates assume four characters per token. Long records stay intact and can exceed the split target. Use `-LLMMaxTokens 0` for a single file.
-
 ## Data handling
 
 **Treat every export as sensitive.** Even with `-RedactSecrets -ExcludeScriptBodies`, reports can include usernames, device names, serial numbers, groups and tenant identifiers.
@@ -257,7 +303,7 @@ Replace the sample paths with your saved files. Use `-FromJson` for either HTML 
 - **Saved reports.** Older reports can contain code despite an exclusion flag. [Re-export the original snapshot](#compare-saved-reports) with both switches and inspect the new file. Opening a file in the viewer leaves the original unchanged.
 - **Combined reports.** A combined file can identify multiple tenants and operators. The optional Schema v9 field `sourceReports` links source metadata to scopes and log entries by zero-based index. Older combined reports may only have shared metadata. The viewer builds portal links from the cloud environment of the selected scope.
 - **Scripts.** Offline script exclusion also applies to baseline, pipeline and structured diff results. Hashes describe the saved text, which may already be truncated or scrubbed. A Win32 rule list containing script text is omitted as a unit.
-- **Markdown.** The export omits script bodies, script output and custom attribute values appended to reported status, app commands, OMA-URI values, secret `SettingStatus[].Detail` values (in both PowerShell and the browser viewer), unverified conflict values, portal links and raw diagnostics. Identity masking defaults on in the browser. Enable it with `-LLMAnonymize` in PowerShell. It can mask meaningful setting IDs while leaving group names and sensitive free text visible. It affects Markdown only.
+- **Markdown.** Even unmasked, AI Markdown withholds script bodies and reported outputs/values, OMA-URI and secret values, secret `SettingStatus[].Detail` values (with minor browser vs. PowerShell redaction differences), unverified conflict values and the app `Info` block (install/uninstall commands, detection and requirement rules), and omits structural report sections such as Tenant Hygiene, Simulation, device group lists and raw warnings. Identity masking defaults **on** in the browser and **off** in PowerShell (`-LLMAnonymize`), affects Markdown only, replaces all GUIDs (including Microsoft rule/policy GUIDs) and leaves group display names and free text readable. See [AI export options](#ai-export-options) for the complete breakdown.
 - **Files.** PowerShell restricts exports, caches, audit logs and temporary downloads to the current user on macOS and Linux, and the current user, SYSTEM and Administrators on Windows. Browser downloads follow browser and operating system defaults.
 
 ## Testing

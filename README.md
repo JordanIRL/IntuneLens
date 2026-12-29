@@ -43,10 +43,12 @@ This example omits script bodies and skips OMA-URI decryption. Without `-RedactS
 
 ## Export for AI
 
-1. Open your saved HTML report. For older reports or JSON snapshots, open `IntuneLens.html` and select **Choose reports**.
-2. On **Overview**, select **Export for AI**. To focus on BitLocker, filter **All settings** first and export the **Current filtered view**.
-3. Leave identity masking on, check the preview for sensitive names and values, then select **Copy for AI** or **Download Markdown**.
+Generate a compact, redacted Markdown subset locally in your browser (without PowerShell or a Graph sign-in) or from the CLI with `-ExportLLM`.
 
-The conversion runs locally, without PowerShell or a Graph sign-in.
+1. Open your saved HTML report (or open `IntuneLens.html` and select **Choose reports** for older HTML/JSON snapshots) and select **Export for AI**.
+2. Choose a mode: **Full** (all policies, settings, apps, conflicts, compliance and Conditional Access), **Troubleshooting** (flagged errors, conflicts, mismatches and failing Conditional Access only), **Security** (security-keyword policies/apps plus compliance and Conditional Access) or **Changes** (added, removed and changed lines between two snapshots).
+3. Review the scope and preview, then select **Copy for AI** or **Download Markdown**. You can also export from PowerShell with `./IntuneLens.ps1 -FromJson ./report.html -ExportLLM ./review.md -LLMAnonymize -NoHtml`.
 
-[See the export dialog, modes and split files](docs/reference.md#ai-export-options) · [Report an issue](https://github.com/JordanIRL/IntuneLens/issues) · [License](LICENSE)
+AI Markdown is not a full raw dump: script bodies and reported outputs, OMA-URI/secret values, and app commands and rules are always withheld, and sections such as Tenant Hygiene, Simulation and device group membership lists are omitted. Identity masking defaults **on** in the browser (`-LLMAnonymize` defaults **off** in PowerShell), replacing known tenant/device/user identifiers, emails and GUIDs while leaving group, policy and app names readable. Large exports split cleanly between records without dropping data.
+
+[See full mode, scope, masking and omission details](docs/reference.md#ai-export-options) · [Report an issue](https://github.com/JordanIRL/IntuneLens/issues) · [License](LICENSE)

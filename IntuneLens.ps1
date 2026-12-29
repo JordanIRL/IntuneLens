@@ -153,13 +153,32 @@
     Optional path for the full structured Schema v9 JSON result (re-renderable with -FromJson/-Compare/-Baseline).
 
 .PARAMETER ExportLLM
-    Markdown review file (.md). Works with live queries and offline JSON or HTML snapshots.
+    Path for a compact, redacted Markdown review file (.md) for AI analysis. Requires a .md extension
+    and non-interactive parameters (cannot be used with the interactive menu). Works with live queries
+    and offline -FromJson/-Compare/-Baseline runs. Suppresses default CSV/JSON output, while the
+    default HTML report is still generated unless -NoHtml is also passed. Always withholds script
+    bodies/outputs, OMA-URI/secret values, and app commands/rules, and omits report-only sections
+    such as Tenant Hygiene, Simulation, and device group lists.
+
 .PARAMETER LLMMode
-    Full (default), Troubleshooting, Security, or Changes (first scope against each later scope).
+    Markdown export mode: Full (default — all policies, settings, apps, conflicts, compliance, and
+    Conditional Access), Troubleshooting (flagged errors, conflicts, mismatches, Depends on app
+    targets, and failing Conditional Access; omits healthy items and DefaultCompliance), Security
+    (security-keyword policies/conflicts, name-matched apps, DefaultCompliance, and Conditional
+    Access), or Changes (added, removed, and changed Markdown lines comparing D1 against each later
+    scope D2..Dn; requires at least two scopes).
+
 .PARAMETER LLMAnonymize
-    Mask known identities in Markdown only. Review free text before sharing.
+    Mask known tenant, device, and user identifiers, email addresses, and all GUIDs (including
+    rule/policy GUIDs in setting values) in Markdown output only. Defaults to OFF in PowerShell
+    (unlike the browser modal, which defaults ON). Group display names, policy/app names, and free
+    text remain readable; review output before sharing.
+
 .PARAMETER LLMMaxTokens
-    Approximate split target per Markdown file. Default 32000, 0 for one file. Records stay intact.
+    Approximate token budget per Markdown file (~4 chars/token, range 0..100000000, default 32000;
+    0 for one file). Splitting drops no data, breaks only between records (keeping oversized records
+    intact), repeats the header and referenced Groups legend in each part, and writes extra parts as
+    <name>.part002.md, <name>.part003.md, etc.
 
 .PARAMETER ExportDiffJson
     Optional path for a machine-readable structured diff JSON report produced by -Compare,
@@ -256,6 +275,9 @@
 
 .EXAMPLE
     ./IntuneLens.ps1 -Compare .\before.json,.\after.json -ExportHtml .\diff.html -ExportDiffJson .\diff.json -FailOnDrift
+
+.EXAMPLE
+    ./IntuneLens.ps1 -FromJson .\sales-snap.json -ExportLLM .\sales-triage.md -LLMMode Troubleshooting -LLMAnonymize -NoHtml
 
 .EXAMPLE
     ./IntuneLens.ps1 -All -TenantId contoso.onmicrosoft.com -ClientId 00000000-0000-0000-0000-000000000000 -CertificateThumbprint A1B2C3D4E5F6 -RedactSecrets -ExcludeScriptBodies -ExportJson tenant-snap.json -NoHtml
