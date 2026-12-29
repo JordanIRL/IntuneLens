@@ -868,6 +868,189 @@ Test-Case 'Mocked Graph batch resilience: 429/503/401/truncated batch markers pr
 
 #endregion
 
+#region ---------- 11. Production Hardening, Locale, Diff & Parity Regressions ---------------
+
+Test-Case 'Production hardening: Format-SettingValue array preservation, ConvertFrom-ReportGrid arrays/BOM, ConvertTo-GraphDateTime UTC/sentinels, Retry-After & bidi scrubbing' {
+    # 1-element & 0-element array serialization must never unroll to scalar/null
+    Assert-Equal (Format-SettingValue -Value @('C:\Program Files\Contoso')) '["C:\\Program Files\\Contoso"]' 'Single-element array must serialize as a JSON array'
+    Assert-Equal (Format-SettingValue -Value @()) '[]' 'Empty array must serialize as []'
+
+    # ConvertFrom-ReportGrid: top-level JSON array + leading UTF-8 BOM + Base64 BOM array
+    $bomJson = "$([char]0xFEFF)[{`"PolicyId`":`"pol-bom-1`",`"PolicyStatus`":2}]"
+    $gridDirect = @(ConvertFrom-ReportGrid -Response $bomJson)
+    Assert-Equal $gridDirect.Count 1 'Top-level JSON array with UTF-8 BOM must parse 1 row'
+    Assert-Equal ([string]$gridDirect[0].PolicyId) 'pol-bom-1'
+
+    $b64Bom = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($bomJson))
+    $gridB64 = @(ConvertFrom-ReportGrid -Response $b64Bom)
+    Assert-Equal $gridB64.Count 1 'Base64-encoded UTF-8 BOM JSON array must parse 1 row'
+    Assert-Equal ([string]$gridB64[0].PolicyId) 'pol-bom-1'
+
+    # ConvertTo-GraphDateTime: Year <= 1 sentinel -> MaxValue; Unspecified Kind -> UTC without local offset shift
+    Assert-Equal (ConvertTo-GraphDateTime ([datetime]::MinValue)) ([datetime]::MaxValue) 'DateTime::MinValue must map to MaxValue sentinel'
+    Assert-Equal (ConvertTo-GraphDateTime '0001-01-01T00:00:00Z') ([datetime]::MaxValue) 'ISO 0001-01-01 sentinel must map to MaxValue'
+    $unspec = [datetime]::new(2026, 12, 5, 14, 30, 0, [System.DateTimeKind]::Unspecified)
+    $parsedUtc = ConvertTo-GraphDateTime $unspec
+    Assert-Equal $parsedUtc.Kind ([System.DateTimeKind]::Utc) 'Unspecified DateTime must become Utc'
+    Assert-Equal $parsedUtc.Hour 14 'Unspecified Graph DateTime must not shift hour by local timezone'
+
+    # Retry-After header dictionary extraction & non-negative server Retry-After jitter
+    $errNum = New-HttpErrorRecord -StatusCode 429 -Message 'TooManyRequests Headers: {Retry-After=12, client-request-id=1111}'
+    Assert-Equal ([string](Get-LensErrorRetryAfter $errNum)) '12' 'Numeric Retry-After before comma must parse cleanly'
+    $errDate = New-HttpErrorRecord -StatusCode 429 -Message 'TooManyRequests Headers: {Retry-After=Wed, 30 Dec 2026 12:00:00 GMT, client-request-id=2222}'
+    Assert-Equal ([string](Get-LensErrorRetryAfter $errDate)) 'Wed, 30 Dec 2026 12:00:00 GMT' 'RFC1123 Retry-After with weekday comma must remain intact'
+    for ($i = 0; $i -lt 10; $i++) {
+        $delay = Get-LensRetryDelay -RetryAfter 10 -Attempt 1
+        Assert-True ($delay -ge 10.0) "Explicit server Retry-After=10s must never jitter below 10s (got $delay)"
+    }
+
+    # Unicode bidi control stripping in console output
+    $cleanCon = ConvertTo-LensConsoleText ("Safe" + [char]0x202E + "Spoof")
+    Assert-Equal $cleanCon 'SafeSpoof' 'Unicode RLO (U+202E) must be stripped from console output'
+}
+
+Test-Case 'Locale & filter hardening: Turkish tr-TR Convert-LegacyProperties, single-quoted/-equals filter rules, cpuArchitecture aliases & bare fail parity' {
+    $origCulture = [System.Threading.Thread]::CurrentThread.CurrentCulture
+    try {
+        [System.Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::GetCultureInfo('tr-TR')
+        $legacyPol = [ordered]@{
+            '@odata.type'          = '#microsoft.graph.windows10GeneralConfiguration'
+            id                     = 'pol-tr-1'
+            displayName            = 'Turkish Locale Policy'
+            roleScopeTagIds        = @('0')
+            deviceStatusOverview   = @{ id = 'ov1' }
+            isAssigned             = $true
+            passwordBlockSimple    = $true
+        }
+        $rows = @(Convert-LegacyProperties -Policy $legacyPol)
+        Assert-Equal $rows.Count 1 'Metadata properties with capital I (id, roleScopeTagIds, isAssigned) must not leak as settings under tr-TR'
+        Assert-Match ([string]$rows[0].Key) 'passwordBlockSimple'
+    }
+    finally {
+        [System.Threading.Thread]::CurrentThread.CurrentCulture = $origCulture
+    }
+
+    # Filter rule single quotes, -equals/-notEquals, cpuArchitecture alias normalization, and Windows path backslashes
+    $md = [pscustomobject]@{
+        manufacturer          = 'Contoso'
+        cpuArchitecture       = 'x86_64'
+        enrollmentProfileName = 'C:\Temp\Pilot'
+    }
+    Assert-Equal (Test-FilterRuleLocal -Rule "(device.manufacturer -equals 'Contoso') and (device.cpuArchitecture -eq 'AMD64')" -Md $md) $true 'Single quotes, -equals, and AMD64==x64 alias must evaluate true'
+    Assert-Equal (Test-FilterRuleLocal -Rule '(device.cpuArchitecture -in ["ARM64", "AMD64"]) and (device.enrollmentProfileName -eq "C:\Temp\Pilot")' -Md $md) $true 'Double-quoted backslashes and -in cpuArchitecture aliases must evaluate true'
+
+    # Bare "fail" parity with HTML reportedIssue (without matching "failover") and Add-EntryReported NotInDeviceReport reset
+    Assert-Equal ([bool](Test-LensReportedFailure 'detection: fail · remediation: skipped')) $true 'Remediation detection: fail must count as a reported failure'
+    Assert-Equal ([bool](Test-LensReportedFailure 'Cluster failover mode: enabled')) $false 'Benign word failover must not match failure check'
+    $entry = [pscustomobject]@{ Reported = 'Not in device report'; NotInDeviceReport = $true }
+    Add-EntryReported -Entry $entry -Text 'Succeeded' -Detail @()
+    Assert-Equal $entry.Reported 'Succeeded'
+    Assert-Equal ([bool]$entry.NotInDeviceReport) $false 'Add-EntryReported must clear NotInDeviceReport when attaching real device report status'
+}
+
+Test-Case 'Parity & redaction hardening: Hashtable redaction, app: conflict kind inference, duplicate policy name diff isolation, -IgnoreReported apps & New-LensMarkdown parity' {
+    Assert-Equal (ConvertTo-LensConflictKind -Kind '' -Key 'app:contoso-1') 'app' 'Empty Kind with app: Key must canonicalize to app'
+    Assert-Equal (ConvertTo-LensConflictKind -Kind 'defender-merge') 'additive-merge' 'Hyphenated defender-merge must canonicalize to additive-merge'
+    Assert-Equal (ConvertTo-LensNormalizedSettingDiffKey 'compliance:sub:id:scriptBody') 'body:scriptbody' 'Compliance scriptBody diff key must normalize to body:scriptbody'
+
+    # Raw Hashtable rows passed to Redact-LensSnapshotDevices & Hide-LensScriptBodies must mutate underlying dictionary keys and preserve legacy app: conflicts
+    $htDevice = @{
+        Device    = @{ DeviceName = 'HT-PC'; Scope = 'device' }
+        Policies  = @(
+            @{
+                PolicyId       = 'p-oma'
+                Name           = 'HT Secret Policy'
+                FamilyLabel    = 'Platform Script'
+                Reported       = 'Succeeded · output: PRIVATE_HT_OUTPUT_99'
+                ReportedDetail = @(@{ Label = 'Result message'; Value = 'PRIVATE_HT_RESULT_99' })
+                SettingStatus  = @(@{ Setting = 'wifiPassword'; Status = 'Error'; Detail = 'RAW_WIFI_DETAIL_99' })
+            }
+        )
+        Settings  = @(
+            @{ PolicyId = 'p-oma'; PolicyName = 'HT Secret Policy'; FamilyLabel = 'Template - Custom OMA-URI'; Key = 'oma:./vendor/secret'; Setting = 'Secret'; Value = 'RAW_HT_OMA_99'; IsSecret = $true }
+        )
+        Shadow    = @()
+        Conflicts = @(
+            @{ Key = 'app:app-ht-1'; Kind = ''; Setting = 'App intent'; Sources = @(@{ PolicyId = 'app:app-ht-1'; Policy = 'Required via Pilot'; Value = 'Required' }) }
+        )
+        Apps      = @()
+    }
+    Hide-LensScriptBodies -Devices @($htDevice)
+    $htJsonAfterHide = $htDevice | ConvertTo-Json -Depth 15
+    Assert-NotMatch $htJsonAfterHide 'PRIVATE_HT_OUTPUT_99|PRIVATE_HT_RESULT_99' 'Hide-LensScriptBodies must strip script output from Policies[].Reported and ReportedDetail'
+
+    $null = Redact-LensSnapshotDevices -Devices @($htDevice) -OmaSecretKeys @() -DecryptedOmaSettings @()
+    $htJsonAfterRedact = $htDevice | ConvertTo-Json -Depth 15
+    Assert-NotMatch $htJsonAfterRedact 'RAW_HT_OMA_99|RAW_WIFI_DETAIL_99' 'Redact-LensSnapshotDevices must overwrite Hashtable keys so ConvertTo-Json never leaks raw secrets'
+    Assert-Equal @($htDevice['Conflicts']).Count 1 'Legacy app: conflict with empty Kind must survive Redact-LensSnapshotDevices'
+    Assert-Equal ([string]$htDevice['Conflicts'][0]['Kind']) 'app'
+
+    # Duplicate policy name isolation & -IgnoreReported untargeted reported app exclusion in Get-LensStructuredDiff
+    $baseDev = [pscustomobject]@{
+        Device   = [pscustomobject]@{ DeviceName = 'PC (Live)'; Scope = 'device' }
+        Policies = @(
+            [pscustomobject]@{ PolicyId = 'pol-1'; Name = 'Shared Policy Name'; FamilyLabel = 'Settings Catalog'; Status = 'Applies'; SettingCount = 1 },
+            [pscustomobject]@{ PolicyId = 'pol-2'; Name = 'Shared Policy Name'; FamilyLabel = 'Settings Catalog'; Status = 'Applies'; SettingCount = 1 }
+        )
+        Settings = @(
+            [pscustomobject]@{ PolicyId = 'pol-1'; PolicyName = 'Shared Policy Name'; Key = 'k1'; Setting = 'S1'; Value = '1' },
+            [pscustomobject]@{ PolicyId = 'pol-2'; PolicyName = 'Shared Policy Name'; Key = 'k2'; Setting = 'S2'; Value = 'keep' }
+        )
+        Conflicts = @()
+        Apps     = @(
+            [pscustomobject]@{
+                AppId = 'untargeted-rep-app'; Name = 'Untargeted Reported App'; Status = 'NotTargeted'
+                Intents = @([pscustomobject]@{ Intent = 'required'; Status = 'NotTargeted'; Targets = @() })
+                Reported = [pscustomobject]@{ InstallState = 'NotInstalled'; Intent = 'notAvailable'; Version = ''; Mismatch = $false }
+            }
+        )
+    }
+    $simDev = [pscustomobject]@{
+        Device   = [pscustomobject]@{ DeviceName = 'PC (Simulated)'; Scope = 'device' }
+        Policies = @(
+            [pscustomobject]@{ PolicyId = 'pol-1'; Name = 'Shared Policy Name'; FamilyLabel = 'Settings Catalog'; Status = 'Applies'; SettingCount = 1 },
+            [pscustomobject]@{ PolicyId = 'pol-2'; Name = 'Shared Policy Name'; FamilyLabel = 'Settings Catalog'; Status = 'Applies'; SettingCount = 1 }
+        )
+        Settings = @(
+            [pscustomobject]@{ PolicyId = 'pol-1'; PolicyName = 'Shared Policy Name'; Key = 'k1'; Setting = 'S1'; Value = '2' },
+            [pscustomobject]@{ PolicyId = 'pol-2'; PolicyName = 'Shared Policy Name'; Key = 'k2'; Setting = 'S2'; Value = 'keep' }
+        )
+        Conflicts = @()
+        Apps     = @()
+    }
+    $diffRes = Get-LensStructuredDiff -BaselineDevice $baseDev -TargetDevice $simDev -IgnoreReported
+    Assert-Equal $diffRes.Summary.policies.changed 1 'Unchanged policy sharing Name with a changed policy must NOT be marked changed'
+    Assert-Equal ([string]$diffRes.Policies.changed[0].policyId) 'pol-1'
+    Assert-Equal $diffRes.Summary.apps.removed 0 '-IgnoreReported must ignore untargeted apps present only due to device-reported state'
+
+    # New-LensMarkdown: non-secret currentValue withholding + PolicyId CA keying
+    $mdInput = [pscustomobject]@{
+        schema = 9; tenantName = 'Contoso'
+        devices = @(
+            [pscustomobject]@{
+                Device = [pscustomobject]@{ DeviceName = 'PC-1'; Scope = 'device' }
+                Policies = @(
+                    [pscustomobject]@{
+                        PolicyId = 'p-gen'; Name = 'General Config'; FamilyLabel = 'Settings Catalog'; Status = 'Applies'; Reported = 'Error'
+                        SettingStatus = @([pscustomobject]@{ Setting = ' Benign Setting '; Status = 'Error'; Detail = '0x87D1FDE8 (currentValue: LEAK_CURVAL_88)' })
+                    }
+                )
+                Settings = @(); Shadow = @(); Conflicts = @(); Apps = @()
+                ConditionalAccess = @(
+                    [pscustomobject]@{ PolicyId = 'ca-id-1'; Name = 'Require MFA'; State = 'Enabled'; GrantControls = 'mfa (AND)'; Outcome = 'Satisfied'; Reason = 'Met' },
+                    [pscustomobject]@{ PolicyId = 'ca-id-2'; Name = 'Require MFA'; State = 'Report-only'; GrantControls = 'compliantDevice (AND)'; Outcome = 'Verify'; Reason = 'Check' }
+                )
+            }
+        )
+    }
+    $mdOut = (@(New-LensMarkdown -Data $mdInput -Mode 'Full' -Anonymous $false -MaxTokens 32000) -join "`n")
+    Assert-NotMatch $mdOut 'LEAK_CURVAL_88' 'New-LensMarkdown must withhold currentValue: on non-secret SettingStatus rows'
+    Assert-Match $mdOut 'currentValue:\s*\[withheld\]'
+    Assert-Equal ([regex]::Matches($mdOut, 'Conditional Access · Require MFA')).Count 2 'Both CA policies sharing a display name must be preserved via PolicyId key'
+}
+
+#endregion
+
 $passed = @($script:Results | Where-Object { $_.Passed }).Count
 $failed = @($script:Results | Where-Object { -not $_.Passed }).Count
 $totalMs = ($script:Results | Measure-Object -Property Ms -Sum).Sum

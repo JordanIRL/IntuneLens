@@ -464,7 +464,7 @@ param(
 
 Set-StrictMode -Off
 $ErrorActionPreference = 'Stop'
-$script:Version = '0.1.0-alpha'
+$script:Version = '1.0.0'
 $script:TemplateSchema = 9
 $script:CorpusCacheVersion = 31
 $script:StartTime = Get-Date
@@ -505,9 +505,9 @@ $script:PrivateTempDir = $null
 #region ---------- console helpers -----------------------------------------------------------------------
 
 function ConvertTo-LensConsoleText {
-    # Tenant text must not drive the terminal (escape sequences, carriage returns); CRLF becomes LF.
+    # Tenant text must not drive the terminal (escape sequences, carriage returns, bidi overrides); CRLF becomes LF.
     param([string]$Text)
-    return (($Text -replace "`r`n", "`n") -replace '[\x00-\x08\x0B-\x1F\x7F-\x9F]', '?')
+    return ((($Text -replace "`r`n", "`n") -replace '[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]', '') -replace '[\x00-\x08\x0B-\x1F\x7F-\x9F]', '?')
 }
 function Write-LensConsole {
     param([Parameter(Position = 0)]$Object, [System.ConsoleColor]$ForegroundColor)
@@ -1366,13 +1366,19 @@ function Get-LensRetryDelay {
             if ([datetimeoffset]::TryParse([string]$v, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$when)) { $seconds = ($when - [datetimeoffset]::UtcNow).TotalSeconds }
         }
     }
-    $base = if ($seconds -gt 0 -and -not [double]::IsInfinity($seconds) -and -not [double]::IsNaN($seconds)) {
+    $hasServerRetryAfter = ($seconds -gt 0 -and -not [double]::IsInfinity($seconds) -and -not [double]::IsNaN($seconds))
+    $base = if ($hasServerRetryAfter) {
         [math]::Min(45.0, $seconds)
     }
     else {
         [double][math]::Min(32, [math]::Pow(2, [math]::Min(5, [math]::Max(1, $Attempt))))
     }
-    $jitterFactor = 0.85 + ([System.Random]::Shared.NextDouble() * 0.30)
+    $jitterFactor = if ($hasServerRetryAfter) {
+        1.0 + ([System.Random]::Shared.NextDouble() * 0.15)
+    }
+    else {
+        0.85 + ([System.Random]::Shared.NextDouble() * 0.30)
+    }
     return [math]::Round([math]::Max(0.1, [math]::Min(45.0, $base * $jitterFactor)), 3)
 }
 
@@ -1389,7 +1395,7 @@ function Get-LensErrorRetryAfter {
         $raw = [string]$ErrorRecord.Exception.Message
         foreach ($t in @($details, $raw)) {
             if (-not $t) { continue }
-            if ($t -match '(?im)(?:^|[\s;,\{])Retry-After\s*[:=]\s*["'']?([^"''\r\n;\}]+)') {
+            if ($t -match '(?im)(?:^|[\s;,\{])Retry-After\s*[:=]\s*["'']?((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*[^"''\r\n;,}]+|[^"''\r\n;,}]+)') {
                 $val = $Matches[1].Trim()
                 if ($val) { return $val }
             }
@@ -2087,7 +2093,7 @@ function Invoke-LensBatch {
                 $answered = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
                 foreach ($r in @($res.Response['responses'])) {
                     $idx = -1
-                    if (-not ($r -is [System.Collections.IDictionary]) -or -not [int]::TryParse([string]$r['id'], [ref]$idx) -or $idx -lt 0 -or $idx -ge $chunk.Count) { continue }
+                    if (-not ($r -is [System.Collections.IDictionary]) -or -not [int]::TryParse([string]$r['id'], [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$idx) -or $idx -lt 0 -or $idx -ge $chunk.Count) { continue }
                     $url = $chunk[$idx]
                     [void]$answered.Add($url)
                     $status = [int]$r['status']
@@ -2371,18 +2377,27 @@ function ConvertFrom-ReportGrid {
     if ($null -eq $Response) { return @() }
 
     if ($Response -is [string]) {
-        $s = $Response.Trim()
+        $s = $Response.TrimStart([char]0xFEFF).Trim()
         if ($s.StartsWith('{') -or $s.StartsWith('[')) {
-            try { return ConvertFrom-ReportGrid -Response ($s | ConvertFrom-Json -AsHashtable) } catch { }
-            try { return ConvertFrom-ReportGrid -Response ($s | ConvertFrom-Json) } catch { return @() }
+            try { return ConvertFrom-ReportGrid -Response ($s | ConvertFrom-Json -AsHashtable -NoEnumerate) } catch { }
+            try { return ConvertFrom-ReportGrid -Response ($s | ConvertFrom-Json -NoEnumerate) } catch { return @() }
         }
         try {
-            $decoded = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($s))
+            $decoded = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($s)).TrimStart([char]0xFEFF)
             if ($decoded.TrimStart().StartsWith('{') -or $decoded.TrimStart().StartsWith('[')) {
                 return ConvertFrom-ReportGrid -Response $decoded
             }
         } catch { }
         return @()
+    }
+
+    if ($Response -is [System.Collections.IList]) {
+        $outArr = [List[object]]::new()
+        foreach ($item in @($Response)) {
+            if ($item -is [System.Collections.IDictionary]) { [void]$outArr.Add([pscustomobject]$item) }
+            elseif ($null -ne $item) { [void]$outArr.Add($item) }
+        }
+        return $outArr.ToArray()
     }
 
     $schema = Get-Prop $Response 'Schema'
@@ -2464,8 +2479,16 @@ function ConvertTo-GraphDateTime {
     # Culture-proof date for comparisons, from a DateTime or an ISO / invariant string. MaxValue when
     # unreadable, so unknown dates sort last.
     param($Value)
-    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
-    if ($Value -is [datetimeoffset]) { return $Value.UtcDateTime }
+    if ($Value -is [datetime]) {
+        if ($Value.Year -le 1) { return [datetime]::MaxValue }
+        if ($Value.Kind -eq [System.DateTimeKind]::Unspecified) { return [datetime]::SpecifyKind($Value, [System.DateTimeKind]::Utc) }
+        return $Value.ToUniversalTime()
+    }
+    if ($Value -is [datetimeoffset]) {
+        if ($Value.Year -le 1) { return [datetime]::MaxValue }
+        return $Value.UtcDateTime
+    }
+    if ([string]$Value -match '^0001-01-01(?:T|$)') { return [datetime]::MaxValue }
     $d = [datetime]::MaxValue
     $styles = [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal
     if ([string]$Value -and [datetime]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$d)) { return $d }
@@ -2700,12 +2723,14 @@ function Format-LensFriendlyStatus {
 
 function ConvertTo-LensConflictKind {
     # Canonicalizes engine and legacy snapshot conflict kinds to 'conflict' | 'app' | 'compliance-union' | 'additive-merge'.
-    param([AllowNull()][string]$Kind)
-    if ([string]::IsNullOrWhiteSpace($Kind)) { return 'conflict' }
-    switch ($Kind.Trim().ToLowerInvariant()) {
-        'compliance-union' { return 'compliance-union' }
+    param([AllowNull()][string]$Kind, [AllowNull()][string]$Key = '')
+    $k = ([string]$Kind -replace '-', '').Trim().ToLowerInvariant()
+    if (-not $k) {
+        if ([string]$Key -match '^(?i)app:') { return 'app' }
+        return 'conflict'
+    }
+    switch ($k) {
         'complianceunion'  { return 'compliance-union' }
-        'additive-merge'   { return 'additive-merge' }
         'additivemerge'    { return 'additive-merge' }
         'defendermerge'    { return 'additive-merge' }
         'app'              { return 'app' }
@@ -2714,8 +2739,8 @@ function ConvertTo-LensConflictKind {
 }
 
 function Test-LensInformationalConflictKind {
-    param([AllowNull()][string]$Kind)
-    $k = ConvertTo-LensConflictKind -Kind $Kind
+    param([AllowNull()][string]$Kind, [AllowNull()][string]$Key = '')
+    $k = ConvertTo-LensConflictKind -Kind $Kind -Key $Key
     return ($k -in @('compliance-union', 'additive-merge'))
 }
 
@@ -2763,7 +2788,8 @@ function Format-SettingValue {
     if ($Value -is [System.Collections.IDictionary] -or ($Value -is [System.Collections.IEnumerable] -and $Value -isnot [string])) {
         try {
             $clean = Remove-JsonNoise -Value $Value -FreeFormKeys:$FreeFormKeys
-            $j = $clean | ConvertTo-Json -Depth 100 -Compress
+            $j = ConvertTo-Json -InputObject $clean -Depth 100 -Compress
+            if ($null -eq $j) { return '' }
             return $j
         } catch { return [string]$Value }
     }
@@ -2846,7 +2872,7 @@ function ConvertTo-FriendlyName {
     $t = $t -creplace '([A-Z]+)([A-Z][a-z])', '$1 $2'
     $t = $t -replace '[_\.]+', ' '
     $t = ($t -replace '\s+', ' ').Trim()
-    if ($t.Length -gt 0) { $t = $t.Substring(0, 1).ToUpper() + $t.Substring(1) }
+    if ($t.Length -gt 0) { $t = $t.Substring(0, 1).ToUpperInvariant() + $t.Substring(1) }
     return $t
 }
 
@@ -3307,7 +3333,7 @@ function Test-SettingSupport {
         # Check exact skuNumber directly against $script:WindowsSkuCatalog first (covers LTSC, Multi-Session,
         # IoT Enterprise, Pro for Workstations, Pro Education, etc.) before falling back to skuFamily candidates.
         $skuNum = 0
-        if ([int]::TryParse([string](Get-Prop $ManagedDevice 'skuNumber'), [ref]$skuNum) -and $script:WindowsSkuCatalog.ContainsKey($skuNum)) {
+        if ([int]::TryParse([string](Get-Prop $ManagedDevice 'skuNumber'), [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$skuNum) -and $script:WindowsSkuCatalog.ContainsKey($skuNum)) {
             $skuInfo = $script:WindowsSkuCatalog[$skuNum]
             $matched = @($skuInfo.CatalogSkus | Where-Object { $skus -contains $_ }).Count
             if ($matched -eq 0) {
@@ -3347,7 +3373,7 @@ function Get-OsEditionCandidates {
     # (its N variants stay open).
     param($ManagedDevice)
     $n = 0
-    if ([int]::TryParse([string](Get-Prop $ManagedDevice 'skuNumber'), [ref]$n) -and $n -gt 0) {
+    if ([int]::TryParse([string](Get-Prop $ManagedDevice 'skuNumber'), [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$n) -and $n -gt 0) {
         if ($script:OsSkuEditions.ContainsKey($n)) { return [pscustomobject]@{ Editions = @($script:OsSkuEditions[$n]); Source = ("edition SKU {0}" -f $n) } }
         return [pscustomobject]@{ Editions = @(); Source = ("edition SKU {0}" -f $n) }   # LTSC, multi-session, IoT Enterprise ...
     }
@@ -3378,7 +3404,7 @@ function ConvertTo-VersionParts {
     $out = [long[]]::new($parts.Count)
     for ($i = 0; $i -lt $parts.Count; $i++) {
         $v = [long]0
-        if (-not [long]::TryParse($parts[$i], [ref]$v)) { return $null }
+        if (-not [long]::TryParse($parts[$i], [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$v)) { return $null }
         $out[$i] = $v
     }
     return , $out
@@ -3634,7 +3660,7 @@ function Resolve-LegacyCspBridge {
             }
             'int' {
                 $n = [long]0
-                if ([long]::TryParse($rawStr, [ref]$n)) { $xv = [string]$n }
+                if ([long]::TryParse($rawStr, [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { $xv = [string]$n }
                 else { return $null }
             }
             'hourInt' {
@@ -4524,7 +4550,7 @@ function Convert-LegacyProperties {
         'devicesettingstatesummaries', 'devicestatussummary', 'userstatussummary',
         'scriptcontent', 'filename', 'isassigned', 'deployedappcount', 'deploymentsummary', 'apps',
         'runsummary', 'devicerunstates', 'userrunstates', 'groupassignments'
-    ) + @($Skip | ForEach-Object { ([string]$_).ToLower() })
+    ) + @($Skip | ForEach-Object { ([string]$_).ToLowerInvariant() })
     $rows = [List[object]]::new()
     $cfgId = [string](Get-Prop $Policy 'id')   # needed to decrypt encrypted OMA-URI values
     $odataShort = ([string](Get-Prop $Policy '@odata.type')) -replace '#microsoft.graph.', ''
@@ -4544,7 +4570,7 @@ function Convert-LegacyProperties {
     foreach ($key in @($Policy.Keys)) {
         $k = [string]$key
         if ($k.StartsWith('@') -or $k.Contains('@odata')) { continue }
-        if ($metaProps -contains $k.ToLower()) { continue }
+        if ($metaProps -contains $k.ToLowerInvariant()) { continue }
         $v = $Policy[$key]
         if ($null -eq $v) { continue }
         if ($v -is [string] -and ($v -eq '' -or $v -match '^0001-01-01(?:T|$)')) { continue }
@@ -5063,12 +5089,12 @@ function Format-AssignmentOptions {
             if ($known -contains [string]$k) { continue }
             $v = Get-Prop $s $k
             if ($null -eq $v -or ($v -is [bool] -and -not $v) -or "$v" -eq '' -or ($v -is [System.Collections.IEnumerable] -and $v -isnot [string] -and @($v).Count -eq 0)) { continue }
-            if ($v -is [bool]) { [void]$parts.Add((ConvertTo-FriendlyName ([string]$k)).ToLower()) }
-            elseif ($v -is [System.Collections.IDictionary] -or ($v -is [System.Collections.IEnumerable] -and $v -isnot [string])) { [void]$parts.Add(("{0}: {1}" -f (ConvertTo-FriendlyName ([string]$k)).ToLower(), (Format-SettingValue $v))) }
+            if ($v -is [bool]) { [void]$parts.Add((ConvertTo-FriendlyName ([string]$k)).ToLowerInvariant()) }
+            elseif ($v -is [System.Collections.IDictionary] -or ($v -is [System.Collections.IEnumerable] -and $v -isnot [string])) { [void]$parts.Add(("{0}: {1}" -f (ConvertTo-FriendlyName ([string]$k)).ToLowerInvariant(), (Format-SettingValue $v))) }
             else {
                 $vs = [string]$v
                 if ($script:PolicyNameById -and $script:PolicyNameById[$vs]) { $vs = "'{0}'" -f $script:PolicyNameById[$vs] }
-                [void]$parts.Add(("{0}: {1}" -f (ConvertTo-FriendlyName ([string]$k)).ToLower(), $vs))
+                [void]$parts.Add(("{0}: {1}" -f (ConvertTo-FriendlyName ([string]$k)).ToLowerInvariant(), $vs))
             }
         }
     }
@@ -8758,12 +8784,19 @@ function ConvertTo-FilterTokens {
     while ($i -lt $n) {
         $c = $Rule[$i]
         if ([char]::IsWhiteSpace($c)) { $i++; continue }
-        if ($c -eq '"') {
+        if ($c -eq '"' -or $c -eq "'") {
+            $q = $c
             $sb = New-Object System.Text.StringBuilder
             $i++
-            while ($i -lt $n -and $Rule[$i] -ne '"') {
-                if ($Rule[$i] -eq '\' -and $i + 1 -lt $n) { [void]$sb.Append($Rule[$i + 1]); $i += 2 }
-                else { [void]$sb.Append($Rule[$i]); $i++ }
+            while ($i -lt $n) {
+                if ($q -eq "'" -and $Rule[$i] -eq "'" -and $i + 1 -lt $n -and $Rule[$i + 1] -eq "'") {
+                    [void]$sb.Append("'"); $i += 2; continue
+                }
+                if ($Rule[$i] -eq $q) { break }
+                if ($Rule[$i] -eq '\' -and $i + 1 -lt $n -and ($Rule[$i + 1] -eq $q -or $Rule[$i + 1] -eq '\')) {
+                    [void]$sb.Append($Rule[$i + 1]); $i += 2; continue
+                }
+                [void]$sb.Append($Rule[$i]); $i++
             }
             if ($i -ge $n) { throw 'unterminated string' }
             $i++
@@ -8772,13 +8805,15 @@ function ConvertTo-FilterTokens {
         }
         if ('()[],'.Contains($c)) { [void]$tokens.Add(@{ T = [string]$c; V = [string]$c }); $i++; continue }
         $j = $i
-        while ($j -lt $n -and -not [char]::IsWhiteSpace($Rule[$j]) -and -not '()[],"'.Contains($Rule[$j])) { $j++ }
+        while ($j -lt $n -and -not [char]::IsWhiteSpace($Rule[$j]) -and -not '()[],"'''.Contains($Rule[$j])) { $j++ }
         $w = $Rule.Substring($i, $j - $i); $i = $j
         $wl = $w.ToLowerInvariant()
         # every operator works with or without the dash ('-eq' | 'eq'), boolean ones included
         $opNames = @('eq', 'ne', 'in', 'notin', 'startswith', 'notstartswith',
                      'endswith', 'notendswith', 'contains', 'notcontains', 'gt', 'ge', 'lt', 'le')
         $bare = $wl.TrimStart('-')
+        if ($bare -eq 'equals') { $bare = 'eq' }
+        elseif ($bare -eq 'notequals') { $bare = 'ne' }
         if ($bare -in @('and', 'or', 'not')) { [void]$tokens.Add(@{ T = 'kw'; V = $bare }) }
         elseif ($bare -in $opNames) { [void]$tokens.Add(@{ T = 'op'; V = ('-' + $bare) }) }
         elseif ($wl.StartsWith('-')) { [void]$tokens.Add(@{ T = 'op'; V = $wl }) }
@@ -8821,7 +8856,7 @@ function Get-FilterDeviceValue {
             # rules name SKUs (Enterprise, Professional, ProfessionalN ...), which map to skuNumber via canonical table
             $n = Get-Prop $Md 'skuNumber'
             $ni = 0
-            if ($null -ne $n -and [int]::TryParse([string]$n, [ref]$ni) -and $script:WinSkuNames.ContainsKey($ni)) {
+            if ($null -ne $n -and [int]::TryParse([string]$n, [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$ni) -and $script:WinSkuNames.ContainsKey($ni)) {
                 return [string]$script:WinSkuNames[$ni]
             }
             $fam = [string](Get-Prop $Md 'skuFamily')
@@ -8831,7 +8866,7 @@ function Get-FilterDeviceValue {
         'operatingsystemedition' {
             $n = Get-Prop $Md 'skuNumber'
             $ni = 0
-            if ($null -ne $n -and [int]::TryParse([string]$n, [ref]$ni) -and $script:WindowsSkuCatalog.ContainsKey($ni)) {
+            if ($null -ne $n -and [int]::TryParse([string]$n, [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$ni) -and $script:WindowsSkuCatalog.ContainsKey($ni)) {
                 return [string]$script:WindowsSkuCatalog[$ni].Label
             }
             $fam = [string](Get-Prop $Md 'skuFamily')
@@ -8911,11 +8946,23 @@ function Compare-FilterValue {
             default                      { return $s }
         }
     }
+    $normArch = {
+        param($x)
+        $s = ([string]$x).Trim().ToLowerInvariant()
+        switch -Regex ($s) {
+            '^(amd64|x64|x86_64)$' { return 'x64' }
+            '^(x86|i386)$'         { return 'x86' }
+            '^(arm64|aarch64)$'    { return 'arm64' }
+            default                { return $s }
+        }
+    }
     $wsInsensitive = ($Prop -eq 'devicetrusttype')
+    $isArch = ($Prop -eq 'cpuarchitecture')
 
     switch ($Op) {
         '-eq'            {
             if ($wsInsensitive) { return ((& $normTrust $Left) -eq (& $normTrust $Right)) }
+            if ($isArch) { return ((& $normArch $Left) -eq (& $normArch $Right)) }
             return $l -eq ([string]$Right).Trim().ToLowerInvariant()
         }
         '-ne'            {
@@ -8932,6 +8979,7 @@ function Compare-FilterValue {
         '-in'            {
             foreach ($r in @($Right)) {
                 if ($wsInsensitive) { if ((& $normTrust $Left) -eq (& $normTrust $r)) { return $true } }
+                elseif ($isArch) { if ((& $normArch $Left) -eq (& $normArch $r)) { return $true } }
                 elseif ($l -eq ([string]$r).Trim().ToLowerInvariant()) { return $true }
             }
             return $false
@@ -10064,7 +10112,7 @@ function Get-LensStatusForReview([string]$Text) {
 }
 
 function Test-LensReportedFailure([string]$Text) {
-    return $Text -and (Get-LensStatusForReview $Text) -match '\b(?:errors?|failed|failures?|(?:non|not)[\s-]*compliant)\b'
+    return $Text -and (Get-LensStatusForReview $Text) -match '\b(?:errors?|fail(?:ed|ures?)?|(?:non|not)[\s-]*compliant)\b'
 }
 
 function Get-ReportedStatusRank {
@@ -10172,7 +10220,7 @@ function Get-ReportedPolicyStatus {
         else {
             $statusTxt = Format-LensReportedStatus $statusTxt
         }
-        $key = $polId.ToLower()
+        $key = $polId.ToLowerInvariant()
         $rank = Get-ReportedStatusRank $statusRaw
         $who = [string](Get-Prop $r 'UPN')
         if (-not $map.ContainsKey($key)) {
@@ -10229,7 +10277,7 @@ function Get-ReportedComplianceStatus {
                 $pid0 = [string](Get-Prop $r 'PolicyId')
                 if (-not $pid0) { continue }
                 # one row per user: keep the status that most needs attention
-                $k = $pid0.ToLower()
+                $k = $pid0.ToLowerInvariant()
                 $rank = Get-ReportedStatusRank (Get-Prop $r 'PolicyStatus')
                 if (-not $map.ContainsKey($k) -or $rank -lt $rankOf[$k]) {
                     $map[$k] = (& $fmt (Get-Prop $r 'PolicyStatus') (Get-Prop $r 'PolicyStatus_loc'))
@@ -10258,7 +10306,7 @@ function Get-ReportedComplianceStatus {
                     $rankOf[$polGuid] = $rank
                 }
                 if ($s['displayName']) {
-                    $nk = 'name:' + ([string]$s['displayName']).Trim().ToLower()
+                    $nk = 'name:' + ([string]$s['displayName']).Trim().ToLowerInvariant()
                     if (-not $map.ContainsKey($nk) -or $rank -lt $rankOf[$nk]) {
                         $map[$nk] = $stateTxt
                         $rankOf[$nk] = $rank
@@ -10282,12 +10330,12 @@ function Get-ReportedRemediationStatus {
             if ($when.Length -ge 16) { $when = $when.Substring(0, 16) -replace 'T', ' ' }
             $txt = ("detection: {0} · remediation: {1}{2}" -f $s['detectionState'], $s['remediationState'], $(if ($when) { " ($when)" } else { '' }))
             $out = [string]$s['preRemediationDetectionScriptOutput']
-            if ($out) {
+            if ($out -and -not [bool]$script:ExcludeScriptBodies) {
                 $out = Protect-LensCommandLine -Text (Protect-LensScriptBody -Text $out)
                 if ($out.Length -gt 160) { $out = $out.Substring(0, 160) + '...' }
                 $txt += " · output: $out"
             }
-            $map[$pid0.ToLower()] = Format-LensReportedStatus $txt
+            $map[$pid0.ToLowerInvariant()] = Format-LensReportedStatus $txt
         }
     } catch { Add-RunLog -Level warn -Source 'Reported' -Message ("Remediation states unavailable for device {0}: {1}" -f $IntuneDeviceId, (Format-LensError $_)) }
     return $map
@@ -10389,7 +10437,7 @@ function Get-ReportedAppStates {
     foreach ($a in (ConvertTo-LensList $entry['mobileAppList'])) {
         $aid = [string]$a['applicationId']
         if (-not $aid) { continue }
-        $map[$aid.ToLower()] = [pscustomobject]@{
+        $map[$aid.ToLowerInvariant()] = [pscustomobject]@{
             Intent       = [string]$a['mobileAppIntent']
             InstallState = [string]$a['installState']
             Name         = [string]$a['displayName']
@@ -10477,7 +10525,10 @@ function Add-EntryReported {
     if ($Text) {
         $fmtText = Format-LensReportedStatus $Text
         $cur = [string]$Entry.Reported
-        if ($cur -ieq 'not in device report') { $cur = '' }   # the text below is what the device reported
+        if ($cur -ieq 'not in device report') {
+            $cur = ''   # the text below is what the device reported
+            if ($Entry.PSObject.Properties['NotInDeviceReport']) { $Entry.NotInDeviceReport = $false }
+        }
         $Entry.Reported = $(if ($cur) { "{0} · {1}" -f $cur, $fmtText } else { $fmtText })
     }
     $rows = @(@($Detail) | Where-Object { $_ })
@@ -10631,11 +10682,12 @@ function Get-ReportedScriptRun {
     if ($errDesc) { $errDesc = Protect-LensCommandLine -Text (Protect-LensScriptBody -Text $errDesc) }
     $bits = @($(if ($when) { "$state ($when)" } else { $state }))
     if ($err) { $bits += ("error {0}{1}" -f $err, $(if ($errDesc) { ': ' + (Limit-LensText $errDesc 160) } else { '' })) }
-    if ($msg) { $bits += ("{0}: {1}" -f $(if ($CustomAttribute) { 'value' } else { 'output' }), (Limit-LensText $msg 160)) }
+    if ($msg -and -not [bool]$script:ExcludeScriptBodies) { $bits += ("{0}: {1}" -f $(if ($CustomAttribute) { 'value' } else { 'output' }), (Limit-LensText $msg 160)) }
+    $detailMsg = if (-not $msg) { '' } elseif ([bool]$script:ExcludeScriptBodies) { '[Script output excluded by -ExcludeScriptBodies]' } else { Limit-LensText $msg 2000 }
     $detail = @(
         New-DetailRow 'Run state' $state
         New-DetailRow 'Last state update' $when
-        New-DetailRow $(if ($CustomAttribute) { 'Reported value' } else { 'Result message' }) (Limit-LensText $msg 2000)
+        New-DetailRow $(if ($CustomAttribute) { 'Reported value' } else { 'Result message' }) $detailMsg
         New-DetailRow 'Error code' $err
         New-DetailRow 'Error description' (Limit-LensText $errDesc 2000)
     )
@@ -13106,7 +13158,7 @@ function Resolve-DeviceResultant {
         $known = [HashSet[string]]::new()
         $reportFamilies = @('catalog', 'legacy', 'admx', 'intent')
         foreach ($pr in $policyResults) {
-            $k = ([string]$pr.PolicyId).ToLower()
+            $k = ([string]$pr.PolicyId).ToLowerInvariant()
             [void]$known.Add($k)
             if ($reported.ContainsKey($k)) {
                 $rep = $reported[$k]
@@ -13159,15 +13211,15 @@ function Resolve-DeviceResultant {
         Write-LensProgress -Id 5 -Activity ("Evaluating {0}" -f $mdName) -Status 'Reading reported compliance status' -Force
         $comp = Get-ReportedComplianceStatus -IntuneDeviceId $mdId
         foreach ($pr in @($policyResults | Where-Object { $_.Family -eq 'compliance' -and $_.PolicyId -ne 'builtin:default-compliance' })) {
-            $k = ([string]$pr.PolicyId).ToLower()
+            $k = ([string]$pr.PolicyId).ToLowerInvariant()
             if ($comp.ContainsKey($k)) { $pr.Reported = $comp[$k] }
-            elseif ($comp.ContainsKey('name:' + ([string]$pr.Name).ToLower())) { $pr.Reported = $comp['name:' + ([string]$pr.Name).ToLower()] }
+            elseif ($comp.ContainsKey('name:' + ([string]$pr.Name).ToLowerInvariant())) { $pr.Reported = $comp['name:' + ([string]$pr.Name).ToLowerInvariant()] }
         }
         if (@($policyResults | Where-Object { $_.Family -eq 'remediation' }).Count) {
             Write-LensProgress -Id 5 -Activity ("Evaluating {0}" -f $mdName) -Status 'Reading remediation states' -Force
             $rem = Get-ReportedRemediationStatus -IntuneDeviceId $mdId
             foreach ($pr in @($policyResults | Where-Object { $_.Family -eq 'remediation' })) {
-                $k = ([string]$pr.PolicyId).ToLower()
+                $k = ([string]$pr.PolicyId).ToLowerInvariant()
                 if ($rem.ContainsKey($k)) { $pr.Reported = $rem[$k] }
             }
         }
@@ -13220,7 +13272,7 @@ function Resolve-DeviceResultant {
         $nA = 0
         $appList = @($Corpus.apps)
         $corpusAppById = @{}
-        foreach ($ca in $appList) { $corpusAppById[([string]$ca.Id).ToLower()] = $ca }
+        foreach ($ca in $appList) { $corpusAppById[([string]$ca.Id).ToLowerInvariant()] = $ca }
         foreach ($a in $appList) {
             $nA++
             if (@($a.Assignments).Count -eq 0 -and -not $a.AssignmentsUnreadable) { continue }
@@ -13229,7 +13281,7 @@ function Resolve-DeviceResultant {
             Write-LensProgress -Id 5 -Activity ("Resolving apps for {0}" -f $mdName) -Done $nA -Total $appList.Count -Item $a.Name
             $r = Get-AppApplicability -App $a -Ctx $ctx
             $touched = ($r.Status -ne 'NotTargeted') -or @($r.Intents | Where-Object { $_.Status -ne 'NotTargeted' }).Count -gt 0
-            $rep = $appStates[([string]$a.Id).ToLower()]
+            $rep = $appStates[([string]$a.Id).ToLowerInvariant()]
             if (-not $touched -and -not $rep) { continue }
             if ($coMgmt.IsCoManaged -and $coMgmt.ConfigMgrWorkloads.Count -gt 0 -and $r.Status -eq 'Applies') {
                 $appOdata = [string](Get-Prop $a 'OdataType')
@@ -13280,7 +13332,7 @@ function Resolve-DeviceResultant {
         # Transitive 'Supersedes' (replace) chains and transitive 'Depends on' (autoInstall) dependencies:
         # evaluate supersedence FIRST so replaced/uninstalled apps do not pull in their dependencies as Required.
         $byAppId = @{}
-        foreach ($ae in $appResults.ToArray()) { $byAppId[([string]$ae.AppId).ToLower()] = $ae }
+        foreach ($ae in $appResults.ToArray()) { $byAppId[([string]$ae.AppId).ToLowerInvariant()] = $ae }
 
         # 1) Transitive Supersedes (replace) chain
         $supQueue = [Queue[object]]::new()
@@ -13294,7 +13346,7 @@ function Resolve-DeviceResultant {
             foreach ($rel in @($cur.Relationships | Where-Object { $_ -and $_.Relation -eq 'Supersedes' -and $_.Type -eq 'replace' })) {
                 $tid = [string]$rel.TargetId
                 if (-not $tid) { continue }
-                $tkLower = $tid.ToLower()
+                $tkLower = $tid.ToLowerInvariant()
                 $knownOld = $corpusAppById[$tkLower]
                 if ($ScopeTagFilter -and $knownOld -and -not (Test-ScopeTagMatch -ScopeTagIds $knownOld.ScopeTags -Filter $ScopeTagFilter)) { continue }
                 [void]$supersededIds.Add($tid)
@@ -13338,7 +13390,7 @@ function Resolve-DeviceResultant {
             foreach ($rel in @($sup.Relationships | Where-Object { $_ -and $_.Relation -eq 'Supersedes' -and $_.Type -eq 'update' })) {
                 $tid = [string]$rel.TargetId
                 if (-not $tid) { continue }
-                $old = $byAppId[$tid.ToLower()]
+                $old = $byAppId[$tid.ToLowerInvariant()]
                 if ($null -eq $old -or $supersededIds.Contains($tid)) { continue }
                 $updNote = ("Updated by '{0}' (update supersedence: Intune updates this app in-place to the newer version)." -f $sup.Name)
                 if ([string]$old.Resolution -notlike "*Updated by '$($sup.Name)'*") {
@@ -13359,7 +13411,7 @@ function Resolve-DeviceResultant {
             foreach ($rel in @($cur.Relationships | Where-Object { $_ -and $_.Relation -eq 'Depends on' -and $_.Type -eq 'autoInstall' })) {
                 $tid = [string]$rel.TargetId
                 if (-not $tid -or $supersededIds.Contains($tid)) { continue }
-                $tkLower = $tid.ToLower()
+                $tkLower = $tid.ToLowerInvariant()
                 $knownDep = $corpusAppById[$tkLower]
                 if ($ScopeTagFilter -and $knownDep -and -not (Test-ScopeTagMatch -ScopeTagIds $knownDep.ScopeTags -Filter $ScopeTagFilter)) { continue }
                 $why = ("Auto-installed dependency: '{0}' depends on this app (autoInstall) and is Required here, so Intune installs it first even if not directly assigned." -f $cur.Name)
@@ -13441,7 +13493,7 @@ function Resolve-DeviceResultant {
 
     $applied = @($policyResults | Where-Object { $_.Status -eq 'Applies' })
     $appsOn = @($appResults | Where-Object { $_.Status -eq 'Applies' })
-    $hardConflicts = @($conflicts | Where-Object { -not (Test-LensInformationalConflictKind ([string]$_.Kind)) }).Count
+    $hardConflicts = @($conflicts | Where-Object { -not (Test-LensInformationalConflictKind -Kind ([string]$_.Kind) -Key ([string]$_.Key)) }).Count
     Write-Good ("{0}: {1} policies apply, {2} settings, {3} conflicts, {4} excluded/filtered, {5} apps targeted" -f `
         $mdName, $applied.Count, $settingRows.Count, $hardConflicts, `
         @($policyResults | Where-Object { $_.Status -in @('Excluded', 'FilteredOut') }).Count, $appsOn.Count)
@@ -13831,15 +13883,25 @@ function Expand-LensCompressedRows {
             }
             if ($def.Count -ge 6 -and $null -ne $def[5]) { $o['Requires'] = [string]$def[5] }
             if ($extra -is [System.Collections.IDictionary]) {
-                foreach ($ek in $extra.Keys) { $o[[string]$ek] = $extra[$ek] }
+                foreach ($ek in $extra.Keys) {
+                    $ekStr = [string]$ek
+                    if ($ekStr -ieq 'Key' -or $ekStr -ieq 'PolicyId') { continue }
+                    $o[$ekStr] = $extra[$ek]
+                }
             }
             elseif ($extra -is [pscustomobject]) {
-                foreach ($ep in $extra.PSObject.Properties) { $o[$ep.Name] = $ep.Value }
+                foreach ($ep in $extra.PSObject.Properties) {
+                    if ($ep.Name -ieq 'Key' -or $ep.Name -ieq 'PolicyId') { continue }
+                    $o[$ep.Name] = $ep.Value
+                }
             }
             if ($o.Contains('Status')) { [void]$o.Remove('Conflict') }
             [void]$out.Add([pscustomobject]$o)
         }
-        elseif ($row -is [pscustomobject] -or $row -is [System.Collections.IDictionary]) {
+        elseif ($row -is [System.Collections.IDictionary]) {
+            [void]$out.Add([pscustomobject]$row)
+        }
+        elseif ($row -is [pscustomobject]) {
             [void]$out.Add($row)
         }
         else { throw 'Invalid setting row. Expected a setting object or a compressed row.' }
@@ -13949,6 +14011,23 @@ function Get-ScopedOmaSecretMetadata {
     }
 }
 
+function Set-LensObjectProperty {
+    param($Object, [string]$Name, $Value, [switch]$OnlyIfPresent)
+    if ($null -eq $Object) { return }
+    if ($Object -is [System.Collections.IDictionary]) {
+        $existingKey = $null
+        foreach ($k in @($Object.Keys)) {
+            if ([string]$k -ieq $Name) { $existingKey = $k; break }
+        }
+        if ($null -ne $existingKey) { $Object[$existingKey] = $Value }
+        elseif (-not $OnlyIfPresent) { $Object[$Name] = $Value }
+        return
+    }
+    $prop = $Object.PSObject.Properties[$Name]
+    if ($prop) { $prop.Value = $Value }
+    elseif (-not $OnlyIfPresent) { $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force }
+}
+
 function Hide-LensScriptBodies {
     # Work on expanded report rows before computing any diffs. The same script can also
     # appear in a conflict under a cross-policy key or in a shadow assignment.
@@ -13957,48 +14036,82 @@ function Hide-LensScriptBodies {
     foreach ($d in $Devices) {
         $sources = @{}
         foreach ($part in 'Settings', 'Shadow') {
-            foreach ($row in $d.$part) {
-                if ($row.Category -ne 'Script body' -and $row.Key -notmatch $script:ScriptBodyKeyPattern) { continue }
-                $stub = [string]$row.Value
+            foreach ($row in @(Get-PropList $d $part)) {
+                if ($null -eq $row) { continue }
+                $rowCat = [string](Get-Prop $row 'Category')
+                $rowKey = [string](Get-Prop $row 'Key')
+                if ($rowCat -ne 'Script body' -and $rowKey -notmatch $script:ScriptBodyKeyPattern) { continue }
+                $stub = [string](Get-Prop $row 'Value')
                 if ($stub -notmatch $stubPattern) {
-                    $name = [string]$row.Setting
+                    $name = [string](Get-Prop $row 'Setting')
                     if ($name -match '^(?:Script content|Custom compliance: discovery script content) \((.+)\)$') { $name = $Matches[1] }
                     $stub = Format-LensScriptStub -Content $stub -FileName $name
-                    $row.Value = $stub
+                    Set-LensObjectProperty -Object $row -Name 'Value' -Value $stub
                 }
-                if ($row.PSObject.Properties['CompareValue']) { $row.CompareValue = $stub }
-                foreach ($key in @($row.Key) + @($row.ConflictKeys)) {
-                    if ($key) { $sources["$($row.PolicyId)|$key"] = $stub }
-                }
-            }
-        }
-        foreach ($conflict in $d.Conflicts) {
-            foreach ($source in $conflict.Sources) {
-                $stub = $sources["$($source.PolicyId)|$($conflict.Key)"]
-                if ($stub) { $source.Value = $stub }
-                elseif ($conflict.Key -match $script:ScriptBodyKeyPattern -and $source.Value -notmatch $stubPattern) {
-                    $source.Value = Format-LensScriptStub -Content $source.Value
+                Set-LensObjectProperty -Object $row -Name 'CompareValue' -Value $stub -OnlyIfPresent
+                $rowPid = [string](Get-Prop $row 'PolicyId')
+                foreach ($key in @($rowKey) + @(Get-PropList $row 'ConflictKeys')) {
+                    if ($key) { $sources["$rowPid|$key"] = $stub }
                 }
             }
         }
-        foreach ($app in $d.Apps) {
+        foreach ($p in @(Get-PropList $d 'Policies')) {
+            if ($null -eq $p) { continue }
+            $repTxt = [string](Get-Prop $p 'Reported')
+            if ($repTxt -and $repTxt -match '(?s)\s*·\s*(?:output|value)\s*:') {
+                $cleanRep = Get-LensReportedSummary $repTxt
+                if ($cleanRep -cne $repTxt) { Set-LensObjectProperty -Object $p -Name 'Reported' -Value $cleanRep }
+            }
+            foreach ($rd in @(Get-PropList $p 'ReportedDetail')) {
+                if ($null -eq $rd) { continue }
+                $rdLbl = [string](Get-Prop $rd 'Label')
+                $rdVal = [string](Get-Prop $rd 'Value')
+                if ($rdVal -and $rdLbl -in @('Result message', 'Reported value') -and $rdVal -ne '[Script output excluded by -ExcludeScriptBodies]') {
+                    Set-LensObjectProperty -Object $rd -Name 'Value' -Value '[Script output excluded by -ExcludeScriptBodies]'
+                }
+            }
+        }
+        foreach ($conflict in @(Get-PropList $d 'Conflicts')) {
+            if ($null -eq $conflict) { continue }
+            $confKey = [string](Get-Prop $conflict 'Key')
+            foreach ($source in @(Get-PropList $conflict 'Sources')) {
+                if ($null -eq $source) { continue }
+                $srcPid = [string](Get-Prop $source 'PolicyId')
+                $srcVal = [string](Get-Prop $source 'Value')
+                $stub = $sources["$srcPid|$confKey"]
+                if ($stub) { Set-LensObjectProperty -Object $source -Name 'Value' -Value $stub }
+                elseif ($confKey -match $script:ScriptBodyKeyPattern -and $srcVal -notmatch $stubPattern) {
+                    Set-LensObjectProperty -Object $source -Name 'Value' -Value (Format-LensScriptStub -Content $srcVal)
+                }
+            }
+        }
+        foreach ($app in @(Get-PropList $d 'Apps')) {
+            if ($null -eq $app) { continue }
             # App info objects can be shared with the interactive cache. Copy changed
             # rows so toggling exclusion off can restore the original view.
-            $info = @($app.Info)
+            $info = @(Get-PropList $app 'Info')
             $changed = $false
             for ($i = 0; $i -lt $info.Count; $i++) {
                 $item = $info[$i]
-                $isBody = $item.Label -in 'Install script (PowerShell)', 'Uninstall script (PowerShell)'
+                if ($null -eq $item) { continue }
+                $itemLabel = [string](Get-Prop $item 'Label')
+                $itemVal = [string](Get-Prop $item 'Value')
+                $isBody = $itemLabel -in 'Install script (PowerShell)', 'Uninstall script (PowerShell)'
                 # Saved rules are joined with newlines, also valid inside a script.
                 # Do not try to guess where the next rule begins.
-                $isRule = $item.Label -in 'Detection rules', 'Requirement rules' -and
-                          $item.Value -match 'PowerShell script|scriptContent'
-                if ((!$isBody -and !$isRule) -or $item.Value -match $stubPattern) { continue }
-                $info[$i] = $item.PSObject.Copy()
-                $info[$i].Value = Format-LensScriptStub -Content $item.Value -FileName $item.Label
+                $isRule = $itemLabel -in 'Detection rules', 'Requirement rules' -and
+                          $itemVal -match 'PowerShell script|scriptContent'
+                if ((!$isBody -and !$isRule) -or $itemVal -match $stubPattern) { continue }
+                $copyItem = $(if ($item -is [System.Collections.IDictionary]) {
+                    $ht = [ordered]@{}
+                    foreach ($ik in $item.Keys) { $ht[$ik] = $item[$ik] }
+                    [pscustomobject]$ht
+                } else { $item.PSObject.Copy() })
+                Set-LensObjectProperty -Object $copyItem -Name 'Value' -Value (Format-LensScriptStub -Content $itemVal -FileName $itemLabel)
+                $info[$i] = $copyItem
                 $changed = $true
             }
-            if ($changed) { $app.Info = $info }
+            if ($changed) { Set-LensObjectProperty -Object $app -Name 'Info' -Value $info }
         }
     }
 }
@@ -14040,7 +14153,7 @@ function Redact-LensSnapshotDevices {
                     }
                 }
                 if (-not $isSecretRow -and ($k0.StartsWith('oma:', [System.StringComparison]::OrdinalIgnoreCase) -or $famLbl -like '*OMA-URI*')) {
-                    if ($vStr -eq $script:OmaCachePlaceholder -or $vStr -match '^\((?:secret|encrypted)\b' -or ($s.PSObject.Properties['IsSecret'] -and $s.IsSecret)) {
+                    if ($vStr -eq $script:OmaCachePlaceholder -or $vStr -match '^\((?:secret|encrypted)\b' -or [bool](Get-Prop $s 'IsSecret')) {
                         $isSecretRow = $true
                     }
                 }
@@ -14048,9 +14161,9 @@ function Redact-LensSnapshotDevices {
                 if ($isSecretRow) {
                     $scrubbedAny = $true
                     if ($pid0 -and $k0) { [void]$keyLookup.Add($pk) }
-                    $s | Add-Member -NotePropertyName Value -NotePropertyValue $script:OmaRedactedPlaceholder -Force
-                    if ($s.PSObject.Properties['CompareValue']) { $s.CompareValue = $script:OmaRedactedPlaceholder }
-                    if ($s.PSObject.Properties['Conflict']) { $s.Conflict = '' }
+                    Set-LensObjectProperty -Object $s -Name 'Value' -Value $script:OmaRedactedPlaceholder
+                    Set-LensObjectProperty -Object $s -Name 'CompareValue' -Value $script:OmaRedactedPlaceholder -OnlyIfPresent
+                    Set-LensObjectProperty -Object $s -Name 'Conflict' -Value '' -OnlyIfPresent
                     if ($pid0) {
                         [void]$secretPolIds.Add($pid0)
                         if ($k0) { [void]$scrubbedPolConflictKeys.Add(("{0}|{1}" -f $pid0, $k0)) }
@@ -14063,8 +14176,8 @@ function Redact-LensSnapshotDevices {
                     $cleanScript = Protect-LensScriptBody -Text $vStr
                     if ($cleanScript -cne $vStr) {
                         $scrubbedAny = $true
-                        $s | Add-Member -NotePropertyName Value -NotePropertyValue $cleanScript -Force
-                        if ($s.PSObject.Properties['CompareValue']) { $s.CompareValue = $cleanScript }
+                        Set-LensObjectProperty -Object $s -Name 'Value' -Value $cleanScript
+                        Set-LensObjectProperty -Object $s -Name 'CompareValue' -Value $cleanScript -OnlyIfPresent
                         if ($pid0) {
                             foreach ($ck in @(@($k0) + @(Get-PropList $s 'ConflictKeys') | Where-Object { $_ })) {
                                 $scrubbedScriptValues[("{0}|{1}" -f $pid0, $ck)] = $cleanScript
@@ -14086,9 +14199,9 @@ function Redact-LensSnapshotDevices {
                 $det = [string](Get-Prop $ss 'Detail')
                 if (-not $det) { continue }
                 $ssSetting = [string](Get-Prop $ss 'Setting')
-                $isSecretStatus = $isOmaOrSecretPol -or (Test-LensSecretName $ssSetting) -or ($ssSetting -match '(?i)oma.?uri')
-                $cleanDet = if ($det -match '(?is)current\s*value:') {
-                    [regex]::Replace($det, '(?is)(current\s*value:\s*).+$', ('$1' + $script:OmaRedactedPlaceholder))
+                $isSecretStatus = $isOmaOrSecretPol -or [bool](Get-Prop $ss 'IsSecret') -or (Test-LensSecretName $ssSetting) -or ($ssSetting -match '(?i)oma.?uri')
+                $cleanDet = if ($det -match '(?is)current\s*value\s*:') {
+                    [regex]::Replace($det, '(?is)(current\s*value\s*:\s*).+$', ('$1' + $script:OmaRedactedPlaceholder))
                 }
                 elseif ($isSecretStatus) {
                     $script:OmaRedactedPlaceholder
@@ -14097,7 +14210,7 @@ function Redact-LensSnapshotDevices {
                     $det
                 }
                 $cleanDet = Protect-LensCommandLine -Text (Protect-LensScriptBody -Text $cleanDet)
-                if ($cleanDet -cne $det) { $ss | Add-Member -NotePropertyName Detail -NotePropertyValue $cleanDet -Force }
+                if ($cleanDet -cne $det) { Set-LensObjectProperty -Object $ss -Name 'Detail' -Value $cleanDet }
             }
             $repTxt = [string](Get-Prop $p 'Reported')
             if ($repTxt) {
@@ -14107,7 +14220,7 @@ function Redact-LensSnapshotDevices {
                 else {
                     Protect-LensCommandLine -Text (Protect-LensScriptBody -Text $repTxt)
                 }
-                if ($cleanRep -cne $repTxt) { $p | Add-Member -NotePropertyName Reported -NotePropertyValue $cleanRep -Force }
+                if ($cleanRep -cne $repTxt) { Set-LensObjectProperty -Object $p -Name 'Reported' -Value $cleanRep }
             }
             foreach ($rd in @(Get-PropList $p 'ReportedDetail')) {
                 if ($null -eq $rd) { continue }
@@ -14120,7 +14233,7 @@ function Redact-LensSnapshotDevices {
                 else {
                     Protect-LensCommandLine -Text (Protect-LensScriptBody -Text $rdVal)
                 }
-                if ($cleanRd -cne $rdVal) { $rd | Add-Member -NotePropertyName Value -NotePropertyValue $cleanRd -Force }
+                if ($cleanRd -cne $rdVal) { Set-LensObjectProperty -Object $rd -Name 'Value' -Value $cleanRd }
             }
         }
 
@@ -14134,11 +14247,11 @@ function Redact-LensSnapshotDevices {
                 if (-not $iv) { continue }
                 if ($lbl -in @('Install command', 'Uninstall command', 'MSI command line', 'Setup file')) {
                     $cleanCmd = Protect-LensCommandLine -Text $iv
-                    if ($cleanCmd -cne $iv) { $infoRow | Add-Member -NotePropertyName Value -NotePropertyValue $cleanCmd -Force }
+                    if ($cleanCmd -cne $iv) { Set-LensObjectProperty -Object $infoRow -Name 'Value' -Value $cleanCmd }
                 }
                 elseif ($lbl -in @('Install script (PowerShell)', 'Uninstall script (PowerShell)', 'Detection rules', 'Requirement rules')) {
                     $cleanInfo = Protect-LensScriptBody -Text (Protect-LensCommandLine -Text $iv)
-                    if ($cleanInfo -cne $iv) { $infoRow | Add-Member -NotePropertyName Value -NotePropertyValue $cleanInfo -Force }
+                    if ($cleanInfo -cne $iv) { Set-LensObjectProperty -Object $infoRow -Name 'Value' -Value $cleanInfo }
                 }
             }
         }
@@ -14153,13 +14266,13 @@ function Redact-LensSnapshotDevices {
                 $sv0 = [string](Get-Prop $src 'Value')
                 $sig0 = "{0}|{1}" -f $spid0, $ck0
                 if ($scrubbedScriptValues.ContainsKey($sig0)) {
-                    $src | Add-Member -NotePropertyName Value -NotePropertyValue $scrubbedScriptValues[$sig0] -Force
+                    Set-LensObjectProperty -Object $src -Name 'Value' -Value $scrubbedScriptValues[$sig0]
                     $scrubbedAny = $true
                 }
                 elseif ($sv0) {
                     $cleanSv = Protect-LensScriptBody -Text $sv0
                     if ($cleanSv -cne $sv0) {
-                        $src | Add-Member -NotePropertyName Value -NotePropertyValue $cleanSv -Force
+                        Set-LensObjectProperty -Object $src -Name 'Value' -Value $cleanSv
                         $scrubbedAny = $true
                     }
                 }
@@ -14173,9 +14286,9 @@ function Redact-LensSnapshotDevices {
         foreach ($c in @(Get-PropList $d 'Conflicts')) {
             if ($null -eq $c) { continue }
             $ck = [string](Get-Prop $c 'Key')
-            $kind = ConvertTo-LensConflictKind ([string](Get-Prop $c 'Kind'))
+            $kind = ConvertTo-LensConflictKind -Kind ([string](Get-Prop $c 'Kind')) -Key $ck
             if ([string](Get-Prop $c 'Kind') -cne $kind) {
-                $c | Add-Member -NotePropertyName Kind -NotePropertyValue $kind -Force
+                Set-LensObjectProperty -Object $c -Name 'Kind' -Value $kind
             }
             if ($kind -eq 'app') { [void]$newConflicts.Add($c); continue }
             $keptSources = @(foreach ($src in @(Get-PropList $c 'Sources')) {
@@ -14187,7 +14300,7 @@ function Redact-LensSnapshotDevices {
             $uniqValSet = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             foreach ($ks in $keptSources) { [void]$uniqValSet.Add(([string](Get-Prop $ks 'Value')).Trim()) }
             if ($uniqPols.Count -ge 2 -and $uniqValSet.Count -ge 2) {
-                $c | Add-Member -NotePropertyName Sources -NotePropertyValue $keptSources -Force
+                Set-LensObjectProperty -Object $c -Name 'Sources' -Value $keptSources
                 [void]$newConflicts.Add($c)
                 $flag = $(switch ($kind) { 'compliance-union' { 'ComplianceUnion' } 'additive-merge' { 'AdditiveMerge' } default { 'CONFLICT' } })
                 $flagRank = Get-LensConflictFlagRank -Flag $flag
@@ -14199,7 +14312,7 @@ function Redact-LensSnapshotDevices {
                 }
             }
         }
-        $d | Add-Member -NotePropertyName Conflicts -NotePropertyValue $newConflicts.ToArray() -Force
+        Set-LensObjectProperty -Object $d -Name 'Conflicts' -Value $newConflicts.ToArray()
 
         $dupCheck = @{}
         foreach ($s in @(Get-PropList $d 'Settings')) {
@@ -14214,7 +14327,7 @@ function Redact-LensSnapshotDevices {
             }
         }
         foreach ($s in @(Get-PropList $d 'Settings')) {
-            if ($null -eq $s -or -not $s.PSObject.Properties['Conflict'] -or -not $s.Conflict) { continue }
+            if ($null -eq $s -or -not (Get-Prop $s 'Conflict')) { continue }
             $pid0 = [string](Get-Prop $s 'PolicyId')
             $bestFlag = ''
             $bestRank = 0
@@ -14229,7 +14342,7 @@ function Redact-LensSnapshotDevices {
                     $bestFlag = 'Duplicate'; $bestRank = 1
                 }
             }
-            $s.Conflict = $bestFlag
+            Set-LensObjectProperty -Object $s -Name 'Conflict' -Value $bestFlag -OnlyIfPresent
         }
     }
     return ([string[]]@($keyLookup))
@@ -14254,18 +14367,12 @@ function Get-LensDefaultPortalBase {
 
 function ConvertTo-LensNormalizedSettingDiffKey {
     # Maps both legacy shared script keys ('script:scriptContent') and per-script keys
-    # ('script:<id>:scriptContent', 'remediation:<id>:detectionScriptContent') onto 'body:<propLower>'
+    # ('script:<id>:scriptContent', 'remediation:<id>:detectionScriptContent', 'compliance:<id>:scriptBody') onto 'body:<propLower>'
     # so comparing pre- and post-per-script snapshots never reports false remove + re-add diffs.
     param([AllowNull()][string]$Key)
     if (-not $Key) { return '' }
-    if (-not $Key.StartsWith('script:', [System.StringComparison]::OrdinalIgnoreCase) -and
-        -not $Key.StartsWith('remediation:', [System.StringComparison]::OrdinalIgnoreCase)) {
-        return $Key
-    }
-    foreach ($prop in @('scriptContent', 'detectionScriptContent', 'remediationScriptContent')) {
-        if ($Key.EndsWith(":$prop", [System.StringComparison]::OrdinalIgnoreCase)) {
-            return ('body:' + $prop.ToLowerInvariant())
-        }
+    if ($Key -match '^(?i)(?:script|remediation|compliance):(?:.+:)?(scriptContent|detectionScriptContent|remediationScriptContent|scriptBody)$') {
+        return ('body:' + $Matches[1].ToLowerInvariant())
     }
     return $Key
 }
@@ -14656,7 +14763,7 @@ function Get-LensStructuredDiff {
             $asgDiff = & $diffAsg (& $getPolicyAssignments $a) (& $getPolicyAssignments $b)
             $pid0 = [string](Get-Prop $b 'PolicyId')
             $pname0 = [string](Get-Prop $b 'Name')
-            $scRaw = $(if ($pid0 -and $polSetChanges.ContainsKey($pid0)) { $polSetChanges[$pid0] } elseif ($pname0 -and $polSetChanges.ContainsKey($pname0)) { $polSetChanges[$pname0] } else { $null })
+            $scRaw = $(if ($pid0) { $(if ($polSetChanges.ContainsKey($pid0)) { $polSetChanges[$pid0] } else { $null }) } elseif ($pname0 -and $polSetChanges.ContainsKey($pname0)) { $polSetChanges[$pname0] } else { $null })
             $hasSetDiff = ($null -ne $scRaw)
             $viaDiffers = ((& $splitViaNonAsgSig ([string]$a.Via)) -cne (& $splitViaNonAsgSig ([string]$b.Via)))
             $repMatch = ($IgnoreReported -or [string](Get-Prop $a 'Reported') -ceq [string](Get-Prop $b 'Reported'))
@@ -14764,8 +14871,15 @@ function Get-LensStructuredDiff {
             reported       = $(if ($rep) { [ordered]@{ installState = [string](Get-Prop $rep 'InstallState'); intent = [string](Get-Prop $rep 'Intent'); version = [string](Get-Prop $rep 'Version'); mismatch = [bool](Get-Prop $rep 'Mismatch') } } else { $null })
         }
     }
-    $appListA = @(Get-PropList $BaselineDevice 'Apps' | Where-Object { $null -ne $_ -and (-not $IgnoreReported -or [string](Get-Prop $_ 'Status') -ne 'ReportedOnly') })
-    $appListB = @(Get-PropList $TargetDevice 'Apps' | Where-Object { $null -ne $_ -and (-not $IgnoreReported -or [string](Get-Prop $_ 'Status') -ne 'ReportedOnly') })
+    $isReportedOnlyApp = {
+        param($a)
+        $st = [string](Get-Prop $a 'Status')
+        if ($st -eq 'ReportedOnly') { return $true }
+        if ($st -ne 'NotTargeted') { return $false }
+        return (@(Get-PropList $a 'Intents' | Where-Object { $null -ne $_ -and [string](Get-Prop $_ 'Status') -ne 'NotTargeted' }).Count -eq 0)
+    }
+    $appListA = @(Get-PropList $BaselineDevice 'Apps' | Where-Object { $null -ne $_ -and (-not $IgnoreReported -or -not (& $isReportedOnlyApp $_)) })
+    $appListB = @(Get-PropList $TargetDevice 'Apps' | Where-Object { $null -ne $_ -and (-not $IgnoreReported -or -not (& $isReportedOnlyApp $_)) })
     $appMapA = & $buildMap $appListA { param($a) if ($a.AppId) { [string]$a.AppId } else { [string]$a.Name } }
     $appMapB = & $buildMap $appListB { param($a) if ($a.AppId) { [string]$a.AppId } else { [string]$a.Name } }
     $appAdded = [List[object]]::new()
@@ -15189,9 +15303,9 @@ function Import-LensJsonSnapshot {
         $rawConflicts = @(Get-PropList $d 'Conflicts')
         foreach ($cf in $rawConflicts) {
             if ($null -eq $cf) { continue }
-            $normKind = ConvertTo-LensConflictKind ([string](Get-Prop $cf 'Kind'))
+            $normKind = ConvertTo-LensConflictKind -Kind ([string](Get-Prop $cf 'Kind')) -Key ([string](Get-Prop $cf 'Key'))
             if ([string](Get-Prop $cf 'Kind') -cne $normKind) {
-                $cf | Add-Member -NotePropertyName Kind -NotePropertyValue $normKind -Force
+                Set-LensObjectProperty -Object $cf -Name 'Kind' -Value $normKind
             }
         }
         $entry = [ordered]@{
@@ -15213,8 +15327,16 @@ function Import-LensJsonSnapshot {
         [void]$devices.Add($record)
     }
     # Older offline exports could carry the exclusion flag without removing the text.
-    $excluded = $defaultSource.excludedScriptBodies
-    if ($excluded) { Hide-LensScriptBodies -Devices $devices }
+    $excludedDevices = @(foreach ($rec in $devices) {
+        $recSrc = $null
+        if ($script:SnapshotSources.TryGetValue($rec, [ref]$recSrc) -and $recSrc) {
+            if ($recSrc.excludedScriptBodies) { $rec }
+        }
+        elseif ($defaultSource.excludedScriptBodies) {
+            $rec
+        }
+    })
+    if ($excludedDevices.Count) { Hide-LensScriptBodies -Devices $excludedDevices }
     $envVal = [string](Get-Prop $obj 'environment')
     if (-not $envVal) { $envVal = 'Global' }
     # Resolve links locally. A dropped report cannot supply an arbitrary destination.
@@ -15729,6 +15851,7 @@ function New-LensMarkdown {
         # A stale snapshot may retain a conflict copy after its setting was removed.
         # Only repeat values that can be traced to a visible source row.
         $visible = @{}
+        $secretSettingNames = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         $inConflict = @{}
         $selected = @{}
         $policies = [ordered]@{}
@@ -15754,6 +15877,14 @@ function New-LensMarkdown {
                 $val = $s.Value
                 if (Test-LensHiddenValue $s) {
                     $val = '[withheld]'
+                    foreach ($cand in @(
+                        ([string]$s.Setting).Trim(),
+                        (([string]$s.Setting) -replace '^(?i)Custom OMA-URI:\s*', '').Trim(),
+                        ([string]$s.Key).Trim(),
+                        (([string]$s.Key) -replace '^(?i)oma:', '').Trim()
+                    )) {
+                        if ($cand) { [void]$secretSettingNames.Add("$key|$cand") }
+                    }
                 }
                 elseif ($inConflict[$key]) {
                     foreach ($ck in @($s.Key) + @($s.ConflictKeys)) {
@@ -15786,49 +15917,54 @@ function New-LensMarkdown {
             foreach ($r in $p.SettingStatus) {
                 $rDet = [string]$r.Detail
                 if ($rDet) {
-                    $rSetting = [string]$r.Setting
-                    $isSecretStatus = ([string]$p.FamilyLabel -match '(?i)OMA-URI') -or (Test-LensSecretName $rSetting) -or ($rSetting -match '(?i)oma.?uri')
+                    $rSetting = ([string]$r.Setting).Trim()
+                    $rSettingBare = ($rSetting -replace '^(?i)Custom OMA-URI:\s*', '').Trim()
+                    $isSecretStatus = ([string]$p.FamilyLabel -match '(?i)OMA-URI') -or [bool]$r.IsSecret -or
+                        (Test-LensHiddenValue ([pscustomobject]@{ PolicyId = $p.PolicyId; FamilyLabel = $p.FamilyLabel; Category = $r.Category; Key = $r.Key; Setting = $r.Setting; IsSecret = $r.IsSecret })) -or
+                        ($rSetting -and $secretSettingNames.Contains("$key|$rSetting")) -or
+                        ($rSettingBare -and $secretSettingNames.Contains("$key|$rSettingBare")) -or
+                        (Test-LensSecretName $rSetting) -or ($rSetting -match '(?i)oma.?uri')
                     if ($isSecretStatus) {
-                        if ($rDet -match '(?is)current\s*value:') {
-                            $rDet = [regex]::Replace($rDet, '(?is)(current\s*value:\s*).+$', '$1[withheld]')
-                        }
-                        else {
-                            $rDet = '[withheld]'
-                        }
+                        $rDet = '[withheld]'
                     }
                     else {
+                        if ($rDet -match '(?is)current\s*value\s*:') {
+                            $rDet = [regex]::Replace($rDet, '(?is)(current\s*value\s*:\s*).+$', '$1[withheld]')
+                        }
                         $rDet = Protect-LensCommandLine -Text (Protect-LensScriptBody -Text $rDet)
                     }
                 }
-                $lines.Add("- Reported $($r.Setting) = $($r.Status) $rDet")
+                $lines.Add("- Reported $($r.Setting) = $($r.Status)$(if ($rDet) { " $rDet" } else { '' })")
             }
             if ($byPolicy[$key]) { $lines.AddRange($byPolicy[$key]) }
             $result[$ref] = $lines
         }
         foreach ($c in $Device.Conflicts) {
-            $lines = [List[string]]::new()
-            $lines.Add("$($c.Kind) $($c.Setting ?? $c.Key)")
             $keep = $Mode -ne 'Security' -or "$($c.Key) $($c.Setting)" -match $security
+            if (!$keep) {
+                foreach ($src in $c.Sources) {
+                    if ($selected[[string]($src.PolicyId ?? $src.Policy)]) { $keep = $true; break }
+                }
+            }
+            if (!$keep) { continue }
+            $ref = Get-LensRef C ($c.Key ?? $c.Setting)
+            $lines = [List[string]]::new()
+            $lines.Add("$ref $($c.Kind) $($c.Setting ?? $c.Key)")
             foreach ($src in $c.Sources) {
                 $key = [string]($src.PolicyId ?? $src.Policy)
-                if ($selected[$key]) { $keep = $true }
                 if ($key -match '^app:(.+)$') {
                     $name = "$(Get-LensRef A $Matches[1]) $($src.Policy)"
                 }
                 else {
-                    $ref = Get-LensRef P $key
-                    $name = $result.Contains($ref) ? $ref : "$ref $($src.Policy ?? $policies[$key].Name)"
+                    $pRef = Get-LensRef P $key
+                    $name = $result.Contains($pRef) ? $pRef : "$pRef $($src.Policy ?? $policies[$key].Name)"
                 }
                 $lookup = "$key|$($c.Key)"
                 $verified = ($c.Kind -eq 'app' -and $key -like 'app:*') -or ($visible[$lookup] -and $visible[$lookup].Contains([string]$src.Value))
                 $val = if ($verified -and !(Test-LensHiddenValue $c) -and !$secretKeys.Contains($lookup)) { $src.Value } else { '[withheld]' }
                 $lines.Add("- $name = $val")
             }
-            if ($keep) {
-                $ref = Get-LensRef C ($c.Key ?? $c.Setting)
-                $lines[0] = "$ref $($lines[0])"
-                $result[$ref] = $lines
-            }
+            $result[$ref] = $lines
         }
         $appMap = @{}
         $wanted = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -15871,7 +16007,7 @@ function New-LensMarkdown {
         }
         foreach ($ca in ($Device.ConditionalAccess ?? $Device.Device.ConditionalAccess)) {
             if ($Mode -eq 'Troubleshooting' -and $ca.Outcome -notmatch "$problem|block|not satisf") { continue }
-            $result["ca:$($ca.Id ?? $ca.Name)"] = @("Conditional Access · $($ca.Name)", (Get-LensFacts $ca State,GrantControls,Outcome,Reason))
+            $result["ca:$($ca.PolicyId ?? $ca.Id ?? $ca.Name)"] = @("Conditional Access · $($ca.Name)", (Get-LensFacts $ca State,GrantControls,Outcome,Reason))
         }
         return $result
     }
@@ -16229,7 +16365,7 @@ function Test-LensCiGates {
     foreach ($d in $evalDevices) {
         foreach ($c in @(Get-PropList $d 'Conflicts')) {
             if ($null -eq $c) { continue }
-            $kind = ConvertTo-LensConflictKind ([string](Get-Prop $c 'Kind'))
+            $kind = ConvertTo-LensConflictKind -Kind ([string](Get-Prop $c 'Kind')) -Key ([string](Get-Prop $c 'Key'))
             if ($kind -eq 'conflict') { $hardConflicts++ }
         }
         foreach ($p in @(Get-PropList $d 'Policies')) {

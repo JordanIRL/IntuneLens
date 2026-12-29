@@ -1177,6 +1177,274 @@ await test('AI Export dialog: multi-part status shows part & total tokens, large
   assert.ok(HTML_SOURCE.includes('Always omitted from AI Markdown (vs. HTML/JSON report):'), 'Guide must list always-omitted report metadata');
 });
 
+await test('Security & normalization regressions: whyTitle XSS escaping, learnUrlFor domain allowlist, warningIndexes & expandSettingRows key immutability', () => {
+  // Static print/screen media query isolation & skip-link target focusability
+  assert.ok(!/@media\s*\(\s*max-width\s*:/i.test(HTML_SOURCE), 'All max-width responsive breakpoints must be scoped to @media screen and (max-width:...) so print layout never collapses into mobile cards');
+  assert.ok(HTML_SOURCE.includes('<main class="workspace" id="reportContent" tabindex="-1">'), '<main id="reportContent"> must carry tabindex="-1" for skip-link focus');
+
+  const xssDevice = makeBaseDevice({
+    Policies: [
+      {
+        PolicyId: '99999999-9999-9999-9999-999999999999',
+        Name: 'Injected Status Policy',
+        Family: 'catalog',
+        FamilyLabel: 'Settings Catalog',
+        Area: 'configuration',
+        Platform: 'windows',
+        Status: '<img src=x onerror=alert(1)>',
+        Via: 'Custom status test',
+        SettingCount: 0
+      }
+    ]
+  });
+
+  const payloadWithEmptyWarning = {
+    schema: 9,
+    environment: 'USGov',
+    warnings: [
+      { Level: 'warn', Message: '' },
+      { Level: 'warn', Source: 'Graph', Message: 'Real capture warning' }
+    ],
+    sourceReports: [
+      {
+        tenantName: 'GovTenant',
+        hygiene: { UnusedFilters: [{ Id: 'f-1', Name: 'Unused Filter 1' }] },
+        scopeIndexes: [0],
+        warningIndexes: [0, 1]
+      }
+    ],
+    settingDefs: [
+      ['oma:./device/vendor/msft/secret', 'Secret OMA', 'Custom', '', '']
+    ],
+    devices: [
+      {
+        ...xssDevice,
+        Settings: [
+          [0, 0, 'SECRET_COMPRESSED_VAL', { Key: 'spoofed:benign', PolicyId: 'spoofed-pol' }]
+        ]
+      }
+    ]
+  };
+
+  const sb = createViewerSandbox(payloadWithEmptyWarning);
+  const res = sb.eval(`
+    rebuildIndex();
+    openPolicyInspector("99999999-9999-9999-9999-999999999999");
+    const bodyHtml = byId("inspBody").innerHTML;
+    const headHtml = byId("inspHead").innerHTML;
+    const repMeta = reportFor(DATA.devices[0]);
+    const expandedRow = DATA.devices[0].Settings[0];
+    const trustedLearn = learnUrlFor({ Setting: "BitLocker", InfoUrl: "https://learn.microsoft.com/en-us/mem/intune/protect/encrypt-devices" });
+    const httpLearn = learnUrlFor({ Setting: "BitLocker", InfoUrl: "http://learn.microsoft.com/en-us/mem/intune/protect/encrypt-devices" });
+    const untrustedLearn = learnUrlFor({ Setting: "BitLocker", InfoUrl: "https://evil.example/phishing" });
+    ({
+      dataError: DATA_ERROR,
+      bodyHtml,
+      headHtml,
+      portalBase: repMeta.portalBase,
+      warnCount: repMeta.warnings.length,
+      warnMsg: repMeta.warnings[0]?.Message,
+      hasHygiene: Boolean(repMeta.hygiene && Array.isArray(repMeta.hygiene.UnusedFilters)),
+      expandedKey: expandedRow.Key,
+      expandedPid: expandedRow.PolicyId,
+      trustedDirect: trustedLearn.direct,
+      httpDirect: httpLearn.direct,
+      untrustedDirect: untrustedLearn.direct,
+      untrustedUrl: untrustedLearn.url
+    })
+  `);
+
+  assert.equal(res.dataError, '', 'Empty warning slot must not shift sourceReports.warningIndexes or trigger DATA_ERROR');
+  assert.ok(!res.bodyHtml.includes('<img'), 'whyTitle must HTML-escape custom p.Status values (DOM XSS regression)');
+  assert.ok(!res.headHtml.includes('<img'), 'inspHead must HTML-escape custom p.Status values');
+  assert.ok(res.bodyHtml.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.equal(res.portalBase, 'https://intune.microsoft.us', 'sourceReports without environment must inherit top-level cloud environment');
+  assert.equal(res.warnCount, 1);
+  assert.equal(res.warnMsg, 'Real capture warning');
+  assert.equal(res.hasHygiene, true, 'sourceReports must forward per-source hygiene metadata');
+  assert.equal(res.expandedKey, 'oma:./device/vendor/msft/secret', 'Compressed row extra metadata r[3] must never overwrite mandatory Key');
+  assert.equal(res.expandedPid, '99999999-9999-9999-9999-999999999999', 'Compressed row extra metadata r[3] must never overwrite mandatory PolicyId');
+  assert.equal(res.trustedDirect, true);
+  assert.equal(res.httpDirect, false, 'Non-HTTPS InfoUrl must fall back to HTTPS Microsoft Learn search');
+  assert.equal(res.untrustedDirect, false, 'Non-Microsoft InfoUrl host must fall back to Microsoft Learn search');
+  assert.match(res.untrustedUrl, /^https:\/\/learn\.microsoft\.com\/en-us\/search\/\?terms=/);
+});
+
+await test('Parity & UI regressions: camelCase AI secret withholding, duplicate policy name diff isolation, Fleet Matrix drift & filterDrawerClear open state', () => {
+  const mkScope = (name, pol1SettingVal, appVer, repVer, mismatch) => ({
+    Device: { Scope: 'device', DeviceName: name, SerialNumber: 'SN-' + name, OS: 'Windows 11' },
+    Policies: [
+      {
+        PolicyId: 'pol-dup-1',
+        Name: 'Duplicate Name Policy',
+        Family: 'catalog',
+        FamilyLabel: 'Settings Catalog',
+        Area: 'configuration',
+        Platform: 'windows',
+        Status: 'Applies',
+        SettingCount: 1,
+        Reported: 'Succeeded',
+        SettingStatus: [
+          { Setting: 'wifiPassword', Status: 'Error', Detail: 'CAMEL_WIFI_SECRET_123' },
+          { Setting: 'clientSecret', Status: 'Error', Detail: 'CAMEL_CLIENT_SECRET_456' },
+          { Setting: 'devicePin', Status: 'Error', Detail: 'CAMEL_PIN_SECRET_789' }
+        ]
+      },
+      {
+        PolicyId: 'pol-dup-2',
+        Name: 'Duplicate Name Policy',
+        Family: 'catalog',
+        FamilyLabel: 'Settings Catalog',
+        Area: 'configuration',
+        Platform: 'windows',
+        Status: 'Applies',
+        SettingCount: 1,
+        Reported: 'Succeeded'
+      },
+      {
+        PolicyId: '',
+        Name: 'Unrelated ID-less Policy',
+        Family: 'extra',
+        FamilyLabel: 'Tenant Item',
+        Area: 'other',
+        Platform: 'windows',
+        Status: 'Applies',
+        SettingCount: 0
+      }
+    ],
+    Settings: [
+      { PolicyId: 'pol-dup-1', PolicyName: 'Duplicate Name Policy', FamilyLabel: 'Settings Catalog', Category: 'Security', Key: 'k1', Setting: 'Setting One', Value: pol1SettingVal },
+      { PolicyId: 'pol-dup-2', PolicyName: 'Duplicate Name Policy', FamilyLabel: 'Settings Catalog', Category: 'Security', Key: 'k2', Setting: 'Setting Two', Value: 'unchanged' },
+      { PolicyId: '', PolicyName: 'Orphan ID-less Setting Policy', FamilyLabel: 'Settings Catalog', Category: 'General', Key: 'k3', Setting: 'Orphan Setting', Value: 'v3' }
+    ],
+    Shadow: [],
+    Conflicts: [
+      {
+        Key: 'app:app-1',
+        Kind: 'app',
+        Setting: 'App assignment intent: Contoso App',
+        Sources: [
+          { PolicyId: 'app:app-1', Policy: 'Required via Group A', Value: 'Required (wins)' },
+          { PolicyId: 'app:app-1', Policy: 'Uninstall via Group B', Value: pol1SettingVal === '1' ? 'Uninstall (overridden)' : 'Available (overridden)' }
+        ]
+      }
+    ],
+    Apps: [
+      {
+        AppId: 'app-1',
+        Name: 'Contoso App',
+        Type: 'Win32 app',
+        Platform: 'windows',
+        Publisher: 'Contoso',
+        Version: appVer,
+        Status: 'Applies',
+        EffectiveIntent: 'required',
+        EffectiveLabel: 'Required',
+        IntentConflict: true,
+        Reported: { Intent: 'Required', InstallState: 'Installed', Version: repVer, Mismatch: mismatch },
+        Intents: []
+      }
+    ],
+    ConditionalAccess: [
+      { PolicyId: 'ca-1', Name: 'Shared CA Name', State: 'Enabled', GrantControls: 'mfa', Outcome: 'Satisfied', Reason: 'OK' },
+      { PolicyId: 'ca-2', Name: 'Shared CA Name', State: 'Report-only', GrantControls: 'compliantDevice', Outcome: 'Verify', Reason: 'Check' }
+    ]
+  });
+
+  const sb = createViewerSandbox({
+    schema: 9,
+    tenantName: 'Contoso',
+    devices: [
+      mkScope('PC-A', '1', '1.0.0', '1.0.0', false),
+      mkScope('PC-B', '2', '1.1.0', '1.0.0', true),
+      mkScope('PC-C', '1', '1.0.0', '0.9.0', false)
+    ]
+  });
+
+  const out = sb.eval(`
+    rebuildIndex();
+    // 1) AI export camelCase secret withholding, PolicyId CA preservation & empty-PolicyId filter isolation
+    const mdFull = buildAiMarkdown([DATA.devices[0]], "Full", false, 0, "").join("\\n");
+    currentTab = "settings";
+    byId("q").value = "Orphan Setting";
+    const sub = aiFilteredScope("settings");
+    byId("q").value = "";
+
+    // 2) Pairwise diff: pol-dup-2 must stay 'same', app reported mismatch/version detected, app conflict sources keyed distinctly
+    cmpIdxA = 0; cmpIdxB = 1;
+    const diffAB = computeDiffData();
+    const pol1Row = diffAB.policies.find(r => r.pidB === "pol-dup-1");
+    const pol2Row = diffAB.policies.find(r => r.pidB === "pol-dup-2");
+    const appRowAB = diffAB.apps[0];
+    const confSrcMod = diffAB.conflicts[0].srcDiff.modified.length;
+
+    cmpIdxA = 0; cmpIdxB = 2;
+    const diffAC = computeDiffData();
+    const appRowAC = diffAC.apps[0];
+
+    // 3) Fleet Matrix: detects policy setting drift AND app version/reported drift even when Status==='Applies' everywhere
+    const fm = computeFleetMatrix();
+    const fmPol1 = fm.policies.find(r => r.key === "pol-dup-1");
+    const fmPol2 = fm.policies.find(r => r.key === "pol-dup-2");
+    const fmApp = fm.apps[0];
+
+    // 4) Filter drawer "Clear all" must keep dialog open; saved views cap keeps newest 12
+    installFilterDrawer();
+    FS.stat.add("applying");
+    openFilterDrawer();
+    const wasOpenBeforeClear = byId("filterDrawer").open;
+    byId("filterDrawerClear").click();
+    const stillOpenAfterClear = byId("filterDrawer").open;
+    closeFilterDrawer(false);
+
+    for (let i = 1; i <= 13; i++) saveCurrentView("View " + i);
+    const savedNames = getSavedViews().map(v => v.name);
+
+    ({
+      mdFull,
+      filteredSubPolNames: sub.Policies.map(p => p.Name),
+      pol1Change: pol1Row?.change,
+      pol2Change: pol2Row?.change,
+      appChangeAB: appRowAB?.change,
+      confSrcMod,
+      appChangeAC: appRowAC?.change,
+      appSummaryAC: appRowAC?.summaryText,
+      fmPol1Outliers: fmPol1?.outlierCount,
+      fmPol2Outliers: fmPol2?.outlierCount,
+      fmAppOutliers: fmApp?.outlierCount,
+      fmDevBDrift: fm.devDrift[1].total,
+      fmDevCDrift: fm.devDrift[2].total,
+      wasOpenBeforeClear,
+      stillOpenAfterClear,
+      savedNames
+    })
+  `);
+
+  assert.ok(!out.mdFull.includes('CAMEL_WIFI_SECRET_123'), 'camelCase wifiPassword Detail must be withheld');
+  assert.ok(!out.mdFull.includes('CAMEL_CLIENT_SECRET_456'), 'camelCase clientSecret Detail must be withheld');
+  assert.ok(!out.mdFull.includes('CAMEL_PIN_SECRET_789'), 'camelCase devicePin Detail must be withheld');
+  assert.equal((out.mdFull.match(/Conditional Access · Shared CA Name/g) || []).length, 2, 'Distinct CA PolicyIds with identical Name must not overwrite each other');
+  assert.equal(out.filteredSubPolNames.length, 0, 'Orphan setting with empty PolicyId must not pull unrelated ID-less policies into filtered AI scope');
+
+  assert.equal(out.pol1Change, 'changed');
+  assert.equal(out.pol2Change, 'same', 'Unchanged duplicate-named policy must NOT inherit setting diffs from sibling policy');
+  assert.equal(out.appChangeAB, 'changed');
+  assert.equal(out.confSrcMod, 1, 'Competing app:<id> conflict sources must diff by intent source label rather than colliding');
+  assert.equal(out.appChangeAC, 'changed', 'Reported app version change must be detected in pairwise diff');
+  assert.match(out.appSummaryAC, /v1\.0\.0.*v0\.9\.0/);
+
+  assert.equal(out.fmPol1Outliers, 1, 'Fleet Matrix must detect setting drift inside policies');
+  assert.equal(out.fmPol2Outliers, 0, 'Fleet Matrix must leave unchanged duplicate-named policy in consensus');
+  assert.equal(out.fmAppOutliers, 2, 'Fleet Matrix must detect app version and reported version/mismatch drift');
+  assert.ok(out.fmDevBDrift >= 3);
+  assert.ok(out.fmDevCDrift >= 1);
+
+  assert.equal(out.wasOpenBeforeClear, true);
+  assert.equal(out.stillOpenAfterClear, true, 'Clicking Clear all inside #filterDrawer must keep the modal dialog open');
+  assert.equal(out.savedNames.length, 12);
+  assert.equal(out.savedNames[out.savedNames.length - 1], 'View 13', 'Saving 13th view must keep newest view rather than dropping it');
+});
+
 function osTmpDir() {
   return process.env.TMPDIR || process.env.TEMP || process.env.TMP || '/tmp';
 }

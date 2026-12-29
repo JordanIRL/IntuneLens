@@ -14,7 +14,7 @@
 Intune Lens reads Microsoft Graph without modifying your tenant. Use the offline HTML report to compare assignments with device check-ins, trace conflicts and review simulated group changes.
 
 > [!IMPORTANT]
-> **Alpha release.** Verify important findings in the Intune admin center before acting on them.
+> **Read-only snapshot.** Verify critical findings in the Intune admin center before changing production policies.
 
 ## Quick start
 

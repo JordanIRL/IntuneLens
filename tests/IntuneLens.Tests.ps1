@@ -665,7 +665,8 @@ Describe 'Suite 1: IntuneLens.ps1 AST Syntax, Encoding/CRLF & Parameter Contract
         $repoFiles = @(
             $script:LensScriptPath,
             $script:LensTemplatePath,
-            (Join-Path $script:RepoRoot 'README.md')
+            (Join-Path $script:RepoRoot 'README.md'),
+            (Join-Path $script:RepoRoot 'docs' 'reference.md')
         ) + @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -File | Select-Object -ExpandProperty FullName)
 
         foreach ($file in $repoFiles) {

@@ -692,8 +692,8 @@ button.metric-cell:focus-visible{outline:2px solid var(--focus);outline-offset:-
 .wf-step-top{display:flex;align-items:center;justify-content:space-between;gap:4px}
 .wf-step-num{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--surface-2);border:1px solid var(--divider);color:var(--ink-2);font-size:11px;font-weight:700;flex:0 0 auto}
 .wf-step.wf-ok .wf-step-num{background:var(--success-bg);border-color:var(--success-stroke);color:var(--success-ink)}
-.wf-step.wf-block .wf-step-num{background:var(--danger);border-color:var(--danger);color:var(--on-brand)}
-.wf-step.wf-warn .wf-step-num{background:var(--warning);border-color:var(--warning);color:var(--on-brand)}
+.wf-step.wf-block .wf-step-num{background:var(--surface);border-color:var(--danger);color:var(--danger-ink)}
+.wf-step.wf-warn .wf-step-num{background:var(--surface);border-color:var(--warning);color:var(--warning-ink)}
 .wf-step.wf-info .wf-step-num{background:var(--brand-fill);border-color:var(--brand-fill);color:var(--on-brand)}
 .wf-decider-tag{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:1px 5px;border-radius:var(--r);background:var(--surface);color:var(--ink-2);border:1px solid var(--divider);white-space:nowrap}
 .wf-step.wf-block .wf-decider-tag{color:var(--danger-ink);border-color:var(--danger-stroke)}
@@ -705,8 +705,8 @@ button.metric-cell:focus-visible{outline:2px solid var(--focus);outline-offset:-
 .wf-step.wf-warn .wf-step-val{color:var(--warning-ink)}
 .wf-step.wf-info .wf-step-val{color:var(--brand)}
 .wf-step-detail{font-size:11px;color:var(--muted);line-height:14px;overflow-wrap:break-word}
-@media(max-width:1023px){.wf-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.wf-steps{grid-template-columns:minmax(0,1fr)}}
+@media screen and (max-width:1023px){.wf-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media screen and (max-width:700px){.wf-steps{grid-template-columns:minmax(0,1fr)}}
 
 /* ---------- copy affordance ---------- */
 .ident{display:inline-flex;align-items:center;max-width:100%;min-width:0;vertical-align:top}
@@ -771,7 +771,7 @@ tr:hover .cp,.app-target-line:hover .cp,.app-assignment-target:hover .cp,.kv>div
 #aiStatus{font-size:12.5px;line-height:1.4;color:var(--muted);font-variant-numeric:tabular-nums}
 #aiPreview{display:block;color:var(--ink);height:clamp(125px,26dvh,320px)}
 #aiDialog .ai-actions{justify-content:flex-end;margin-bottom:0}
-@media(max-width:540px){#aiDialog{padding:14px}#aiDialog .ai-options label{flex-basis:100%}#aiDialog .ai-actions .btn{flex:auto}}
+@media screen and (max-width:540px){#aiDialog{padding:14px}#aiDialog .ai-options label{flex-basis:100%}#aiDialog .ai-actions .btn{flex:auto}}
 .app-copy-dialog::backdrop{background:var(--scrim);overflow:hidden;overscroll-behavior:contain}
 .app-copy-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.app-copy-dialog h3{font-size:20px;line-height:28px}
 .app-copy-dialog p{color:var(--muted)}
@@ -974,8 +974,8 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
 .render-progress{color:var(--brand);font-weight:600}
 
 /* ---------- smaller screens ---------- */
-@media(max-width:1279px){.tiles{grid-template-columns:minmax(0,1fr)}.ess-grid{gap:0 32px}}
-@media(max-width:1023px){
+@media screen and (max-width:1279px){.tiles{grid-template-columns:minmax(0,1fr)}.ess-grid{gap:0 32px}}
+@media screen and (max-width:1023px){
   :root{--gutter:20px}
   .nav-toggle{display:grid}
   .side-nav{transform:translateX(-100%);visibility:hidden;transition:transform .2s cubic-bezier(.1,.9,.2,1),visibility .2s;box-shadow:var(--shadow-28);width:280px}
@@ -993,7 +993,7 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
   .waterfall{flex-wrap:wrap;gap:8px}
   .wf-step{flex:1 1 calc(50% - 8px);min-width:160px}
 }
-@media(max-width:767px){
+@media screen and (max-width:767px){
   .fleet-matrix{grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%}
   .fm-leader,.fm-grid-wrap{min-width:0;max-width:100%}
   .fm-leader{padding:12px}
@@ -1004,7 +1004,7 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
   .fm-leader-act{grid-column:2;grid-row:3;justify-self:start;margin-top:2px}
   .fm-leader-act .btn{max-width:100%;white-space:normal;height:auto;min-height:32px}
 }
-@media(max-width:700px){
+@media screen and (max-width:700px){
   :root{--gutter:14px}
   .masthead{padding:0 6px 0 8px;gap:2px}
   .mast-btn{width:36px;height:36px}
@@ -1155,7 +1155,7 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
 </aside>
 <div class="nav-backdrop" id="navBackdrop" hidden></div>
 
-<main class="workspace" id="reportContent">
+<main class="workspace" id="reportContent" tabindex="-1">
 <div id="importIssues" class="sec-banner" hidden>
   <span class="sec-banner-ico" aria-hidden="true"></span>
   <div class="sec-banner-body" role="status" aria-live="polite">
@@ -1470,7 +1470,7 @@ function normConflictKind(kind, key) {
   if (k === "complianceunion") return "compliance-union";
   if (k === "additivemerge" || k === "defendermerge") return "additive-merge";
   if (k === "app") return "app";
-  if (!k && String(key || "").startsWith("app:")) return "app";
+  if (!k && /^app:/i.test(String(key || ""))) return "app";
   return "conflict";
 }
 
@@ -1502,8 +1502,8 @@ function expandSettingRows(raw, policies, defs) {
           !Array.isArray(d) || d.length < 2 || typeof d[0] !== "string" || !p || (r[3] != null && !isRecord(r[3]))) {
         throw new Error("Invalid compressed setting or reference. Use the complete original snapshot.");
       }
-      s = {Key:d[0], Setting:d[1], Category:d[2], Info:d[3], InfoUrl:d[4], Value:r[2],
-        PolicyId:p.PolicyId, PolicyName:p.Name, FamilyLabel:p.FamilyLabel, Via:p.Via, ...r[3]};
+      s = {Setting:d[1], Category:d[2], Info:d[3], InfoUrl:d[4], Value:r[2],
+        PolicyName:p.Name, FamilyLabel:p.FamilyLabel, Via:p.Via, ...(r[3] || {}), Key:d[0], PolicyId:p.PolicyId};
       if (d.length > 5 && !("Requires" in s)) s.Requires = d[5];
     }
     if (s.ConflictKeys == null) s.ConflictKeys = s.Key ? [s.Key] : [];
@@ -1521,13 +1521,14 @@ function normalizePayload(obj) {
   const out = obj;
   out.schema = Number(out.schema || 8);
   if (!Array.isArray(out.devices)) throw new Error("Expected an Intune Lens snapshot with a devices array.");
-  out.warnings = Array.isArray(out.warnings) ? out.warnings.map(w => {
+  const rawWarnings = Array.isArray(out.warnings) ? out.warnings.map(w => {
     if (typeof w === "string") return { Level: "warn", Source: "", Message: w, Time: "" };
     if (!w || typeof w !== "object") return null;
     const rawLvl = String(w.Level || w.level || "warn").toLowerCase();
     const lvl = rawLvl === "error" ? "error" : rawLvl === "info" ? "info" : "warn";
     return { Level: lvl, Source: String(w.Source || w.source || ""), Message: String(w.Message || w.message || ""), Time: String(w.Time || w.time || "") };
-  }).filter(w => w && w.Message) : [];
+  }) : [];
+  out.warnings = rawWarnings.filter(w => w && w.Message);
   out.decryptedOmaSettings = Array.isArray(out.decryptedOmaSettings) ? out.decryptedOmaSettings.filter(Boolean).map(String) : [];
   out.redactedSecrets = out.redactedSecrets === true && !out.decryptedOmaSettings.length;
   out.diffDefault = Boolean(out.diffDefault);
@@ -1553,12 +1554,13 @@ function normalizePayload(obj) {
       tenant:group.tenant, tenantName:group.tenantName, tenantDomain:group.tenantDomain, account:group.account,
       version:group.version, generated:group.generated, generatedIso:group.generatedIso, utcOffset:group.utcOffset,
       query:group.query ?? out.query, mode:group.mode ?? out.mode, scope:group.scope ?? out.scope,
-      portalBase:defaultPortalBase(group.environment), driftSummary:group.driftSummary ?? out.driftSummary, simulation:group.simulation ?? out.simulation,
+      portalBase:defaultPortalBase(group.environment || out.environment), hygiene:group.hygiene ?? out.hygiene,
+      driftSummary:group.driftSummary ?? out.driftSummary, simulation:group.simulation ?? out.simulation,
       fastMode:group.fastMode === true, excludedScriptBodies:out.excludedScriptBodies || group.excludedScriptBodies === true,
       warnings:group.warningIndexes.map(i => {
-        if (!Number.isInteger(i) || !out.warnings[i]) throw new Error("Invalid warning reference.");
-        return out.warnings[i];
-      })
+        if (!Number.isInteger(i) || i < 0 || i >= rawWarnings.length || !rawWarnings[i]) throw new Error("Invalid warning reference.");
+        return rawWarnings[i];
+      }).filter(w => w && w.Message)
     };
     for (const i of group.scopeIndexes) {
       if (!Number.isInteger(i) || !devices[i] || byScope.has(i)) throw new Error("Invalid scope reference.");
@@ -1835,12 +1837,12 @@ function rebuildIndex() {
   POLBYID = ciMap(); PMETA = ciMap();
   const polNameCounts = new Map();
   d.Policies.forEach(p => {
-    POLBYID[p.PolicyId] = p;
+    if (p.PolicyId) POLBYID[p.PolicyId] = p;
     const cn = lc(cleanPolicyTitle(p.Name).name);
     if (cn) polNameCounts.set(cn, (polNameCounts.get(cn) || 0) + 1);
     const m = asgMeta(p.AssignmentDetail);
     m.grpS = lc(m.groups.join(" ")); m.fltS = lc(m.filters.join(" "));
-    PMETA[p.PolicyId] = m;
+    if (p.PolicyId) PMETA[p.PolicyId] = m;
   });
   POL_DUP_NAMES = new Set([...polNameCounts.entries()].filter(([, n]) => n > 1).map(([k]) => k));
   APPBYID = ciMap(); AMETA = ciMap();
@@ -1850,7 +1852,7 @@ function rebuildIndex() {
     else { ints.add(eff); if (eff === "availableWithoutEnrollment") ints.add("available"); }
   };
   AP().forEach(a => {
-    APPBYID[a.AppId] = a;
+    if (a.AppId) APPBYID[a.AppId] = a;
     const all = [];
     (a.Intents || []).forEach(i => (i.Targets || []).forEach(t => all.push(t)));
     const m = asgMeta(all);
@@ -1871,17 +1873,19 @@ function rebuildIndex() {
     m.grpS = lc(m.groups.join(" ")); m.fltS = lc(m.filters.join(" "));
     m.intS = lc((a.Intents || []).map(i => (INTENT_LABEL[i.Intent] || i.Intent) + " " + i.Intent).join(" ") + " " + (a.EffectiveLabel || "") + " " + (a.EffectiveIntent || ""));
     m.infoS = lc((a.Info || []).map(x => x.Label + " " + x.Value).join(" ") + " " + (a.Relationships || []).map(r => r.Relation + " " + r.TargetName).join(" "));
-    AMETA[a.AppId] = m;
+    if (a.AppId) AMETA[a.AppId] = m;
   });
   CONFBYKEY = ciMap();
   d.Conflicts.forEach(c => { if (c.Key) CONFBYKEY[c.Key] = c; });
-  KEYCAT = {}; MAPS = { cats: ciMap(), conf: ciMap() };
+  KEYCAT = Object.create(null); MAPS = { cats: ciMap(), conf: ciMap() };
   d.Settings.forEach(s => {
     settingConflictKeys(s).forEach(k => { if (!(k in KEYCAT)) KEYCAT[k] = s.Category || ""; });
-    (MAPS.cats[s.PolicyId] = MAPS.cats[s.PolicyId] || new Set()).add(s.Category || "");
-    if (s.Conflict === "CONFLICT") MAPS.conf[s.PolicyId] = true;
+    if (s.PolicyId) {
+      (MAPS.cats[s.PolicyId] = MAPS.cats[s.PolicyId] || new Set()).add(s.Category || "");
+      if (s.Conflict === "CONFLICT") MAPS.conf[s.PolicyId] = true;
+    }
   });
-  SH().forEach(s => { (MAPS.cats[s.PolicyId] = MAPS.cats[s.PolicyId] || new Set()).add(s.Category || ""); });
+  SH().forEach(s => { if (s.PolicyId) (MAPS.cats[s.PolicyId] = MAPS.cats[s.PolicyId] || new Set()).add(s.Category || ""); });
 }
 
 const configExpanded = new Set();
@@ -2923,7 +2927,6 @@ function closeFacetPop(focusBtn) {
     if (b) { b.setAttribute("aria-expanded", "false"); if (focusBtn) b.focus(); }
   }
   openFacet = null;
-  closeFilterDrawer(!!focusBtn);
 }
 function renderFacetPop() {
   const pop = byId("facetPop"); if (!pop || !openFacet) return;
@@ -3029,6 +3032,13 @@ function applyStateObj(st0) {
   suppressHistory = true;
   lastAppliedHash = location.hash;
   try {
+    cancelChunkedRender();
+    const inspEl = byId("insp");
+    if (inspEl && inspEl.classList.contains("open")) { cmpPriorCur = null; closeInspector(); }
+    closeFacetPop(false);
+    closeFilterDrawer(false);
+    const aiDlg = byId("aiDialog");
+    if (aiDlg && aiDlg.open) aiDlg.close();
     const reportSearch = byId("q"), gb = byId("groupBy"), sel = byId("devSel");
     const nextCur = (st0 && Number.isInteger(st0.d) && st0.d >= 0 && st0.d < DATA.devices.length) ? st0.d : 0;
     if (nextCur !== cur) {
@@ -3310,7 +3320,7 @@ function getSavedViews() {
   } catch (e) { return []; }
 }
 function setSavedViews(list) {
-  try { localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify((list || []).slice(0, 12))); return true; } catch (e) { return false; }
+  try { localStorage.setItem(SAVED_VIEWS_KEY, JSON.stringify((list || []).slice(-12))); return true; } catch (e) { return false; }
 }
 function openSaveViewInput() {
   saveViewFormOpen = true;
@@ -3335,10 +3345,10 @@ function saveCurrentView(customName) {
   };
   const list = getSavedViews();
   list.push(viewObj);
-  setSavedViews(list);
+  const savedOk = setSavedViews(list);
   saveViewFormOpen = false;
   renderTriageBar(cachedView);
-  appCopyAnnounce('Saved view "' + viewObj.name + '"');
+  appCopyAnnounce(savedOk ? 'Saved view "' + viewObj.name + '"' : "Could not save view (browser storage unavailable)");
 }
 function applySavedView(id) {
   const v = getSavedViews().find(x => x.id === id);
@@ -3808,6 +3818,7 @@ function syncSideNavHeads() {
 }
 
 function showTab(name, keepArea, pushHistory) {
+  cancelChunkedRender();
   const emptyPane = byId("pane-empty");
   if (!DATA.devices.length) {
     const target = name === "compare" ? "compare" : "overview";
@@ -4546,7 +4557,7 @@ function renderSettings(preFiltered, st, appendOnly) {
     const sharedEl = byId("settingsShared");
     sharedEl.hidden = !sharedBits.length;
     sharedEl.innerHTML = sharedBits.length ? '<span class="sc-lead">All ' + fmtNum(rows.length) + ' settings share</span>' + sharedBits.join("") : "";
-    const gcount = {}, gRendered = {}, gEls = {};
+    const gcount = Object.create(null), gRendered = Object.create(null), gEls = Object.create(null);
     if (groupBy) rows.forEach(s => { const k = settingGroupKey(s, groupBy); gcount[k] = (gcount[k] || 0) + 1; });
 
     const frag = document.createDocumentFragment();
@@ -5067,23 +5078,45 @@ function aiFilteredScope(tab) {
   if (tab === "conflicts") subset.Conflicts = conflictRows();
   if (tab === "settings") {
     subset.Settings = getSortedSettings();
-    const ids = new Set(subset.Settings.map(s => normId(s.PolicyId)));
+    const ids = new Set(subset.Settings.map(s => normId(s.PolicyId)).filter(Boolean));
+    const polNames = new Set(subset.Settings.filter(s => !normId(s.PolicyId)).map(s => normId(s.PolicyName)).filter(Boolean));
     const keys = new Set();
     subset.Settings.forEach(s => settingConflictKeys(s).forEach(k => keys.add(normId(k))));
-    subset.Policies = d.Policies.filter(p => ids.has(normId(p.PolicyId)));
+    subset.Policies = d.Policies.filter(p => {
+      const pid = normId(p.PolicyId);
+      return pid ? ids.has(pid) : polNames.has(normId(p.Name));
+    });
     subset.Conflicts = d.Conflicts.filter(c => keys.has(normId(c.Key)));
   }
   if (tab === "policies" || tab === "appconfigs") {
     const st = filterState();
     subset.Policies = tab === "policies" ? policyRows() :
       appConfigPolicies().filter(p => inScope("policy", p, st, tab) && matchesExtraFilter("policy", p)).sort((a, b) => cmp(a, b, sortCfg.k, sortCfg.d));
-    const ids = new Set(subset.Policies.map(p => normId(p.PolicyId)));
-    for (const key of ["Settings", "Shadow"]) subset[key] = d[key].filter(s => ids.has(normId(s.PolicyId)));
-    subset.Conflicts = d.Conflicts.filter(c => (c.Sources || []).some(src => ids.has(normId(src.PolicyId))));
+    const ids = new Set(subset.Policies.map(p => normId(p.PolicyId)).filter(Boolean));
+    const polNames = new Set(subset.Policies.filter(p => !normId(p.PolicyId)).map(p => normId(p.Name)).filter(Boolean));
+    const hasPol = (pidRaw, nameRaw) => {
+      const pid = normId(pidRaw);
+      return pid ? ids.has(pid) : polNames.has(normId(nameRaw));
+    };
+    for (const key of ["Settings", "Shadow"]) subset[key] = d[key].filter(s => hasPol(s.PolicyId, s.PolicyName));
+    subset.Conflicts = d.Conflicts.filter(c => (c.Sources || []).some(src => hasPol(src.PolicyId, src.Policy)));
   }
   // Inspect withheld source keys against the full scope even when only conflicts are exported.
   subset._source = d;
   return subset;
+}
+
+const SECRET_PROP_NAMES = new Set(["tokenvalue","token","qrcodecontent","qrcodeimage","password","presharedkey",
+  "sharedsecret","privatekey","certificatepassword","pfxblob","encryptedpfxblob","encryptedpfxpassword",
+  "enrollmenttoken","appleidpassword","clientsecret","secretvalue","wifipassword","adminaccountpassword",
+  "addomainpassword","deviceaccountpassword","productkey","advancedthreatprotectiononboardingblob",
+  "advancedthreatprotectionoffboardingblob","azureoperationalinsightsworkspacekey","kioskmodeexitcode","activationcodes"]);
+function isSecretSettingName(name) {
+  const raw = String(name || "").trim();
+  if (!raw) return false;
+  if (SECRET_PROP_NAMES.has(raw.toLowerCase())) return true;
+  if (/(?:oma.?uri|pass(?:word|phrase|code)|passwd|secret|token|credential|connection.?string|pre.?shared|psk|pfx|(?:^|[^a-z])(?:pwd|pin)(?:[^a-z]|$)|(?:api|private|licen[cs]e|product|access|shared|wpa|wep|network|encryption|signing|auth|account|master|enrollment|subscription|client|nessus|recovery).?key)/i.test(raw)) return true;
+  return /(?:Psk|PSK|Pwd|PWD|Pin|PIN)(?:[^a-z]|$)/.test(raw);
 }
 
 function buildAiExport(devices, mode, anonymous, maxTokens, view) {
@@ -5229,11 +5262,12 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
         let det = String(s.Detail ?? "");
         let detWithheld = false;
         if (det) {
-          const sn = lc(String(s.Setting || "").trim());
+          const rawSn = String(s.Setting || "").trim();
+          const sn = lc(rawSn);
           const snBare = sn.replace(/^custom oma-uri:\s*/i, "");
           const isSecretRow = isOmaPolicy || Boolean(s.IsSecret) || hidden({ ...s, PolicyId: p.PolicyId, FamilyLabel: p.FamilyLabel }) ||
             secretSettingNames.has(k + "|" + sn) || (snBare && secretSettingNames.has(k + "|" + snBare)) ||
-            /(?:^|\b)(?:oma-uri|password|secret|passphrase|pre-?shared|private\s*key|recovery\s*key|token|credential|pfx)\b/i.test(sn);
+            isSecretSettingName(rawSn);
           if (isSecretRow) { det = "[withheld]"; detWithheld = true; }
           else if (/current\s*value\s*:/i.test(det)) { det = det.replace(/(current\s*value\s*:\s*)[\s\S]+$/i, "$1[withheld]"); detWithheld = true; }
         }
@@ -5296,7 +5330,7 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
     for (const ca of d.ConditionalAccess || []) {
       if (mode === "Troubleshooting" && !problem.test(ca.Outcome) && !/block|not satisf/i.test(ca.Outcome)) continue;
       if (mode !== "Changes") stats.included.ca++;
-      output.set("ca:" + (ca.Id ?? ca.Name), ["Conditional Access · " + ca.Name, facts(ca,"State GrantControls Outcome Reason")]);
+      output.set("ca:" + (ca.PolicyId ?? ca.Id ?? ca.Name), ["Conditional Access · " + ca.Name, facts(ca,"State GrantControls Outcome Reason")]);
     }
     return output;
   }
@@ -6021,7 +6055,7 @@ function renderDecisionWaterfall(kind, obj) {
     if (p.ManagedByConfigMgr) {
       steps.push({ title: "Authority", val: "ConfigMgr", detail: p.CoManagementWorkload || "Co-managed workload", cls: "wf-info", decider: true });
     } else if (p.Status === "Superseded") {
-      steps.push({ title: "Authority", val: "Superseded", detail: p.Priority != null ? "Priority " + p.Priority : "Higher priority wins", cls: "wf-block", decider: true });
+      steps.push({ title: "Authority", val: "Superseded", detail: p.Priority != null && p.Priority !== "" ? "Priority " + p.Priority : "Higher priority wins", cls: "wf-block", decider: true });
     } else if (p.Status === "NotApplicable") {
       steps.push({ title: "Authority", val: "Not applicable", detail: (p.Applicability && p.Applicability[0]) || "OS / edition mismatch", cls: "wf-block", decider: true });
     } else if (p.ApplicabilityUnknown) {
@@ -6233,7 +6267,7 @@ function paneHead(kind, title, meta, sub, actions) {
 function pSec(title, body, aside) { return body ? '<section class="psec"><div class="psec-head"><h3>' + title + '</h3>' + (aside || '') + '</div>' + body + '</section>' : ''; }
 function pKv(rows) { const r = rows.filter(x => x && x[1] !== "" && x[1] != null); return r.length ? '<dl class="pkv">' + r.map(x => '<dt>' + esc(x[0]) + '</dt><dd>' + x[1] + '</dd>').join("") + '</dl>' : ""; }
 const EXT_ICON = '<svg class="ext" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 8 8M12 9.5v4H2.5V4h4"/></svg>';
-const whyTitle = p => !p || p.Status === "Applies" || p.Status === "Assigned" ? (isDevScope() ? "Why it applies" : "Why it is in scope") : "Why it is " + statusText(p.Status).toLowerCase();
+const whyTitle = p => !p || p.Status === "Applies" || p.Status === "Assigned" ? (isDevScope() ? "Why it applies" : "Why it is in scope") : "Why it is " + esc(statusText(p.Status).toLowerCase());
 const whyNeeded = (via, p) => !!via && (isDevScope() || !p || via !== String(p.Assignment || ""));
 
 function asgTables(p) {
@@ -6324,7 +6358,10 @@ function openPolicyInspector(pid, isBack) {
     sst.map(s => '<tr><td>' + escPath(s.Setting || "") + '</td><td>' + esc(reportedStatusText(s.Status)) + '</td><td>' + esc(s.Detail || "") + '</td></tr>').join("") + '</tbody></table></div>');
   if ((p.TargetApps || []).length) {
     const uniqApps = dedupeTargetApps(p.TargetApps);
-    b += pSec("Targeted apps", '<ul class="plist">' + uniqApps.map(t => '<li>' + (t.AppId && getApp(t.AppId) ? '<button type="button" class="linkish" data-open-app="' + esc(String(t.AppId)) + '">' + esc(t.Name) + '</button>' : esc(t.Name)) + '</li>').join("") + '</ul>');
+    b += pSec("Targeted apps", '<ul class="plist">' + uniqApps.map(t => {
+      const lbl = t.Name || (t.AppId && (getApp(t.AppId) || {}).Name) || t.AppId || "App";
+      return '<li>' + (t.AppId && getApp(t.AppId) ? '<button type="button" class="linkish" data-open-app="' + esc(String(t.AppId)) + '">' + esc(lbl) + '</button>' : esc(lbl)) + '</li>';
+    }).join("") + '</ul>');
   }
   if (p.UnsupportedSettings) b += pSec("Not supported here", '<div class="pnote warn">' + fmtNum(p.UnsupportedSettings) + ' of its settings ' + (p.UnsupportedSettings > 1 ? "are" : "is") + ' not supported on this device\'s Windows edition or version, so ' + (p.UnsupportedSettings > 1 ? "they do" : "it does") + ' nothing here.</div>');
   const npid = normId(realId);
@@ -6392,7 +6429,11 @@ function openAppInspector(aid, isBack) {
   const assignments = appAssignmentGrid(a, dev), other = (a.Intents || []).filter(i => !INTENT_ORDER.includes(i.Intent)).map(i => intentBlock(a, i.Intent, dev)).join("");
   if (assignments || other) b += '<div class="sec-head"><h4>Assignments</h4>' + appCopyButton(a.AppId, "Copy all assignments of " + a.Name, true) + '</div>' + assignments;
   if (other) b += '<h4>Additional assignment intents</h4><div class="app-assignment-grid app-other-intents">' + other + '</div>';
-  if ((a.Relationships || []).length) b += '<h4>Supersedence &amp; dependencies</h4>' + a.Relationships.map(r => '<div class="rel"><span class="rk">' + esc(r.Relation) + '</span><span>' + (getApp(r.TargetId) ? '<button type="button" class="app-inline-link" data-app-action="details" data-app-id="' + esc(r.TargetId) + '">' + esc(r.TargetName) + '</button>' : esc(r.TargetName || r.TargetId)) + (r.TargetVersion ? ' <span class="small">v' + esc(r.TargetVersion) + '</span>' : '') + (r.Type ? ' <span class="mt">' + esc(r.Type) + '</span>' : '') + (r.Note ? '<span class="rn">' + esc(r.Note) + '</span>' : '') + '</span></div>').join("");
+  if ((a.Relationships || []).length) b += '<h4>Supersedence &amp; dependencies</h4>' + a.Relationships.map(r => {
+    const relApp = r.TargetId ? getApp(r.TargetId) : null;
+    const relLbl = r.TargetName || (relApp && relApp.Name) || r.TargetId || "App";
+    return '<div class="rel"><span class="rk">' + esc(r.Relation) + '</span><span>' + (relApp ? '<button type="button" class="app-inline-link" data-app-action="details" data-app-id="' + esc(r.TargetId) + '">' + esc(relLbl) + '</button>' : esc(relLbl)) + (r.TargetVersion ? ' <span class="small">v' + esc(r.TargetVersion) + '</span>' : '') + (r.Type ? ' <span class="mt">' + esc(r.Type) + '</span>' : '') + (r.Note ? '<span class="rn">' + esc(r.Note) + '</span>' : '') + '</span></div>';
+  }).join("");
   if ((a.ConfigPolicies || []).length) b += '<h4>App configuration &amp; protection policies</h4>' + a.ConfigPolicies.map(c => '<div class="cfgrow"><span>' + (getPol(c.PolicyId) ? '<button type="button" class="linkish" data-open-policy="' + esc(String(c.PolicyId)) + '">' + esc(c.Name) + '</button>' : esc(c.Name)) + '<div class="small">' + esc(c.FamilyLabel) + '</div></span>' + badgeHtml("b-" + cssSlug(c.Status), esc(statusText(c.Status))) + '</div>').join("");
   if ((a.Info || []).length) b += '<h4>App details</h4><div class="kv">' + a.Info.map(x => { const v = String(x.Value == null ? "" : x.Value), multi = /\n/.test(v) || v.length > 140; return '<div class="k">' + esc(x.Label) + '</div><div>' + (multi ? '<div class="ival mono">' + safeRichValueHtml(v, { inspector: true, label: x.Label }, esc(v)) + '</div>' : '<span' + (/command|rule|code|identifier|id$/i.test(x.Label) ? ' class="mono"' : '') + '>' + safeRichValueHtml(v, { inspector: true, label: x.Label }, esc(v)) + '</span>') + '</div>'; }).join("") + '</div>';
   const details = [["Last modified", fmtStamp(a.Modified)], ["Created", fmtStamp(a.Created)], ["Scope tags", Array.isArray(a.ScopeTags) ? a.ScopeTags.join(", ") : a.ScopeTags]].filter(x => x[1]);
@@ -6403,8 +6444,15 @@ function openAppInspector(aid, isBack) {
 }
 
 function learnUrlFor(s) {
-  const u = s && s.InfoUrl ? String(s.InfoUrl) : "";
-  if (/^https?:\/\//i.test(u)) return { url: u, direct: true };
+  const u = s && s.InfoUrl ? String(s.InfoUrl).trim() : "";
+  if (u) {
+    try {
+      const parsed = new URL(u);
+      if (parsed.protocol === "https:" && /(?:^|\.)(?:learn\.microsoft\.com|docs\.microsoft\.com|go\.microsoft\.com|aka\.ms)$/i.test(parsed.hostname)) {
+        return { url: parsed.href, direct: true };
+      }
+    } catch (e) {}
+  }
   let t = String(s && s.Setting || "").trim();
   const oma = /\(([^()]*\/[^()]+)\)\s*$/.exec(t);
   if (oma) t = oma[1];
@@ -6577,7 +6625,13 @@ function importSnapshotFiles(fileList) {
 
 async function loadSnapshotBatch(files) {
   const prevCount = DATA.devices.length;
-  const existingNames = new Set(DATA.devices.map(d => lc(d && d.Device && d.Device.DeviceName)));
+  const existingNames = new Set();
+  DATA.devices.forEach(d => {
+    const rawNm = lc(d && d.Device && d.Device.DeviceName);
+    const lblNm = lc(scopeLabel(d && d.Device));
+    if (rawNm) existingNames.add(rawNm);
+    if (lblNm) existingNames.add(lblNm);
+  });
   let addedCount = 0;
   let firstAddedIdx = -1;
   const errors = [];
@@ -6638,13 +6692,14 @@ async function loadSnapshotBatch(files) {
     }
     DATA.decryptedOmaSettings = [...new Set([...DATA.decryptedOmaSettings, ...norm.decryptedOmaSettings])];
     DATA.omaSecretKeys = [...new Set([...(DATA.omaSecretKeys || []), ...(norm.omaSecretKeys || [])])];
-    // A baseline summary describes exactly the scopes in one original file.
+    // A baseline summary or simulation banner describes exactly the scopes in one original file.
     DATA.driftSummary = DATA.devices.length ? null : norm.driftSummary;
+    DATA.simulation = DATA.devices.length ? null : norm.simulation;
     const snapTag = shortSnapshotTag(norm, fileName);
     const fileTag = fileName.replace(/\.(?:json|html?)$/i, "").slice(0, 40) || "import";
 
     norm.devices.forEach((dv, dIdx) => {
-      const baseName = String((dv.Device && dv.Device.DeviceName) || ("Scope " + (DATA.devices.length + 1))).trim();
+      const baseName = String((dv.Device && dv.Device.DeviceName) || scopeLabel(dv.Device) || ("Scope " + (DATA.devices.length + 1))).trim();
       let candidate = baseName;
       if (existingNames.has(lc(candidate))) {
         candidate = baseName + " (" + snapTag + ")";
@@ -6658,7 +6713,8 @@ async function loadSnapshotBatch(files) {
         }
         dv.Device.DeviceName = candidate;
       }
-      existingNames.add(lc(dv.Device.DeviceName));
+      if (dv.Device.DeviceName) existingNames.add(lc(dv.Device.DeviceName));
+      existingNames.add(lc(scopeLabel(dv.Device)));
       const nextIdx = DATA.devices.length;
       if (firstAddedIdx < 0) firstAddedIdx = nextIdx;
       DATA.devices.push(dv);
@@ -6672,6 +6728,14 @@ async function loadSnapshotBatch(files) {
 
   showImportIssues(errors, addedCount);
   if (!addedCount) return 0;
+
+  cancelChunkedRender();
+  const inspEl = byId("insp");
+  if (inspEl && inspEl.classList.contains("open")) { cmpPriorCur = null; closeInspector(); }
+  closeFacetPop(false);
+  closeFilterDrawer(false);
+  const aiDlg = byId("aiDialog");
+  if (aiDlg && aiDlg.open) aiDlg.close();
 
   DATA_ERROR = "";
   renderSecurityBanner();
@@ -6688,6 +6752,7 @@ async function loadSnapshotBatch(files) {
       if (el.id !== "sideOther" && el.id !== "sideSecurity") el.hidden = false;
     });
     cur = 0;
+    if (DATA.driftSummary && hasCompare()) cmpMode = "matrix";
     rebuildIndex();
     installSettingsAutoLoad();
     scheduleSearchIndexWarmup();
@@ -6760,7 +6825,7 @@ function diffPair(mapA, mapB, describeFn, equalFn) {
 // Script body rows moved from shared keys (script:scriptContent) to per-script keys (script:{id}:scriptContent).
 function normSettingDiffKey(key) {
   const k = normId(key);
-  const m = /^(?:script|remediation):(?:[^:]+:)?(scriptcontent|detectionscriptcontent|remediationscriptcontent)$/.exec(k);
+  const m = /^(?:script|remediation|compliance):(?:.+:)?(scriptcontent|detectionscriptcontent|remediationscriptcontent|scriptbody)$/.exec(k);
   return m ? "body:" + m[1] : k;
 }
 const firstConfPid = c => {
@@ -6960,9 +7025,16 @@ function diffTokenSets(arrA, arrB) {
   return { added, removed, unchanged, hasDiff: Boolean(added.length || removed.length) };
 }
 
+function conflictSourceDiffKey(s) {
+  if (!s) return "";
+  const pid = normId(s.PolicyId || "");
+  if (/^app:/i.test(pid)) return normId(pid + "|" + (s.Policy || ""));
+  return pid || normId(s.Policy || "");
+}
+
 function diffConflictSources(confA, confB) {
-  const mA = mapByKey(confA ? confA.Sources : [], s => normId(s.PolicyId || s.Policy || ""));
-  const mB = mapByKey(confB ? confB.Sources : [], s => normId(s.PolicyId || s.Policy || ""));
+  const mA = mapByKey(confA ? confA.Sources : [], conflictSourceDiffKey);
+  const mB = mapByKey(confB ? confB.Sources : [], conflictSourceDiffKey);
   const added = [], removed = [], modified = [], unchanged = [];
   mB.forEach((b, k) => { if (!mA.has(k)) added.push(b); });
   mA.forEach((a, k) => {
@@ -7085,12 +7157,11 @@ function computeDiffData() {
     const ref = sd.refB || sd.refA;
     if (!ref) return;
     const pidKey = normId(ref.PolicyId || "");
+    const pNameKey = normId(ref.PolicyName || "");
     if (pidKey) {
       if (!settingDiffsByPid.has(pidKey)) settingDiffsByPid.set(pidKey, []);
       settingDiffsByPid.get(pidKey).push(sd);
-    }
-    const pNameKey = normId(ref.PolicyName || "");
-    if (pNameKey) {
+    } else if (pNameKey) {
       if (!settingDiffsByName.has(pNameKey)) settingDiffsByName.set(pNameKey, []);
       settingDiffsByName.get(pNameKey).push(sd);
     }
@@ -7099,7 +7170,7 @@ function computeDiffData() {
   const splitViaNonAsg = v => String(v == null ? "" : v).split(/\s*\|\s*/).flatMap(x => x.split(/\s*;\s*/)).map(x => x.trim()).filter(x => x && !/^(?:Include|Exclude)\s*:/i.test(x) && !/^Not assigned$/i.test(x));
   const getPolSettingDiffs = (a, b) => {
     const pid = normId((b || a).PolicyId || "");
-    if (pid && settingDiffsByPid.has(pid)) return settingDiffsByPid.get(pid);
+    if (pid) return settingDiffsByPid.get(pid) || [];
     const pname = normId((b || a).Name || "");
     return pname && settingDiffsByName.has(pname) ? settingDiffsByName.get(pname) : [];
   };
@@ -7220,12 +7291,19 @@ function computeDiffData() {
     (a, b) => a.Kind === b.Kind && fmtConfSrc(a) === fmtConfSrc(b)
   );
 
+  const appReportedCompareText = a => {
+    if (!a || !a.Reported) return "";
+    const base = appReportedText(a);
+    const ver = String(a.Reported.Version || "").trim();
+    const mm = a.Reported.Mismatch ? "mismatch" : "";
+    return [base, ver ? "v" + ver : "", mm].filter(Boolean).join(" · ");
+  };
   const appAsgSig = a => extractAppAssignments(a).map(x => [x.intent, x.mode, x.groupId || x.target, x.target, x.filter, x.filterMode, x.options].join("|")).sort().join(";");
-  const appSig = a => [a.Status || "", a.EffectiveIntent || "", a.EffectiveLabel || "", a.IntentConflict ? "conflict" : "", a.Version || "", a.Resolution || "", appReportedText(a), appAsgSig(a)].join("|");
+  const appSig = a => [a.Status || "", a.EffectiveIntent || "", a.EffectiveLabel || "", a.IntentConflict ? "conflict" : "", a.Version || "", a.Resolution || "", appReportedCompareText(a), appAsgSig(a)].join("|");
   const appDet = (a, other) => {
     if (!a) return "";
     const showVer = a.Version && (!other || String(a.Version || "") !== String(other.Version || ""));
-    return [showVer ? "v" + a.Version : "", a.IntentConflict ? "Competing intents" : "", a.Resolution, appReportedText(a)].filter(Boolean).join(" · ");
+    return [showVer ? "v" + a.Version : "", a.IntentConflict ? "Competing intents" : "", a.Resolution, appReportedCompareText(a)].filter(Boolean).join(" · ");
   };
   const apps = diffPair(
     mapByKey(devA.Apps, a => normId(a.AppId || a.Name || "")),
@@ -7245,7 +7323,8 @@ function computeDiffData() {
           asgDiff.removed.forEach(x => summaryParts.push("- " + x.label));
           asgDiff.modified.forEach(x => summaryParts.push("~ " + (x.intentLabel ? x.intentLabel + ": " : "") + x.target + " (" + summarizeAssignmentFilterDiff(x.a, x.b) + ")"));
         }
-        if (appReportedText(a) !== appReportedText(b)) summaryParts.push("Reported: " + (appReportedText(a) || "None") + " -> " + (appReportedText(b) || "None"));
+        if (appReportedCompareText(a) !== appReportedCompareText(b)) summaryParts.push("Reported: " + (appReportedCompareText(a) || "None") + " -> " + (appReportedCompareText(b) || "None"));
+        if (!summaryParts.length && String(a.Resolution || "") !== String(b.Resolution || "")) summaryParts.push("Resolution changed");
       } else {
         const one = b || a;
         const asgLen = extractAppAssignments(one).length;
@@ -7280,12 +7359,18 @@ function openCompareRowInspector(rowIdx, side) {
   if (!r) return;
   const useB = side === "B" ? r.hasB : side === "A" ? r.hasA : (r.hasB || !r.hasA);
   const targetIdx = useB ? cmpIdxB : cmpIdxA;
-  if (cmpPriorCur === null) cmpPriorCur = cur;
+  const prevCur = cur;
+  const hadPrior = cmpPriorCur !== null;
+  if (!hadPrior) cmpPriorCur = cur;
   switchDeviceContext(targetIdx, true);
   if (r.inspectKind === "policy") openPolicyInspector(useB ? r.pidB : r.pidA);
   else if (r.inspectKind === "setting") openSettingInspector(useB ? r.refB : r.refA);
   else if (r.inspectKind === "app") openAppInspector(useB ? r.aidB : r.aidA);
   else if (r.inspectKind === "conflict") openAnyInspector(useB ? r.pidB : r.pidA);
+  if (!byId("insp").classList.contains("open")) {
+    switchDeviceContext(prevCur, true);
+    if (!hadPrior) cmpPriorCur = null;
+  }
 }
 
 /* ---------- click-to-inspect Compare Detail drawer ------------------------------------------ */
@@ -7344,7 +7429,7 @@ function renderCmpUnchangedList(list, emptyHeading, customTitle) {
   if (!arr.length) return "";
   const title = customTitle || ("Unchanged assignments (" + fmtNum(arr.length) + ")");
   const inner = '<ul class="plist">' + arr.map(x => '<li>' + esc(x.label) + '</li>').join("") + '</ul>';
-  if (emptyHeading) return pSec(title, inner);
+  if (emptyHeading) return pSec(esc(title), inner);
   return '<details class="cmp-unchanged-det"><summary>' + esc(title) + '</summary>' + inner + '</details>';
 }
 
@@ -7415,7 +7500,7 @@ function openCompareDiffInspector(rowIdx, isBack) {
       ["Version", a ? (a.Version || "") : "", b ? (b.Version || "") : ""],
       ["Intent conflict", a ? (a.IntentConflict ? "Yes" : "No") : "", b ? (b.IntentConflict ? "Yes" : "No") : ""],
       ["Resolution", a ? (a.Resolution || "") : "", b ? (b.Resolution || "") : ""],
-      ["Device reported", a ? appReportedText(a) : "", b ? appReportedText(b) : ""]
+      ["Device reported", a ? [appReportedText(a), a.Reported && a.Reported.Version ? "v" + String(a.Reported.Version).trim() : "", a.Reported && a.Reported.Mismatch ? "Mismatch" : ""].filter(Boolean).join(" · ") : "", b ? [appReportedText(b), b.Reported && b.Reported.Version ? "v" + String(b.Reported.Version).trim() : "", b.Reported && b.Reported.Mismatch ? "Mismatch" : ""].filter(Boolean).join(" · ") : ""]
     ]));
     if (r.asgDiff && r.asgDiff.unchanged.length) {
       body += pSec("Context", renderCmpUnchangedList(r.asgDiff.unchanged, false));
@@ -7440,8 +7525,8 @@ function openCompareDiffInspector(rowIdx, isBack) {
       ["Device support", a ? (a.Unsupported ? "Not supported" : "Supported") : "", b ? (b.Unsupported ? "Not supported" : "Supported") : ""]
     ]));
   } else if (r.inspectKind === "conflict") {
-    const mA = mapByKey(r.confA ? r.confA.Sources : [], s => normId(s.PolicyId || s.Policy || ""));
-    const mB = mapByKey(r.confB ? r.confB.Sources : [], s => normId(s.PolicyId || s.Policy || ""));
+    const mA = mapByKey(r.confA ? r.confA.Sources : [], conflictSourceDiffKey);
+    const mB = mapByKey(r.confB ? r.confB.Sources : [], conflictSourceDiffKey);
     const keys = new Set([...mA.keys(), ...mB.keys()]);
     const srcRows = [];
     keys.forEach(k => {
@@ -7852,20 +7937,45 @@ function computeFleetMatrix() {
     return rows;
   };
 
-  const policies = buildTab("policies", dv => (dv.Policies || []).map(p => {
-    const disp = statusText(p.Status) + (p.ManagedByConfigMgr ? " (ConfigMgr)" : "");
-    return {
-      key: normId(p.PolicyId || (p.FamilyLabel + "::" + p.Name)),
-      item: p.Name || "",
-      context: p.FamilyLabel || "",
-      sig: [p.Status || "", p.ManagedByConfigMgr ? "cm" : ""].join("|"),
-      display: disp,
-      short: shortCellText(disp, 22),
-      isConflict: false,
-      inspectKind: p.PolicyId ? "policy" : "",
-      inspectId: p.PolicyId ? String(p.PolicyId) : ""
-    };
-  }));
+  const fmSplitVia = v => String(v == null ? "" : v).split(/\s*\|\s*/).flatMap(x => x.split(/\s*;\s*/)).map(x => lc(x.trim())).filter(x => x && !/^(?:include|exclude)\s*:/i.test(x) && x !== "not assigned").sort().join(";");
+  const fmPolAsgSig = p => extractPolicyAssignments(p).map(x => [x.mode, x.groupId || x.target, x.target, x.filter, x.filterMode, x.options].join("|")).sort().join(";");
+  const fmAppAsgSig = a => extractAppAssignments(a).map(x => [x.intent, x.mode, x.groupId || x.target, x.target, x.filter, x.filterMode, x.options].join("|")).sort().join(";");
+  const fmAppRepSig = a => a && a.Reported ? [appReportedText(a), String(a.Reported.Version || "").trim(), a.Reported.Mismatch ? "mm" : ""].join("|") : "";
+
+  const policies = buildTab("policies", dv => {
+    const setByPid = new Map(), setByName = new Map();
+    (dv.Settings || []).forEach(s => {
+      const sk = normSettingDiffKey(s.Key || s.Setting || "") + "=" + String(s.Value == null ? "" : s.Value) + "|" + String(s.Conflict || "") + "|" + (s.Unsupported ? "1" : "0");
+      const pid = normId(s.PolicyId || "");
+      const pname = normId(s.PolicyName || "");
+      if (pid) {
+        if (!setByPid.has(pid)) setByPid.set(pid, []);
+        setByPid.get(pid).push(sk);
+      } else if (pname) {
+        if (!setByName.has(pname)) setByName.set(pname, []);
+        setByName.get(pname).push(sk);
+      }
+    });
+    return (dv.Policies || []).map(p => {
+      const pid = normId(p.PolicyId || "");
+      const pname = normId(p.Name || "");
+      const setList = pid ? (setByPid.get(pid) || []) : (setByName.get(pname) || []);
+      const setSig = setList.slice().sort().join("\n");
+      const asgList = extractPolicyAssignments(p);
+      const disp = statusText(p.Status) + (p.ManagedByConfigMgr ? " (ConfigMgr)" : "");
+      return {
+        key: normId(p.PolicyId || (p.FamilyLabel + "::" + p.Name)),
+        item: p.Name || "",
+        context: p.FamilyLabel || "",
+        sig: [p.Status || "", p.ManagedByConfigMgr ? "cm" : "", Number(p.SettingCount || 0), fmtScopeTagsStr(p), String(p.Reported || ""), String(p.Name || ""), String(p.Desc || ""), String(p.Modified || ""), fmPolAsgSig(p), asgList.length ? "" : fmSplitVia(p.Via), setSig].join("|"),
+        display: disp,
+        short: shortCellText(disp, 22),
+        isConflict: false,
+        inspectKind: p.PolicyId ? "policy" : "",
+        inspectId: p.PolicyId ? String(p.PolicyId) : ""
+      };
+    });
+  });
 
   const settings = buildTab("settings", dv => (dv.Settings || []).map((s, sIdx) => {
     const valStr = s.Value == null ? "" : String(s.Value);
@@ -7874,7 +7984,7 @@ function computeFleetMatrix() {
       key: normSettingDiffKey(s.Key || s.Setting || "") + "|" + normId(s.PolicyId || s.PolicyName || ""),
       item: s.Setting || s.Key || "",
       context: [s.Category, s.PolicyName].filter(Boolean).join(" · "),
-      sig: valStr + (isConf ? "|CONFLICT" : "") + (s.Unsupported ? "|UNSUP" : ""),
+      sig: valStr + "|" + String(s.Conflict || "") + (s.Unsupported ? "|UNSUP" : ""),
       display: valStr || "(empty)",
       short: isConf ? "Conflict" : shortCellText(valStr || "(empty)", 26),
       isConflict: isConf,
@@ -7889,7 +7999,7 @@ function computeFleetMatrix() {
       key: normId(a.AppId || a.Name || ""),
       item: a.Name || "",
       context: [a.Type, a.Publisher].filter(Boolean).join(" · "),
-      sig: [a.Status || "", a.EffectiveIntent || "", a.IntentConflict ? "CONFLICT" : ""].join("|"),
+      sig: [a.Status || "", a.EffectiveIntent || "", a.EffectiveLabel || "", a.IntentConflict ? "CONFLICT" : "", a.Version || "", a.Resolution || "", fmAppRepSig(a), fmAppAsgSig(a)].join("|"),
       display: disp + (a.IntentConflict ? " (conflict)" : ""),
       short: a.IntentConflict ? "Conflict" : shortCellText(disp, 22),
       isConflict: Boolean(a.IntentConflict),
@@ -8098,7 +8208,9 @@ function openFleetMatrixCompare(devIdx) {
 function openFleetMatrixInspect(devIdx, kind, id, rowKey) {
   const idx = Number(devIdx);
   if (!Number.isInteger(idx) || idx < 0 || idx >= DATA.devices.length) return;
-  if (cmpPriorCur === null) cmpPriorCur = cur;
+  const prevCur = cur;
+  const hadPrior = cmpPriorCur !== null;
+  if (!hadPrior) cmpPriorCur = cur;
   switchDeviceContext(idx, true);
   const k = String(kind || "");
   if (k === "policy") openPolicyInspector(id);
@@ -8115,6 +8227,10 @@ function openFleetMatrixInspect(devIdx, kind, id, rowKey) {
       target = settings.find(s => normId(s.Key) === normId(id)) || null;
     }
     if (target) openSettingInspector(target);
+  }
+  if (!byId("insp").classList.contains("open")) {
+    switchDeviceContext(prevCur, true);
+    if (!hadPrior) cmpPriorCur = null;
   }
 }
 
@@ -8736,6 +8852,8 @@ function installFilterDrawer() {
     cancelChunkedRender();
     dialog.querySelectorAll(".drawer-facet-q").forEach(inp => { inp.value = ""; filterDrawerSearch(inp); });
     clearFilters();
+    const doneBtn = byId("filterDrawerDone");
+    if (dialog.open && doneBtn && byId("filterDrawerClear").disabled) doneBtn.focus();
   });
   dialog.addEventListener("cancel", e => { e.preventDefault(); closeFilterDrawer(true); });
   dialog.addEventListener("close", () => {
@@ -9419,7 +9537,7 @@ function init() {
     if (tr && lastSettingsRows[+tr.dataset.idx]) openSettingInspector(lastSettingsRows[+tr.dataset.idx]);
   });
   settingsBody.addEventListener("keydown", e => {
-    if (e.target.closest && e.target.closest(".vwrap.expandable")) return;
+    if (e.target.closest && e.target.closest(".vwrap.expandable,[data-expand-val],button,a[href]")) return;
     const rows = [...settingsBody.querySelectorAll("tr[data-idx],tr.grp-row")];
     if (!rows.length) return;
     const current = e.target.closest && e.target.closest("tr[data-idx],tr.grp-row");
