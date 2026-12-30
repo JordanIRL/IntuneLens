@@ -1051,6 +1051,466 @@ Test-Case 'Parity & redaction hardening: Hashtable redaction, app: conflict kind
 
 #endregion
 
+#region ---------- 12. Audit Quality, Accuracy & Formatting Regressions ---------------
+
+Test-Case 'Remediation detection-only, Win32 PS detection formatting & script BOM stripping' {
+    # Active remediation & Exclude target must never be labeled detection only from Graph runRemediationScript=false
+    $remInc = @{
+        target               = @{ '@odata.type' = '#microsoft.graph.groupAssignmentTarget'; groupId = '00000000-0000-0000-0000-000000000101' }
+        runRemediationScript = $false
+        runSchedule          = @{ '@odata.type' = '#microsoft.graph.deviceHealthScriptHourlySchedule'; interval = 4 }
+    }
+    $remExc = @{
+        target               = @{ '@odata.type' = '#microsoft.graph.exclusionGroupAssignmentTarget'; groupId = '00000000-0000-0000-0000-000000000102' }
+        runRemediationScript = $false
+    }
+    Assert-Equal (Format-AssignmentOptions -Assignment $remInc) 'runs every 4 hours' 'Active remediation must not get detection only from Graph runRemediationScript=false'
+    Assert-Equal (Format-AssignmentOptions -Assignment $remExc) '' 'Exclude target must never get detection only'
+    Assert-Equal (Format-AssignmentOptions -Assignment $remInc -DetectionOnly) 'runs every 4 hours; detection only' 'Genuinely detection-only remediation Include target gets detection only'
+    Assert-Equal (Format-AssignmentOptions -Assignment $remExc -DetectionOnly) '' 'Genuinely detection-only remediation Exclude target must still never get detection only'
+
+    # Win32 PowerShellScriptDetection without runAsAccount must not emit "(runs as )"
+    $b64Script = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$([char]0xFEFF)Write-Output 'ok'"))
+    $detRule = @{
+        '@odata.type'         = '#microsoft.graph.win32LobAppPowerShellScriptDetection'
+        scriptContent         = $b64Script
+        runAs32Bit            = $true
+        enforceSignatureCheck = $true
+    }
+    $detFmt = Format-Win32Rule -Rule $detRule
+    Assert-NotMatch $detFmt 'runs as\s*\)' 'Detection rule without runAsAccount must not emit blank runs as'
+    Assert-Match $detFmt '^PowerShell script \(32-bit, signature check\)' 'Detection rule should format 32-bit and signature check cleanly'
+    Assert-NotMatch $detFmt ([string][char]0xFEFF) 'Decoded script body must strip UTF-8 BOM'
+
+    $detPlain = @{
+        '@odata.type' = '#microsoft.graph.win32LobAppPowerShellScriptDetection'
+        scriptContent = $b64Script
+    }
+    Assert-Match (Format-Win32Rule -Rule $detPlain) '^PowerShell script\r?\nWrite-Output' 'Plain detection rule without flags must omit empty parens'
+
+    $reqRule = @{
+        '@odata.type' = '#microsoft.graph.win32LobAppPowerShellScriptRule'
+        displayName   = 'CheckContoso'
+        runAsAccount  = 'system'
+        scriptContent = $b64Script
+    }
+    Assert-Match (Format-Win32Rule -Rule $reqRule) "^PowerShell script 'CheckContoso' \(runs as system\)" 'Rule with runAsAccount keeps runs as context'
+}
+
+Test-Case 'Device RSOP: overridden Enrollment WHfB becomes Superseded (Shadow) & Device.EnrollmentProfile falls back to Autopilot profile' {
+    $md = [pscustomobject]@{
+        id                    = '00000000-0000-0000-0000-000000000901'
+        deviceName            = 'CONTOSO-PC01'
+        serialNumber          = 'SN-CONTOSO-01'
+        operatingSystem       = 'Windows'
+        osVersion             = '10.0.22631.4000'
+        enrollmentProfileName = ''
+        userPrincipalName     = 'alex@contoso.com'
+        userId                = '00000000-0000-0000-0000-000000000801'
+    }
+    $devCtx = [pscustomobject]@{
+        DeviceGroupIds          = [HashSet[string]]::new([string[]]@('00000000-0000-0000-0000-000000000101'), [StringComparer]::OrdinalIgnoreCase)
+        UserGroupIds            = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        EvaluatedUser           = 'alex@contoso.com'
+        EvaluatedUserId         = '00000000-0000-0000-0000-000000000801'
+        EvaluatedUserIsOverride = $false
+        Md                      = $md
+        FilterCache             = @{}
+        MembershipUnknown       = $false
+    }
+    $corpus = [pscustomobject]@{
+        policies = @(
+            [pscustomobject]@{
+                Id = 'pol-enr-whfb'; Name = 'All users and all devices'; Family = 'enrollment'; FamilyLabel = 'Windows Hello for Business (enrollment)'
+                Platform = 'windows'; PriorityClass = 'whfb'; Priority = 'Default'; IsDefault = $true; ScopeTags = @('0'); TargetApps = @()
+                Assignments = @([pscustomobject]@{ Type = 'allDevicesAssignmentTarget'; GroupId = ''; FilterId = ''; FilterType = ''; Intent = ''; Options = 'default configuration' })
+                Settings = @([pscustomobject]@{ Key = 'legacy:whfb/pinMinimumLength'; Setting = 'Pin Minimum Length'; Value = '6'; Category = 'Windows Hello for Business (enrollment)' })
+            },
+            [pscustomobject]@{
+                Id = 'pol-dev-whfb'; Name = 'Contoso Device WHfB'; Family = 'legacy'; FamilyLabel = 'Template - Windows Identity Protection'
+                ODataType = 'windowsIdentityProtectionConfiguration'; Platform = 'windows'; ScopeTags = @('0'); TargetApps = @()
+                Assignments = @([pscustomobject]@{ Type = 'allDevicesAssignmentTarget'; GroupId = ''; FilterId = ''; FilterType = ''; Intent = ''; Options = '' })
+                Settings = @([pscustomobject]@{ Key = 'legacy:windowsIdentityProtectionConfiguration/pinMinimumLength'; Setting = 'Pin Minimum Length'; Value = '8'; Category = 'Windows Identity Protection' })
+            },
+            [pscustomobject]@{
+                Id = 'pol-ap-1'; Name = 'Contoso Autopilot Standard'; Family = 'autopilot'; FamilyLabel = 'Autopilot deployment profile'
+                Platform = 'windows'; PriorityClass = 'autopilot'; TargetKinds = 'device'; ScopeTags = @('0'); TargetApps = @()
+                Assignments = @([pscustomobject]@{ Type = 'groupAssignmentTarget'; GroupId = '00000000-0000-0000-0000-000000000101'; FilterId = ''; FilterType = ''; Intent = ''; Options = '' })
+                Settings = @([pscustomobject]@{ Key = 'legacy:autopilot/deviceNameTemplate'; Setting = 'Device Name Template'; Value = 'CONTOSO-%SERIAL%'; Category = 'Autopilot profile' })
+            }
+        )
+        assignedItems = @()
+        apps          = @()
+        filters       = @()
+    }
+    & {
+        function Resolve-GroupNames { param([string[]]$Ids) }
+        $res = Resolve-DeviceResultant -ManagedDevice $md -Corpus $corpus -DeviceContext $devCtx -SkipReported
+        $enrPol = $res.Policies | Where-Object { $_.PolicyId -eq 'pol-enr-whfb' }
+        Assert-Equal $enrPol.Status 'Superseded' 'Overridden enrollment WHfB policy must have Status = Superseded'
+        Assert-Equal (@($res.Settings | Where-Object { $_.PolicyId -eq 'pol-enr-whfb' }).Count) 0 'Superseded enrollment WHfB settings must not remain in Settings'
+        Assert-Equal (@($res.Shadow | Where-Object { $_.PolicyId -eq 'pol-enr-whfb' }).Count) 1 'Superseded enrollment WHfB settings must move to Shadow'
+        Assert-Equal $res.Device.EnrollmentProfile 'Contoso Autopilot Standard' 'Blank managedDevice.enrollmentProfileName must fall back to matched Autopilot profile name'
+    }
+}
+
+Test-Case 'Reported status: clean Get-ReportedPolicyStatus enums, suppressed Not applicable WU alerts & Get-ReportedScriptRun pagination' {
+    & {
+        $script:DeviceReportShape = 0
+        function Invoke-LensStream {
+            param([string]$Uri, $Body)
+            return @{
+                Schema = @(@{ Column = 'PolicyId' }, @{ Column = 'PolicyName' }, @{ Column = 'PolicyStatus' }, @{ Column = 'UPN' })
+                Values = @(
+                    @('pol-ok', 'Policy OK', 2, 'alex@contoso.com'),
+                    @('pol-na', 'Policy NA', 1, 'alex@contoso.com'),
+                    @('pol-unk', 'Policy Unk', 99, 'alex@contoso.com')
+                )
+            }
+        }
+        $rep = Get-ReportedPolicyStatus -IntuneDeviceId 'dev-1'
+        Assert-Equal $rep['pol-ok'].Status 'Succeeded' 'Mapped status code 2 must emit Succeeded without (2)'
+        Assert-Equal $rep['pol-na'].Status 'Not applicable' 'Mapped status code 1 must emit Not applicable without (1)'
+        Assert-Equal $rep['pol-unk'].Status 'Unknown (99)' 'Unmapped numeric status code must retain code'
+    }
+
+    # Get-ReportedUpdateState suppresses 'Not applicable' alert noise while preserving real alerts
+    $script:ExportJobCache = @{
+        'featureupdatedevicestate|pol-fu|dev-1' = [pscustomobject]@{
+            Error = ''
+            Rows  = @(
+                [pscustomobject]@{
+                    DeviceId = 'dev-1'; AADDeviceId = 'aad-1'; AggregateState = 'Success'
+                    CurrentDeviceUpdateStatus = 'Installed'; CurrentDeviceUpdateSubstatus = ''
+                    LatestAlertMessage = 'Not applicable'; FeatureUpdateVersion = 'Windows 11 24H2'
+                    LastWUScanTimeUTC = '2026-12-20T10:00:00Z'; EventDateTimeUTC = '2026-12-20T09:00:00Z'
+                }
+            )
+        }
+        'qualityupdatedevicestatusbypolicy|pol-qu|dev-1' = [pscustomobject]@{
+            Error = ''
+            Rows  = @(
+                [pscustomobject]@{
+                    DeviceId = 'dev-1'; AADDeviceId = 'aad-1'; AggregateState = 'Offering'
+                    CurrentDeviceUpdateStatus = 'Pending'; CurrentDeviceUpdateSubstatus = ''
+                    LatestAlertMessage = 'Restart required'; LastWUScanTimeUTC = ''; EventDateTimeUTC = ''
+                }
+            )
+        }
+    }
+    $fuRes = Get-ReportedUpdateState -FamilyLabel 'Windows Update - Feature' -PolicyId 'pol-fu' -IntuneDeviceId 'dev-1' -EntraDeviceId 'aad-1'
+    Assert-NotMatch $fuRes.Text '(?i)alert:' 'Not applicable alert must be suppressed from Windows Update Reported text'
+    $quRes = Get-ReportedUpdateState -FamilyLabel 'Windows Update - Quality (expedite)' -PolicyId 'pol-qu' -IntuneDeviceId 'dev-1' -EntraDeviceId 'aad-1'
+    Assert-Match $quRes.Text 'alert: Restart required' 'Actionable Windows Update alerts must still be displayed'
+
+    # Get-ReportedScriptRun: direct 400 fallback scans >2 pages of plain deviceRunStates and finds device on page 4
+    & {
+        $script:DeviceListCache = @{}
+        $script:CapturedScriptUris = [List[string]]::new()
+        function Invoke-Lens {
+            param([string]$Uri)
+            [void]$script:CapturedScriptUris.Add($Uri)
+            if ($Uri -like '*%3A*') {
+                throw (New-HttpErrorRecord -StatusCode 400 -Message 'No method match route template')
+            }
+            if ($Uri -match 'page=4') {
+                return @{ value = @(@{ id = 'scr-1:dev-target'; runState = 'success'; lastStateUpdateDateTime = '2026-12-20T12:00:00Z' }) }
+            }
+            if ($Uri -match 'page=(\d+)') {
+                $nextP = ([int]$Matches[1]) + 1
+                return @{ value = @(@{ id = "scr-1:other-$nextP"; runState = 'success' }); '@odata.nextLink' = "beta/deviceManagement/deviceManagementScripts/scr-1/deviceRunStates?page=$nextP" }
+            }
+            return @{ value = @(@{ id = 'scr-1:other-1'; runState = 'success' }); '@odata.nextLink' = 'beta/deviceManagement/deviceManagementScripts/scr-1/deviceRunStates?page=2' }
+        }
+        $runRes = Get-ReportedScriptRun -Collection 'deviceManagementScripts' -ScriptId 'scr-1' -IntuneDeviceId 'dev-target' -DeviceName 'CONTOSO-PC01'
+        Assert-Match $runRes.Text '(?i)^success' 'Get-ReportedScriptRun must find device beyond page 2 when direct composite-key lookup returns 400'
+        Assert-True (@($script:CapturedScriptUris | Where-Object { $_ -like '*scr-1%3Adev-target*' }).Count -ge 1) 'Direct lookup must percent-encode colon in composite key'
+    }
+}
+
+Test-Case 'Cross-platform MAM isolation, Edge intent-to-Catalog bridge & blank-categoryPath ADMX-to-Catalog bridge' {
+    # 1) MAM Android vs iOS on same bundle ID must NOT collide; Android vs Android MUST conflict
+    $rowAnd1 = [pscustomobject]@{ Key = 'mam:com.microsoft.office.excel:legacy:protectionsettings/pinRequired'; Setting = 'Pin Required'; Value = 'True'; Category = 'Protection settings' }
+    $rowIos1 = [pscustomobject]@{ Key = 'mam:com.microsoft.office.excel:legacy:protectionsettings/pinRequired'; Setting = 'Pin Required'; Value = 'False'; Category = 'Protection settings' }
+    $rowAnd2 = [pscustomobject]@{ Key = 'mam:com.microsoft.office.excel:legacy:protectionsettings/pinRequired'; Setting = 'Pin Required'; Value = 'False'; Category = 'Protection settings' }
+    Set-AppSettingConflictKeys -Rows @($rowAnd1) -Scopes @('com.microsoft.office.excel') -Prefix 'mam' -PolicyId 'p-and-1' -CombinedScope 'com.microsoft.office.excel' -Platform 'android'
+    Set-AppSettingConflictKeys -Rows @($rowIos1) -Scopes @('com.microsoft.office.excel') -Prefix 'mam' -PolicyId 'p-ios-1' -CombinedScope 'com.microsoft.office.excel' -Platform 'ios'
+    Set-AppSettingConflictKeys -Rows @($rowAnd2) -Scopes @('com.microsoft.office.excel') -Prefix 'mam' -PolicyId 'p-and-2' -CombinedScope 'com.microsoft.office.excel' -Platform 'android'
+    Assert-Equal $rowAnd1.ConflictKeys[0] 'mam:android:com.microsoft.office.excel:legacy:protectionsettings/pinRequired'
+    Assert-Equal $rowIos1.ConflictKeys[0] 'mam:ios:com.microsoft.office.excel:legacy:protectionsettings/pinRequired'
+
+    $defPolsCross = [HashSet[string]]::new([string[]]@('p-and-1', 'p-ios-1'), [StringComparer]::OrdinalIgnoreCase)
+    $rowsCross = [List[object]]::new()
+    [void]$rowsCross.Add([pscustomobject]@{ PolicyId = 'p-and-1'; PolicyName = 'Android MAM'; FamilyLabel = 'App Protection - Android'; Key = $rowAnd1.Key; Setting = $rowAnd1.Setting; Value = 'True'; ConflictKeys = $rowAnd1.ConflictKeys; Conflict = '' })
+    [void]$rowsCross.Add([pscustomobject]@{ PolicyId = 'p-ios-1'; PolicyName = 'iOS MAM'; FamilyLabel = 'App Protection - iOS/iPadOS'; Key = $rowIos1.Key; Setting = $rowIos1.Setting; Value = 'False'; ConflictKeys = $rowIos1.ConflictKeys; Conflict = '' })
+    $confCross = @(Find-LensSettingConflicts -SettingRows $rowsCross -SettingSources @($rowAnd1, $rowIos1) -DefinitePolicyIds $defPolsCross -PolicyFamilyById @{ 'p-and-1' = 'mam'; 'p-ios-1' = 'mam' })
+    Assert-Equal $confCross.Count 0 'Android and iOS MAM policies sharing Microsoft app ID must never collide'
+
+    $defPolsSame = [HashSet[string]]::new([string[]]@('p-and-1', 'p-and-2'), [StringComparer]::OrdinalIgnoreCase)
+    $rowsSame = [List[object]]::new()
+    [void]$rowsSame.Add([pscustomobject]@{ PolicyId = 'p-and-1'; PolicyName = 'Android MAM A'; FamilyLabel = 'App Protection - Android'; Key = $rowAnd1.Key; Setting = $rowAnd1.Setting; Value = 'True'; ConflictKeys = $rowAnd1.ConflictKeys; Conflict = '' })
+    [void]$rowsSame.Add([pscustomobject]@{ PolicyId = 'p-and-2'; PolicyName = 'Android MAM B'; FamilyLabel = 'App Protection - Android'; Key = $rowAnd2.Key; Setting = $rowAnd2.Setting; Value = 'False'; ConflictKeys = $rowAnd2.ConflictKeys; Conflict = '' })
+    $confSame = @(Find-LensSettingConflicts -SettingRows $rowsSame -SettingSources @($rowAnd1, $rowAnd2) -DefinitePolicyIds $defPolsSame -PolicyFamilyById @{ 'p-and-1' = 'mam'; 'p-and-2' = 'mam' })
+    Assert-Equal $confSame.Count 1 'Two Android MAM policies on same app with differing values must conflict'
+    Assert-Equal $confSame[0].TargetApp 'com.microsoft.office.excel' 'TargetApp must extract bundle ID cleanly past platform prefix'
+
+    # 2) Edge legacy intent <-> Settings Catalog bridge + Defender Network Protection mapping
+    $edgeIntentRows = @(Convert-IntentSettings -Settings @(@{ definitionId = 'admx--microsoftedge_PasswordManagerEnabled'; value = 'disabled' }) -DefMap @{ 'admx--microsoftedge_PasswordManagerEnabled' = @{ Name = 'Enable saving passwords to the password manager'; Category = 'Password manager' } })
+    $edgeDefId = 'device_vendor_msft_policy_config_microsoft_edge~policy~microsoft_edge~passwordmanager_passwordmanagerenabled'
+    $edgeCatDefs = @{
+        $edgeDefId = @{
+            id = $edgeDefId; displayName = 'Enable saving passwords to the password manager'; categoryId = 'cat-edge'
+            baseUri = './Device/Vendor/MSFT/Policy/Config'; offsetUri = '/microsoft_edge~Policy~microsoft_edge~PasswordManager/PasswordManagerEnabled'
+            options = @(@{ itemId = "${edgeDefId}_1"; displayName = 'Enabled'; optionValue = @{ value = 1 } })
+        }
+    }
+    $edgeCatItems = @(@{ settingInstance = @{ '@odata.type' = '#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance'; settingDefinitionId = $edgeDefId; choiceSettingValue = @{ value = "${edgeDefId}_1"; children = @() } } })
+    $edgeCatRows = @(Convert-CatalogSettings -SettingItems $edgeCatItems -CategoryMap @{ 'cat-edge' = 'Password manager' } -Definitions $edgeCatDefs)
+    $edgeDefPols = [HashSet[string]]::new([string[]]@('p-edge-int', 'p-edge-cat'), [StringComparer]::OrdinalIgnoreCase)
+    $edgeRows = [List[object]]::new()
+    [void]$edgeRows.Add((New-SettingRow -Setting $edgeIntentRows[0] -Policy ([pscustomobject]@{ Id = 'p-edge-int'; Name = 'Edge Baseline'; FamilyLabel = 'Edge baseline (legacy intent)' }) -PolicyName 'Edge Baseline' -Via ''))
+    [void]$edgeRows.Add((New-SettingRow -Setting $edgeCatRows[0] -Policy ([pscustomobject]@{ Id = 'p-edge-cat'; Name = 'Edge Catalog'; FamilyLabel = 'Settings Catalog' }) -PolicyName 'Edge Catalog' -Via ''))
+    $edgeConfs = @(Find-LensSettingConflicts -SettingRows $edgeRows -SettingSources @($edgeIntentRows[0], $edgeCatRows[0]) -DefinitePolicyIds $edgeDefPols -PolicyFamilyById @{ 'p-edge-int' = 'intent'; 'p-edge-cat' = 'catalog' })
+    Assert-Equal $edgeConfs.Count 1 'Edge legacy intent vs Settings Catalog with opposing values must detect cross-family CONFLICT'
+
+    $npBridge = Resolve-LegacyCspBridge -BridgeKey 'windows10EndpointProtectionConfiguration/defenderEnableNetworkProtection' -Value 'auditMode'
+    Assert-Equal $npBridge.CspKey 'x:csp:./device/vendor/msft/policy/config/defender/enablenetworkprotection'
+    Assert-Equal $npBridge.XValue '2'
+
+    # 3) Blank categoryPath ADMX <-> Settings Catalog cross-family bridge
+    $admxBlank = @(Convert-AdmxValues -DefinitionValues @(
+        @{
+            id = 'dv-sitzone'; enabled = $true
+            definition = @{ id = 'def-sitzone'; displayName = 'Site to Zone Assignment List'; classType = 'machine'; categoryPath = '' }
+            presentationValues = @()
+        }
+    ))
+    Assert-Equal $admxBlank[0].Category 'Administrative Templates (ADMX)' 'ADMX setting with empty categoryPath must get non-empty fallback Category'
+    $catSzId = 'device_vendor_msft_policy_config_internetexplorer~policy~internetexplorer_sitetozoneassignmentlist'
+    $catSzDefs = @{
+        $catSzId = @{
+            id = $catSzId; displayName = 'Site to Zone Assignment List'; categoryId = '00000000-0000-0000-0000-000000000777'
+            baseUri = './Device/Vendor/MSFT/Policy/Config'; offsetUri = '/InternetExplorer/SiteToZoneAssignmentList'
+            options = @(@{ itemId = "${catSzId}_0"; displayName = 'Disabled'; optionValue = @{ value = 0 } })
+        }
+    }
+    $catSzRows = @(Convert-CatalogSettings -SettingItems @(@{ settingInstance = @{ '@odata.type' = '#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance'; settingDefinitionId = $catSzId; choiceSettingValue = @{ value = "${catSzId}_0"; children = @() } } }) -CategoryMap @{} -Definitions $catSzDefs -FallbackCategory 'Settings Catalog')
+    Assert-Equal $catSzRows[0].Category 'Settings Catalog' 'Unmapped GUID categoryId must fall back to FallbackCategory'
+    $szPols = [HashSet[string]]::new([string[]]@('p-admx-sz', 'p-cat-sz'), [StringComparer]::OrdinalIgnoreCase)
+    $szRows = [List[object]]::new()
+    [void]$szRows.Add((New-SettingRow -Setting $admxBlank[0] -Policy ([pscustomobject]@{ Id = 'p-admx-sz'; Name = 'ADMX IE'; FamilyLabel = 'Administrative Templates (ADMX)' }) -PolicyName 'ADMX IE' -Via ''))
+    [void]$szRows.Add((New-SettingRow -Setting $catSzRows[0] -Policy ([pscustomobject]@{ Id = 'p-cat-sz'; Name = 'Catalog IE'; FamilyLabel = 'Settings Catalog' }) -PolicyName 'Catalog IE' -Via ''))
+    $szConfs = @(Find-LensSettingConflicts -SettingRows $szRows -SettingSources @($admxBlank[0], $catSzRows[0]) -DefinitePolicyIds $szPols -PolicyFamilyById @{ 'p-admx-sz' = 'admx'; 'p-cat-sz' = 'catalog' })
+    Assert-Equal $szConfs.Count 1 'ADMX with blank categoryPath must bridge to Settings Catalog Policy CSP setting on matching name'
+}
+
+Test-Case 'Tenant mode: ExcludeOnly status, App EffectiveIntent & DuplicatePolicyNames scoping' {
+    $corpus = [pscustomobject]@{
+        tenantName = 'Contoso'
+        filters    = @()
+        policies   = @(
+            [pscustomobject]@{
+                Id = 'p-excl-only'; Name = 'Exclude Only Policy'; Family = 'catalog'; FamilyLabel = 'Settings Catalog'; Platform = 'windows'; ScopeTags = @('0'); TargetApps = @(); Modified = '2026-12-01'
+                Assignments = @([pscustomobject]@{ Type = 'exclusionGroupAssignmentTarget'; GroupId = 'g-1'; FilterId = ''; FilterType = ''; Intent = ''; Options = '' })
+                Settings = @([pscustomobject]@{ Key = 'k1'; Setting = 'S1'; Value = 'Enabled'; Category = 'General' })
+            },
+            # Two built-in defaults named "All users and all devices" across families -> must NOT be flagged as duplicate
+            [pscustomobject]@{
+                Id = 'p-def-1'; Name = 'All users and all devices'; Family = 'enrollment'; FamilyLabel = 'Enrollment Status Page'; Platform = 'windows'; IsDefault = $true; PriorityClass = 'esp'; ScopeTags = @('0'); TargetApps = @(); Modified = '2026-12-01'
+                Assignments = @([pscustomobject]@{ Type = 'allDevicesAssignmentTarget'; GroupId = ''; FilterId = ''; FilterType = ''; Intent = ''; Options = 'default configuration' }); Settings = @()
+            },
+            [pscustomobject]@{
+                Id = 'p-def-2'; Name = 'All users and all devices'; Family = 'enrollment'; FamilyLabel = 'Enrollment restriction (device limit)'; Platform = 'other'; IsDefault = $true; PriorityClass = 'limit'; ScopeTags = @('0'); TargetApps = @(); Modified = '2026-12-01'
+                Assignments = @([pscustomobject]@{ Type = 'allDevicesAssignmentTarget'; GroupId = ''; FilterId = ''; FilterType = ''; Intent = ''; Options = 'default configuration' }); Settings = @()
+            },
+            # Android device admin vs Android Enterprise platform restrictions sharing name -> distinct PriorityClass -> NOT duplicate
+            [pscustomobject]@{
+                Id = 'p-andr-da'; Name = 'Contoso Android Restrictions'; Family = 'enrollment'; FamilyLabel = 'Enrollment restriction (platform)'; Platform = 'android'; PriorityClass = 'restriction:android'; ScopeTags = @('0'); TargetApps = @(); Modified = '2026-12-01'
+                Assignments = @(); Settings = @()
+            },
+            [pscustomobject]@{
+                Id = 'p-andr-ae'; Name = 'Contoso Android Restrictions'; Family = 'enrollment'; FamilyLabel = 'Enrollment restriction (platform)'; Platform = 'android'; PriorityClass = 'restriction:androidForWork'; ScopeTags = @('0'); TargetApps = @(); Modified = '2026-12-01'
+                Assignments = @(); Settings = @()
+            },
+            # Same name across iOS vs Android MAM -> different FamilyLabel/Platform -> NOT duplicate
+            [pscustomobject]@{
+                Id = 'p-mam-ios'; Name = 'Contoso MAM Default'; Family = 'mam'; FamilyLabel = 'App Protection - iOS/iPadOS'; Platform = 'ios'; ScopeTags = @('0'); TargetApps = @(); Modified = '2026-12-01'
+                Assignments = @(); Settings = @()
+            },
+            [pscustomobject]@{
+                Id = 'p-mam-and'; Name = 'Contoso MAM Default'; Family = 'mam'; FamilyLabel = 'App Protection - Android'; Platform = 'android'; ScopeTags = @('0'); TargetApps = @(); Modified = '2026-12-01'
+                Assignments = @(); Settings = @()
+            },
+            # Genuine duplicate: same Name, same FamilyLabel, same Platform
+            [pscustomobject]@{
+                Id = 'p-dup-a'; Name = 'Contoso Real Duplicate'; Family = 'catalog'; FamilyLabel = 'Settings Catalog'; Platform = 'windows'; ScopeTags = @('0'); TargetApps = @(); Modified = '2026-12-01'
+                Assignments = @(); Settings = @()
+            },
+            [pscustomobject]@{
+                Id = 'p-dup-b'; Name = 'Contoso Real Duplicate'; Family = 'catalog'; FamilyLabel = 'Settings Catalog'; Platform = 'windows'; ScopeTags = @('0'); TargetApps = @(); Modified = '2026-12-01'
+                Assignments = @(); Settings = @()
+            }
+        )
+        assignedItems = @()
+        apps = @(
+            [pscustomobject]@{
+                Id = 'app-req-avail'; Name = 'Contoso Editor'; Type = 'Win32 app'; OdataType = 'win32LobApp'; Platform = 'windows'; ScopeTags = @('0'); Info = @(); Relationships = @(); Modified = '2026-12-01'
+                Assignments = @(
+                    [pscustomobject]@{ Type = 'groupAssignmentTarget'; GroupId = 'g-1'; FilterId = ''; FilterType = ''; Intent = 'required'; Options = '' },
+                    [pscustomobject]@{ Type = 'allLicensedUsersAssignmentTarget'; GroupId = ''; FilterId = ''; FilterType = ''; Intent = 'available'; Options = '' }
+                )
+            },
+            [pscustomobject]@{
+                Id = 'app-uninst'; Name = 'Legacy Tool'; Type = 'Win32 app'; OdataType = 'win32LobApp'; Platform = 'windows'; ScopeTags = @('0'); Info = @(); Relationships = @(); Modified = '2026-12-01'
+                Assignments = @([pscustomobject]@{ Type = 'allDevicesAssignmentTarget'; GroupId = ''; FilterId = ''; FilterType = ''; Intent = 'uninstall'; Options = '' })
+            },
+            [pscustomobject]@{
+                Id = 'app-excl-only'; Name = 'Exclude Only App'; Type = 'Win32 app'; OdataType = 'win32LobApp'; Platform = 'windows'; ScopeTags = @('0'); Info = @(); Relationships = @(); Modified = '2026-12-01'
+                Assignments = @([pscustomobject]@{ Type = 'exclusionGroupAssignmentTarget'; GroupId = 'g-1'; FilterId = ''; FilterType = ''; Intent = 'required'; Options = '' })
+            }
+        )
+    }
+    & {
+        function Resolve-GroupNames { param([string[]]$Ids) }
+        $inv = Get-TenantInventoryResultant -Corpus $corpus
+        $pExcl = $inv.Policies | Where-Object { $_.PolicyId -eq 'p-excl-only' }
+        Assert-Equal $pExcl.Status 'ExcludeOnly' 'Exclude-only policy in Tenant mode must have Status = ExcludeOnly'
+        Assert-Equal (Format-LensFriendlyStatus 'ExcludeOnly') 'Exclude only'
+        Assert-Equal (@($inv.Hygiene.ExcludeOnlyPolicies | Where-Object { $_.Id -eq 'p-excl-only' }).Count) 1
+        Assert-Equal (@($inv.Hygiene.UnassignedPolicies | Where-Object { $_.Id -eq 'p-excl-only' }).Count) 0
+
+        $aReqAvail = $inv.Apps | Where-Object { $_.AppId -eq 'app-req-avail' }
+        $aUninst = $inv.Apps | Where-Object { $_.AppId -eq 'app-uninst' }
+        $aExcl = $inv.Apps | Where-Object { $_.AppId -eq 'app-excl-only' }
+        Assert-Equal $aReqAvail.EffectiveIntent 'requiredAndAvailable' 'Tenant-mode app with Required+Available must populate EffectiveIntent=requiredAndAvailable'
+        Assert-Equal $aUninst.EffectiveIntent 'uninstall' 'Tenant-mode app with Uninstall must populate EffectiveIntent=uninstall'
+        Assert-Equal $aExcl.Status 'ExcludeOnly' 'Exclude-only app must have Status = ExcludeOnly'
+        Assert-Equal $aExcl.EffectiveIntent '' 'Exclude-only app must have empty EffectiveIntent'
+
+        Assert-Equal @($inv.Hygiene.DuplicatePolicyNames).Count 1 'Only the genuine same-family/same-platform duplicate should be flagged'
+        Assert-Equal $inv.Hygiene.DuplicatePolicyNames[0].Name 'Contoso Real Duplicate'
+    }
+}
+
+Test-Case 'Legacy cleanup, $implementationId stripping, readable objects, X.509 cert parsing & formatting polish' {
+    # Monolithic template: strip sentinels, telemetry counters, default-false bools, empty {}, and format nested objects + X.509 cert
+    $genPol = [ordered]@{
+        '@odata.type'            = '#microsoft.graph.windows10GeneralConfiguration'
+        id                       = 'pol-gen-1'
+        displayName              = 'Contoso PAC Only'
+        enrolledDeviceCount      = 0
+        deviceReporting          = 0
+        cortanaBlocked           = $false
+        usbBlocked               = $false
+        edgeCookiePolicy         = 'userDefined'
+        smartScreenAppInstallControl = 'notConfigured'
+        defenderMonitorFileActivity  = 'deviceDefault'
+        minimumPatchVersion      = '0000-00-00'
+        rolloutSettings          = @{}
+        networkProxyAutomaticConfigurationUrl = 'http://proxy.contoso.com/wpad.dat'
+    }
+    $genRows = @(Convert-LegacyProperties -Policy $genPol)
+    Assert-Equal $genRows.Count 1 'Monolithic windows10GeneralConfiguration with 1 real setting must drop false defaults, sentinels, empty {} and telemetry counters'
+    Assert-Equal $genRows[0].Value 'http://proxy.contoso.com/wpad.dat'
+
+    # Non-monolithic policy retains explicit false booleans and formats nested objects cleanly
+    $apPol = [ordered]@{
+        '@odata.type'             = '#microsoft.graph.windowsAutopilotDeploymentProfile'
+        id                        = 'pol-ap-1'
+        displayName               = 'Contoso Autopilot'
+        outOfBoxExperienceSetting = [ordered]@{ '@odata.type' = '#microsoft.graph.outOfBoxExperienceSetting'; hidePrivacySettings = $true; skipKeyboardSelectionPage = $false }
+        themeColor                = [ordered]@{ r = 0; g = 120; b = 212 }
+        extendedKeyUsages         = @([ordered]@{ name = 'Client Authentication'; objectIdentifier = '1.3.6.1.5.5.7.3.2' })
+        customSubjectAlternativeNames = @([ordered]@{ sanType = 'userPrincipalName'; name = '{{UserPrincipalName}}' })
+        scepServerUrls            = @('https://scep.contoso.com/mscep')
+    }
+    $apRows = @(Convert-LegacyProperties -Policy $apPol)
+    $oobeVal = ($apRows | Where-Object { $_.Setting -eq 'Out Of Box Experience Setting' }).Value
+    Assert-Match $oobeVal 'Hide Privacy Settings: True'
+    Assert-Match $oobeVal 'Skip Keyboard Selection Page: False'
+    Assert-NotMatch $oobeVal '^\{' 'Nested OOBE setting must be human-readable, not raw JSON'
+    Assert-Equal ($apRows | Where-Object { $_.Setting -eq 'Theme Color' }).Value 'rgb(0, 120, 212) (#0078D4)'
+    Assert-Equal ($apRows | Where-Object { $_.Setting -eq 'Extended Key Usages' }).Value 'Client Authentication (1.3.6.1.5.5.7.3.2)'
+    Assert-Equal ($apRows | Where-Object { $_.Setting -eq 'Custom Subject Alternative Names' }).Value 'User Principal Name: {{UserPrincipalName}}'
+    Assert-Equal ($apRows | Where-Object { $_.Setting -eq 'SCEP Server Urls' }).Value 'https://scep.contoso.com/mscep'
+
+    # Remove-JsonNoise strips $implementationId
+    $cleanedObj = Remove-JsonNoise -Value ([ordered]@{ '$implementationId' = 'deviceConfiguration--foo'; path = '\\files.contoso.com\share' })
+    Assert-Equal ($cleanedObj.Contains('$implementationId')) $false 'Remove-JsonNoise must strip $implementationId'
+
+    # Synthetic self-signed X.509 certificate (DER and PEM Base64)
+    $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+    try {
+        $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=Contoso Synthetic Root CA', $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        $nowUtc = [datetimeoffset]::UtcNow
+        $certObj = $req.CreateSelfSigned($nowUtc.AddDays(-1), $nowUtc.AddDays(365))
+        try {
+            $derB64 = [Convert]::ToBase64String($certObj.RawData)
+            $pemText = "-----BEGIN CERTIFICATE-----`n$derB64`n-----END CERTIFICATE-----"
+            $pemB64 = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($pemText))
+            $certPolDer = [ordered]@{ '@odata.type' = '#microsoft.graph.windows81TrustedRootCertificate'; id = 'c1'; displayName = 'Contoso Root DER'; trustedRootCertificate = $derB64 }
+            $certPolPem = [ordered]@{ '@odata.type' = '#microsoft.graph.androidDeviceOwnerTrustedRootCertificate'; id = 'c2'; displayName = 'Contoso Root PEM'; trustedRootCertificate = $pemB64 }
+            $derRow = @(Convert-LegacyProperties -Policy $certPolDer)[0]
+            $pemRow = @(Convert-LegacyProperties -Policy $certPolPem)[0]
+            Assert-Match $derRow.Value 'Subject: CN=Contoso Synthetic Root CA.*Self-signed.*Thumbprint:.*Expires: \d{4}-\d{2}-\d{2}' 'DER cert must render readable X.509 metadata'
+            Assert-Match $pemRow.Value 'Subject: CN=Contoso Synthetic Root CA.*Self-signed.*Thumbprint:.*Expires: \d{4}-\d{2}-\d{2}' 'PEM cert must render readable X.509 metadata'
+        }
+        finally { $certObj.Dispose() }
+    }
+    finally { $rsa.Dispose() }
+
+    # Expand-CatalogInstance: collapse A > A and humanize Apple DDM com.apple.configuration.*
+    $ddmDefs = @{
+        'ddm_root' = @{ id = 'ddm_root'; displayName = 'com.apple.configuration.softwareupdate.settings'; categoryId = '' }
+        'ddm_dup'  = @{ id = 'ddm_dup'; displayName = 'Configure favorites (User)'; categoryId = '' }
+        'ddm_dup_child' = @{ id = 'ddm_dup_child'; displayName = 'Configure favorites (User)'; categoryId = '' }
+    }
+    $ddmItems = @(
+        @{ settingInstance = @{ '@odata.type' = '#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance'; settingDefinitionId = 'ddm_root'; simpleSettingValue = @{ '@odata.type' = '#microsoft.graph.deviceManagementConfigurationStringSettingValue'; value = 'Auto' } } },
+        @{ settingInstance = @{ '@odata.type' = '#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance'; settingDefinitionId = 'ddm_dup'; choiceSettingValue = @{ value = 'ddm_dup_1'; children = @(@{ '@odata.type' = '#microsoft.graph.deviceManagementConfigurationSimpleSettingInstance'; settingDefinitionId = 'ddm_dup_child'; simpleSettingValue = @{ value = 'Contoso' } }) } } }
+    )
+    $ddmRows = @(Convert-CatalogSettings -SettingItems $ddmItems -CategoryMap @{} -Definitions $ddmDefs -FallbackCategory 'iOS Updates')
+    Assert-Equal $ddmRows[0].Setting 'Software update settings' 'Apple DDM prefix must be humanized'
+    Assert-Equal $ddmRows[2].Setting 'Configure favorites (User)' 'Redundant A > A parent/child display name must collapse'
+
+    # Convert-AdmxValues: dropdown label resolution & stripping trailing " =" on empty list values
+    $admxPolRows = @(Convert-AdmxValues -DefinitionValues @(
+        @{
+            id = 'dv-dd'; enabled = $true
+            definition = @{ id = 'def-dd'; displayName = 'Junk E-mail protection level'; classType = 'user'; categoryPath = '\Outlook\Junk E-mail' }
+            presentationValues = @(
+                @{
+                    id = 'pv-1'; value = '4294967295'
+                    presentation = @{ id = 'pr-1'; label = 'Protection level'; items = @(@{ displayName = 'No Automatic Filtering'; value = '4294967295' }) }
+                },
+                @{
+                    id = 'pv-2'; values = @(@{ name = 'Application Store  '; value = '' }, @{ name = 'contoso.com'; value = '1' })
+                    presentation = @{ id = 'pr-2'; label = 'Entries' }
+                }
+            )
+        }
+    ))
+    Assert-Equal ($admxPolRows | Where-Object { $_.Setting -like '*:: Protection level' }).Value 'No Automatic Filtering' 'ADMX dropdown value must resolve presentation item displayName'
+    Assert-Equal ($admxPolRows | Where-Object { $_.Setting -like '*:: Entries' }).Value 'Application Store; contoso.com=1' 'ADMX empty list value must not emit trailing " ="'
+
+    # ConvertTo-FriendlyName acronym & digit fixes
+    Assert-Equal (ConvertTo-FriendlyName 'runAs32Bit') 'Run As 32 Bit'
+    Assert-Equal (ConvertTo-FriendlyName 'enforce8021X') 'Enforce 802.1X'
+    Assert-Equal (ConvertTo-FriendlyName 'windows10GeneralConfiguration') 'Windows 10 General Configuration'
+    Assert-Equal (ConvertTo-FriendlyName 'allowWindows11Upgrade') 'Allow Windows 11 Upgrade'
+    Assert-Equal (ConvertTo-FriendlyName 'windows81SCEPCertificateProfile') 'Windows 8.1 SCEP Certificate Profile'
+    Assert-Equal (ConvertTo-FriendlyName 'bitLockerEnabled') 'BitLocker Enabled'
+    Assert-Equal (ConvertTo-FriendlyName 'antiSpywareRequired') 'Antispyware Required'
+    Assert-Equal (ConvertTo-FriendlyName 'wiFiBlocked') 'Wi-Fi Blocked'
+    Assert-Equal (ConvertTo-FriendlyName 'iosGeneralDeviceConfiguration') 'iOS General Device Configuration'
+    Assert-Equal (ConvertTo-FriendlyName 'ssid') 'SSID'
+    Assert-Equal (ConvertTo-FriendlyName 'eapType') 'EAP Type'
+    Assert-Equal (ConvertTo-FriendlyName 'scepServerUrls') 'SCEP Server Urls'
+    Assert-Equal (ConvertTo-FriendlyName 'maxSmb2Dialect') 'Max SMB2 Dialect'
+}
+
+#endregion
+
 $passed = @($script:Results | Where-Object { $_.Passed }).Count
 $failed = @($script:Results | Where-Object { -not $_.Passed }).Count
 $totalMs = ($script:Results | Measure-Object -Property Ms -Sum).Sum

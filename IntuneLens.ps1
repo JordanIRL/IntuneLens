@@ -2711,6 +2711,7 @@ function Format-LensFriendlyStatus {
     if ([string]::IsNullOrWhiteSpace($Status)) { return 'Unknown' }
     switch ($Status.Trim()) {
         'NotAssigned'        { return 'Not assigned' }
+        'ExcludeOnly'        { return 'Exclude only' }
         'NotTargeted'        { return 'Not targeted' }
         'NotApplicable'      { return 'Not applicable' }
         'FilteredOut'        { return 'Filtered out' }
@@ -2819,7 +2820,7 @@ function Remove-JsonNoise {
         $o = [ordered]@{}
         foreach ($k in $Value.Keys) {
             $ks = [string]$k
-            if ($ks.StartsWith('@') -or $ks.Contains('@odata')) { continue }
+            if ($ks.StartsWith('@') -or $ks.Contains('@odata') -or $ks -eq '$implementationId') { continue }
             $v = $Value[$k]
             if ($null -eq $v) { continue }
             # nested secrets (e.g. companyCodes[].enrollmentToken) never reach a report value
@@ -2865,15 +2866,145 @@ function ConvertFrom-Base64Text {
 
 function ConvertTo-FriendlyName {
     # 'defenderSecurityCenterDisableAppBrowserUI' -> 'Defender Security Center Disable App Browser UI'
-    # 'contactITName' -> 'Contact IT Name', 'windows81SCEPCertificateProfile' -> 'Windows81 SCEP Certificate Profile'
+    # 'contactITName' -> 'Contact IT Name', 'windows81SCEPCertificateProfile' -> 'Windows 8.1 SCEP Certificate Profile'
     param([string]$Text)
     if (-not $Text) { return $Text }
-    $t = $Text -creplace '([a-z0-9])([A-Z])', '$1 $2'
+    $t = $Text -creplace '8021[Xx](?![a-z])', ' 802.1X'
+    $t = $t -creplace '([a-z0-9])([A-Z])', '$1 $2'
     $t = $t -creplace '([A-Z]+)([A-Z][a-z])', '$1 $2'
+    $t = $t -creplace '(?<![Ww]in)(?<![Ss]mb)(?<=[a-z])(32|64)(?=\s|$|[_\.])', ' $1'
     $t = $t -replace '[_\.]+', ' '
     $t = ($t -replace '\s+', ' ').Trim()
     if ($t.Length -gt 0) { $t = $t.Substring(0, 1).ToUpperInvariant() + $t.Substring(1) }
+    $t = $t -ireplace '\bWindows81\b', 'Windows 8.1'
+    $t = $t -ireplace '\bWindows10\b', 'Windows 10'
+    $t = $t -ireplace '\bWindows11\b', 'Windows 11'
+    $t = $t -ireplace '\bBit Locker\b', 'BitLocker'
+    $t = $t -ireplace '\bAnti Spyware\b', 'Antispyware'
+    $t = $t -ireplace '\bWi Fi\b', 'Wi-Fi'
+    $t = $t -ireplace '\bIos\b', 'iOS'
+    $t = $t -ireplace '\bMac Os\b', 'macOS'
+    $t = $t -ireplace '\bSsid\b', 'SSID'
+    $t = $t -ireplace '\bEap\b', 'EAP'
+    $t = $t -ireplace '\bScep\b', 'SCEP'
+    $t = $t -ireplace '\bSmb2\b', 'SMB2'
+    $t = $t -ireplace '\bSmb\b', 'SMB'
+    $t = $t -ireplace '\b802 1 X\b', '802.1X'
     return $t
+}
+
+function Format-LensX509CertificateValue {
+    # Parses a Base64-encoded X.509 DER or PEM certificate into concise readable metadata.
+    # Returns $null when the input is not a valid X.509 certificate.
+    param([string]$Base64Value)
+    if ([string]::IsNullOrWhiteSpace($Base64Value)) { return $null }
+    try {
+        $rawBytes = [Convert]::FromBase64String($Base64Value.Trim())
+        if (-not $rawBytes -or $rawBytes.Length -lt 64) { return $null }
+        $certBytes = $rawBytes
+        $asAscii = [System.Text.Encoding]::ASCII.GetString($rawBytes)
+        if ($asAscii -match '-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\r\n]+?)\s*-----END CERTIFICATE-----') {
+            $certBytes = [Convert]::FromBase64String(($Matches[1] -replace '\s+', ''))
+        }
+        $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certBytes)
+        try {
+            $subj = ([string]$cert.Subject).Trim()
+            $iss  = ([string]$cert.Issuer).Trim()
+            $tp   = ([string]$cert.Thumbprint).Trim()
+            $exp  = $cert.NotAfter.ToUniversalTime().ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+            $parts = [List[string]]::new()
+            if ($subj) { [void]$parts.Add("Subject: $subj") }
+            if ($iss -and $iss -ne $subj) { [void]$parts.Add("Issuer: $iss") }
+            elseif ($iss) { [void]$parts.Add('Self-signed') }
+            if ($tp) { [void]$parts.Add("Thumbprint: $tp") }
+            if ($exp) { [void]$parts.Add("Expires: $exp") }
+            if ($parts.Count -gt 0) { return ($parts.ToArray() -join ' · ') }
+        }
+        finally { $cert.Dispose() }
+    }
+    catch { }
+    return $null
+}
+
+function Format-LensReadableValue {
+    # Formats nested dictionaries/arrays cleanly for human display in legacy templates and intents
+    # (instead of raw compressed JSON blobs), skipping empty objects and unconfigured sentinels.
+    param($Value, [switch]$FreeFormKeys, [int]$Depth = 0)
+    if ($null -eq $Value) { return '' }
+    if ($Depth -gt 12) { return (Format-SettingValue -Value $Value -FreeFormKeys:$FreeFormKeys) }
+    if ($Value -is [datetime] -or $Value -is [datetimeoffset]) { return (Format-GraphDate $Value) }
+    if ($Value -is [bool]) { if ($Value) { return 'True' } else { return 'False' } }
+    if ($Value -is [string]) {
+        $s = $Value.Trim()
+        if ($s -eq '' -or $s -match '^(?:0001-01-01|0000-00-00)(?:T|$)' -or $s -imatch '^(?:notConfigured|userDefined|deviceDefault)$') { return '' }
+        return (Format-IsoDuration $s)
+    }
+    if ($Value -isnot [System.Collections.IDictionary] -and $Value -isnot [System.Management.Automation.PSCustomObject] -and -not ($Value -is [System.Collections.IEnumerable] -and $Value -isnot [string])) {
+        return [string]$Value
+    }
+
+    $clean = Remove-JsonNoise -Value $Value -FreeFormKeys:$FreeFormKeys
+    if ($null -eq $clean) { return '' }
+
+    if ($clean -is [System.Collections.IDictionary]) {
+        $keys = @($clean.Keys)
+        if ($keys.Count -eq 0) { return '' }
+        # RGB color dictionary (Company Portal themeColor) -> rgb(R, G, B) (#RRGGBB)
+        if ($keys.Count -eq 3 -and $clean.Contains('r') -and $clean.Contains('g') -and $clean.Contains('b')) {
+            try {
+                $r = [int]$clean['r']; $g = [int]$clean['g']; $b = [int]$clean['b']
+                if ($r -ge 0 -and $r -le 255 -and $g -ge 0 -and $g -le 255 -and $b -ge 0 -and $b -le 255) {
+                    return ("rgb({0}, {1}, {2}) (#{0:X2}{1:X2}{2:X2})" -f $r, $g, $b)
+                }
+            } catch { }
+        }
+        # Extended Key Usage: { name, objectIdentifier }
+        if ($keys.Count -le 2 -and $clean.Contains('objectIdentifier')) {
+            $ekName = ([string]$clean['name']).Trim()
+            $ekOid  = ([string]$clean['objectIdentifier']).Trim()
+            if ($ekName -and $ekOid) { return ("{0} ({1})" -f $ekName, $ekOid) }
+            if ($ekOid) { return $ekOid }
+            if ($ekName) { return $ekName }
+        }
+        # Custom Subject Alternative Name: { sanType, name }
+        if ($keys.Count -le 2 -and $clean.Contains('sanType') -and $clean.Contains('name')) {
+            $sanType = ConvertTo-FriendlyName ([string]$clean['sanType'])
+            $sanVal  = ([string]$clean['name']).Trim()
+            if ($sanType -and $sanVal) { return ("{0}: {1}" -f $sanType, $sanVal) }
+        }
+        # Simple name/value pair (e.g. exemptedAppProtocols, exemptedAppPackages)
+        if ($keys.Count -eq 2 -and $clean.Contains('name') -and $clean.Contains('value')) {
+            $pn = ([string]$clean['name']).Trim()
+            $pv = Format-LensReadableValue -Value $clean['value'] -FreeFormKeys:$FreeFormKeys -Depth ($Depth + 1)
+            if ($pn -and $pv) { return ("{0}: {1}" -f $pn, $pv) }
+            if ($pn) { return $pn }
+        }
+
+        $parts = [List[string]]::new()
+        foreach ($k in $keys) {
+            $ks = [string]$k
+            $fv = Format-LensReadableValue -Value $clean[$k] -FreeFormKeys:$FreeFormKeys -Depth ($Depth + 1)
+            if ($fv -eq '') { continue }
+            [void]$parts.Add(("{0}: {1}" -f (ConvertTo-FriendlyName $ks), $fv))
+        }
+        if ($parts.Count -eq 0) { return '' }
+        return ($parts.ToArray() -join '; ')
+    }
+
+    if ($clean -is [System.Collections.IEnumerable] -and $clean -isnot [string]) {
+        $items = [List[string]]::new()
+        $hasComplex = $false
+        foreach ($el in @($clean)) {
+            if ($el -is [System.Collections.IDictionary]) { $hasComplex = $true }
+            $fv = Format-LensReadableValue -Value $el -FreeFormKeys:$FreeFormKeys -Depth ($Depth + 1)
+            if ($fv -ne '') { [void]$items.Add($fv) }
+        }
+        if ($items.Count -eq 0) { return '' }
+        if ($hasComplex -and $items.Count -gt 2) { return ($items.ToArray() -join "`n") }
+        return ($items.ToArray() -join '; ')
+    }
+
+    return [string]$clean
 }
 
 function Get-DefinitionTail {
@@ -3469,6 +3600,7 @@ $script:LegacyToCspBridge = & {
     Add-CspMapping 'defenderGuardedFoldersAllowedAppPaths' 'policy/config/defender/controlledfolderaccessallowedapplications' 'list'
     Add-CspMapping 'defenderAdditionalGuardedFolders' 'policy/config/defender/controlledfolderaccessprotectedfolders' 'list'
     Add-CspMapping 'defenderAttackSurfaceReductionExcludedPaths' 'policy/config/defender/attacksurfacereductiononlyexclusions' 'list'
+    Add-CspMapping 'defenderEnableNetworkProtection' 'policy/config/defender/enablenetworkprotection' @{ notConfigured = $null; userDefined = $null; disable = '0'; disabled = '0'; enable = '1'; enabled = '1'; audit = '2'; auditMode = '2' } -Intent
     Add-CspMapping 'defenderSecurityCenterBlockExploitProtectionOverride' 'policy/config/defender/allowexploitprotectionoverride' 'invertBool'
     Add-CspMapping 'defenderBlockCredentialStealing' 'policy/config/defender/attacksurfacereductionrules_blockcredentialstealingfromwindowslsass' $script:CspMapAsr
     Add-CspMapping 'defenderAdobeReaderLaunchChildProcess' 'policy/config/defender/attacksurfacereductionrules_blockadobereaderfromcreatingchildprocesses' $script:CspMapAsr
@@ -3516,6 +3648,7 @@ $script:LegacyToCspBridge = & {
     Add-CspMapping 'defenderPromptForSampleSubmission' 'policy/config/defender/submitsamplesconsent' @{ userDefined = $null; alwaysPrompt = '0'; sendSafeSamplesAutomatically = '1'; neverSendData = '2'; sendAllDataWithoutPrompting = '3' }
     Add-CspMapping 'defenderCloudBlockLevel' 'policy/config/defender/cloudblocklevel' $script:CspMapCloudBlock -Intent
     Add-CspMapping 'defenderPotentiallyUnwantedAppAction' 'policy/config/defender/puaprotection' $script:CspMapPua -Intent
+    Add-CspMapping 'defenderEnableNetworkProtection' 'policy/config/defender/enablenetworkprotection' @{ notConfigured = $null; userDefined = $null; disable = '0'; disabled = '0'; enable = '1'; enabled = '1'; audit = '2'; auditMode = '2' } -Intent
     Add-CspMapping 'cortanaBlocked' 'policy/config/experience/allowcortana' 'invertBool'
     Add-CspMapping 'diagnosticsDataSubmissionMode' 'policy/config/system/allowtelemetry' @{ userDefined = $null; none = '0'; basic = '1'; enhanced = '2'; full = '3' }
     Add-CspMapping 'edgeBlocked' 'policy/config/browser/allowbrowser' 'invertBool'
@@ -3626,6 +3759,24 @@ function Resolve-LegacyCspBridge {
         if ($script:LegacyToCspBridge.ContainsKey($cand1)) { $entry = $script:LegacyToCspBridge[$cand1] }
         elseif ($script:LegacyToCspBridge.ContainsKey($cand2)) { $entry = $script:LegacyToCspBridge[$cand2] }
     }
+    elseif ($BridgeKey -match '^intent:admx--microsoftedge(user)?_([A-Za-z0-9]+)$') {
+        $edgeScope = $(if ($Matches[1]) { 'user' } else { 'device' })
+        $edgeLeaf = $Matches[2].ToLowerInvariant()
+        $rawEdge = ([string]$Value).Trim()
+        if ($rawEdge -eq '' -or $rawEdge -imatch '^(notConfigured|userDefined|deviceDefault)$') { return $null }
+        $edgeXv = if ($Value -is [bool]) { if ($Value) { '1' } else { '0' } }
+            elseif ($rawEdge -imatch '^(true|enabled|1)$') { '1' }
+            elseif ($rawEdge -imatch '^(false|disabled|0)$') { '0' }
+            elseif ($Value -is [System.Collections.IEnumerable] -and $Value -isnot [string]) {
+                (@($Value | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() } | Where-Object { $_ } | Sort-Object -Unique) -join '; ')
+            }
+            else { $rawEdge.ToLowerInvariant() }
+        if ($edgeXv -eq '') { return $null }
+        return [pscustomobject]@{
+            CspKey = "x:csp:./${edgeScope}/vendor/msft/policy/config/microsoft_edge/${edgeLeaf}"
+            XValue = [string]$edgeXv
+        }
+    }
     if ($null -eq $entry) { return $null }
 
     $rawStr = ([string]$Value).Trim()
@@ -3711,13 +3862,22 @@ function ConvertTo-XName {
 function Get-XNameKeys {
     # 'x:gp:<scope>:<parent category>\<category>:<name>' keys. Administrative Templates key on their
     # last two categories; Settings Catalog (-AllDepths) also on its last one, for one-level paths.
-    param([string]$Scope, [string[]]$Segments, [string]$Name, [switch]$AllDepths)
+    # When -AllowNameFallback is set and the name is specific (multi-word >= 8 chars or >= 12 chars),
+    # also emits 'x:gp:<scope>::<name>' so ADMX settings with blank categoryPath still bridge to Catalog.
+    param([string]$Scope, [string[]]$Segments, [string]$Name, [switch]$AllDepths, [switch]$AllowNameFallback)
     $segs = @($Segments | ForEach-Object { ConvertTo-XName $_ } | Where-Object { $_ })
     $n = ConvertTo-XName $Name
-    if (-not $n -or -not $segs.Count -or $n -eq '(unknown admx setting)') { return @() }
-    $deepest = [math]::Min(2, $segs.Count)
-    $depths = $(if ($AllDepths) { 1..$deepest } else { @($deepest) })
-    return @(foreach ($d in $depths) { 'x:gp:{0}:{1}:{2}' -f $Scope, ($segs[($segs.Count - $d)..($segs.Count - 1)] -join '\'), $n })
+    if (-not $n -or $n -eq '(unknown admx setting)') { return @() }
+    $out = [List[string]]::new()
+    if ($segs.Count -gt 0) {
+        $deepest = [math]::Min(2, $segs.Count)
+        $depths = $(if ($AllDepths) { 1..$deepest } else { @($deepest) })
+        foreach ($d in $depths) { [void]$out.Add(('x:gp:{0}:{1}:{2}' -f $Scope, ($segs[($segs.Count - $d)..($segs.Count - 1)] -join '\'), $n)) }
+    }
+    if ($AllowNameFallback -and ($segs.Count -eq 0 -or $AllDepths) -and (($n.Length -ge 8 -and $n.Contains(' ')) -or $n.Length -ge 12)) {
+        [void]$out.Add(('x:gp:{0}::{1}' -f $Scope, $n))
+    }
+    return $out.ToArray()
 }
 
 function ConvertTo-XCspPath {
@@ -4050,8 +4210,23 @@ function Expand-CatalogInstance {
     if ($def) { $name = [string](Get-Prop $def 'displayName') }
     if (-not $name) { $name = Get-DefinitionTail $defId }
     $name = ($name -replace '\s+', ' ').Trim()
+    if ($name -match '^com\.apple\.(?:configuration|declaration|activation|management)\.(.+)$') {
+        $ddmTail = ($Matches[1] -replace '\.', ' ')
+        $ddmTail = $ddmTail -ireplace '\bsoftwareupdate\b', 'software update' `
+                            -ireplace '\bservicemanagement\b', 'service management' `
+                            -ireplace '\bscreensharing\b', 'screen sharing' `
+                            -ireplace '\bappstore\b', 'app store' `
+                            -ireplace '\bmathsettings\b', 'math settings' `
+                            -ireplace '\bbackgroundassets\b', 'background assets'
+        $name = ConvertTo-FriendlyName $ddmTail
+    }
     $isEmptyTail = ($Prefix -and $defId -match '(?i)_l_empty\d*$' -and (-not $name -or $name -match '(?i)^Empty\d*$'))
-    $display = if ($Prefix) { if ($isEmptyTail) { $Prefix } else { "$Prefix > $name" } } else { $name }
+    $isDupSegment = $false
+    if ($Prefix -and $name -and -not $isEmptyTail) {
+        $lastSeg = (($Prefix -split '\s*>\s*')[-1] -replace '\s*\[\d+\]\s*$', '').Trim()
+        if ($lastSeg -and (ConvertTo-XName $lastSeg) -eq (ConvertTo-XName $name)) { $isDupSegment = $true }
+    }
+    $display = if ($Prefix) { if ($isEmptyTail -or $isDupSegment) { $Prefix } else { "$Prefix > $name" } } else { $name }
 
     # Microsoft reference for the setting (the report's "Microsoft Learn"): the definition's description
     # (else helpText) and its first infoUrls entry.
@@ -4083,7 +4258,12 @@ function Expand-CatalogInstance {
         if ($xChildName) { $nameKeys = @($validParentNameKeys | ForEach-Object { '{0}#{1}' -f $_, $xChildName }) }
     }
     elseif (-not $Prefix -and $def) {
-        $nameKeys = @(Get-XNameKeys -Scope $(if ($defId -like 'user_*') { 'user' } else { 'device' }) -Segments (Get-CatalogCategoryPath ([string](Get-Prop $def 'categoryId'))) -Name $name -AllDepths)
+        $isPolicyCspDef = ($defId -match '(?i)_policy_config_' -or $defId.Contains('~') -or ($csp -match '(?i)/policy/config/'))
+        $nameKeys = @(Get-XNameKeys -Scope $(if ($defId -like 'user_*') { 'user' } else { 'device' }) -Segments (Get-CatalogCategoryPath ([string](Get-Prop $def 'categoryId'))) -Name $name -AllDepths -AllowNameFallback:$isPolicyCspDef)
+    }
+    $edgeCanonCsp = ''
+    if ($csp -match '^(\./(?:device|user)/vendor/msft/policy/config/)microsoft_edge(?:~[^/]+)+/([^/]+)$') {
+        $edgeCanonCsp = "{0}microsoft_edge/{1}" -f $Matches[1], $Matches[2]
     }
     $childNameKeys = [string[]]@()
     if (-not $Prefix -and -not $validParentNameKeys.Count -and @($nameKeys).Count) { $childNameKeys = [string[]]@($nameKeys) }
@@ -4093,7 +4273,7 @@ function Expand-CatalogInstance {
         param($Value, $XValue, $CompareValue)
         $o = [pscustomobject]@{ Key = $primaryKey; Setting = $display; Value = $Value; Info = $rowInfo; InfoUrl = $rowInfoUrl }
         if ($null -ne $CompareValue) { $o | Add-Member -NotePropertyName CompareValue -NotePropertyValue ([string]$CompareValue) }
-        $xk = $(if ($CollectionScope) { @() } else { @(@($(if ($csp) { "x:csp:$csp" })) + @($nameKeys) | Where-Object { $_ }) })
+        $xk = $(if ($CollectionScope) { @() } else { @(@($(if ($csp) { "x:csp:$csp" }), $(if ($edgeCanonCsp) { "x:csp:$edgeCanonCsp" })) + @($nameKeys) | Where-Object { $_ } | Select-Object -Unique) })
         if ($xk.Count) {
             $o | Add-Member -NotePropertyName ConflictKeys -NotePropertyValue (@($primaryKey) + $xk)
             $o | Add-Member -NotePropertyName XChannel -NotePropertyValue 'catalog'
@@ -4281,7 +4461,7 @@ function Read-CatalogDefinitions {
 function Convert-CatalogSettings {
     # $SettingItems: configurationPolicies/{id}/settings items, with definitions expanded or with
     # -Definitions holding them (the shared definition cache).
-    param($SettingItems, [hashtable]$CategoryMap = @{}, [hashtable]$Definitions)
+    param($SettingItems, [hashtable]$CategoryMap = @{}, [hashtable]$Definitions, [string]$FallbackCategory = '')
     $defs = $(if ($Definitions) { $Definitions } else { @{} })
     foreach ($item in @($SettingItems)) {
         foreach ($d in (Get-PropList $item 'settingDefinitions')) {
@@ -4300,7 +4480,15 @@ function Convert-CatalogSettings {
         if ($rootDefId -and $defs.ContainsKey($rootDefId)) {
             $catId = [string](Get-Prop $defs[$rootDefId] 'categoryId')
             if ($catId -and $CategoryMap.ContainsKey($catId)) { $cat = $CategoryMap[$catId] }
+            elseif ($catId -and $catId -notmatch '^[0-9a-fA-F-]{36}$') {
+                $cat = ConvertTo-FriendlyName (($catId -split '_')[-1])
+            }
         }
+        if (-not $cat -and $rootDefId -match '(?i)com\.apple\.(?:configuration|declaration|activation|management)\.([a-z0-9.\-]+?)(?:_|$)') {
+            $ddmCat = ($Matches[1] -replace '\.', ' ') -ireplace '\bsoftwareupdate\b', 'software update'
+            $cat = ConvertTo-FriendlyName $ddmCat
+        }
+        if (-not $cat -and $FallbackCategory) { $cat = $FallbackCategory }
         for ($ri = $before; $ri -lt $rows.Count; $ri++) {
             $rows[$ri] | Add-Member -NotePropertyName Category -NotePropertyValue $cat -Force
         }
@@ -4549,11 +4737,14 @@ function Convert-LegacyProperties {
         'devicestatuses', 'userstatuses', 'devicestatusoverview', 'userstatusoverview',
         'devicesettingstatesummaries', 'devicestatussummary', 'userstatussummary',
         'scriptcontent', 'filename', 'isassigned', 'deployedappcount', 'deploymentsummary', 'apps',
-        'runsummary', 'devicerunstates', 'userrunstates', 'groupassignments'
+        'runsummary', 'devicerunstates', 'userrunstates', 'groupassignments',
+        'enrolleddevicecount', 'devicereporting', 'devicereportingcount', 'userreporting',
+        'assigneddevicecount', 'deployeddevicecount'
     ) + @($Skip | ForEach-Object { ([string]$_).ToLowerInvariant() })
     $rows = [List[object]]::new()
     $cfgId = [string](Get-Prop $Policy 'id')   # needed to decrypt encrypted OMA-URI values
     $odataShort = ([string](Get-Prop $Policy '@odata.type')) -replace '#microsoft.graph.', ''
+    $isMonolithicLegacyTemplate = $odataShort -match '^(?i)(?:windows10GeneralConfiguration|windows10EndpointProtectionConfiguration|windows10CompliancePolicy|windows81CompliancePolicy|windows81GeneralConfiguration|iosGeneralDeviceConfiguration|iosCompliancePolicy|macOSGeneralDeviceConfiguration|macOSCompliancePolicy|androidGeneralDeviceConfiguration|androidWorkProfileGeneralDeviceConfiguration|androidDeviceOwnerGeneralDeviceConfiguration|androidCompliancePolicy|androidWorkProfileCompliancePolicy|androidDeviceOwnerCompliancePolicy)$'
     $rowCategory = $FallbackCategory
     if ($odataShort) {
         $trimmed = $odataShort -replace '(Configuration|Policy|Profile)$', ''
@@ -4573,7 +4764,8 @@ function Convert-LegacyProperties {
         if ($metaProps -contains $k.ToLowerInvariant()) { continue }
         $v = $Policy[$key]
         if ($null -eq $v) { continue }
-        if ($v -is [string] -and ($v -eq '' -or $v -match '^0001-01-01(?:T|$)')) { continue }
+        if ($isMonolithicLegacyTemplate -and $v -is [bool] -and -not $v) { continue }
+        if ($v -is [string] -and ($v -eq '' -or $v -match '^(?:0001-01-01|0000-00-00)(?:T|$)' -or $v -imatch '^(?:notConfigured|userDefined|deviceDefault)$')) { continue }
         if (($v -is [System.Collections.IEnumerable]) -and ($v -isnot [string]) -and (@($v).Count -eq 0)) { continue }
 
         if ($k -ieq 'omaSettings') {
@@ -4636,7 +4828,11 @@ function Convert-LegacyProperties {
                 # the same node set by a Settings Catalog policy (or another Custom OMA-URI with ./Vendor vs ./Device/Vendor)
                 # shares the normalized path (values compared at run time: a decrypted value never goes into the cache)
                 if ($xPath) {
-                    $omaRow | Add-Member -NotePropertyName ConflictKeys -NotePropertyValue @($omaKey, "x:csp:$xPath")
+                    $omaConflictKeys = @($omaKey, "x:csp:$xPath")
+                    if ($xPath -match '^(\./(?:device|user)/vendor/msft/policy/config/)microsoft_edge(?:~[^/]+)+/([^/]+)$') {
+                        $omaConflictKeys += ("x:csp:{0}microsoft_edge/{1}" -f $Matches[1], $Matches[2])
+                    }
+                    $omaRow | Add-Member -NotePropertyName ConflictKeys -NotePropertyValue @($omaConflictKeys | Select-Object -Unique)
                     $omaRow | Add-Member -NotePropertyName XChannel -NotePropertyValue 'oma'
                 }
                 [void]$rows.Add($omaRow)
@@ -4648,6 +4844,20 @@ function Convert-LegacyProperties {
             # tokens / passwords / QR codes never reach a report
             [void]$rows.Add([pscustomobject]@{ Key = "legacy:$keyPrefix/$k"; Setting = (ConvertTo-FriendlyName $k); Value = '(secret - not shown)'; Category = $rowCategory })
             continue
+        }
+        if ($k -imatch '^(?:trustedRoot|root)Certificate$' -and $v -is [string] -and $v.Length -gt 0) {
+            $parsedCert = Format-LensX509CertificateValue -Base64Value $v
+            if ($parsedCert) {
+                [void]$rows.Add([pscustomobject]@{ Key = "legacy:$keyPrefix/$k"; Setting = (ConvertTo-FriendlyName $k); Value = $parsedCert; Category = $rowCategory })
+                continue
+            }
+            try {
+                $certLen = [Convert]::FromBase64String($v.Trim()).Length
+                if ($certLen -gt 0) {
+                    [void]$rows.Add([pscustomobject]@{ Key = "legacy:$keyPrefix/$k"; Setting = (ConvertTo-FriendlyName $k); Value = ("(X.509 certificate, {0:N0} bytes)" -f $certLen); Category = $rowCategory })
+                    continue
+                }
+            } catch { }
         }
         if ($k -in @('payload', 'configurationXml', 'customXml', 'eapXml') -and $v -is [string] -and $v.Length -gt 0) {
             # .mobileconfig / Wi-Fi XML payloads can embed credentials: describe, never print
@@ -4680,7 +4890,8 @@ function Convert-LegacyProperties {
                     if ($skStr.StartsWith('@') -or $skStr.Contains('@odata')) { continue }
                     $subV = $v[$subK]
                     if ($null -eq $subV) { continue }
-                    if ($subV -is [string] -and ($subV -eq '' -or $subV -match '^0001-01-01(?:T|$)')) { continue }
+                    if ($isMonolithicLegacyTemplate -and $subV -is [bool] -and -not $subV) { continue }
+                    if ($subV -is [string] -and ($subV -eq '' -or $subV -match '^(?:0001-01-01|0000-00-00)(?:T|$)' -or $subV -imatch '^(?:notConfigured|userDefined|deviceDefault)$')) { continue }
                     if (($subV -is [System.Collections.IEnumerable]) -and ($subV -isnot [string]) -and (@($subV).Count -eq 0)) { continue }
                     $subKey = "legacy:$keyPrefix/$k.$skStr"
                     $subDisplay = "{0} > {1}" -f $parentLabel, (ConvertTo-FriendlyName $skStr)
@@ -4688,7 +4899,11 @@ function Convert-LegacyProperties {
                         [void]$rows.Add([pscustomobject]@{ Key = $subKey; Setting = $subDisplay; Value = '(secret - not shown)'; Category = $rowCategory })
                         continue
                     }
-                    $subFv = Format-SettingValue $subV
+                    $subFv = if ($subV -is [System.Collections.IDictionary] -or ($subV -is [System.Collections.IEnumerable] -and $subV -isnot [string])) {
+                        Format-LensReadableValue -Value $subV
+                    } else {
+                        Format-SettingValue $subV
+                    }
                     if ($subFv -eq '') { continue }
                     if ($subV -is [string]) { $subFv = Format-IsoDuration $subFv }
                     $subRow = [pscustomobject]@{
@@ -4708,7 +4923,11 @@ function Convert-LegacyProperties {
                 continue
             }
         }
-        $fv = Format-SettingValue $v
+        $fv = if ($v -is [System.Collections.IDictionary] -or ($v -is [System.Collections.IEnumerable] -and $v -isnot [string])) {
+            Format-LensReadableValue -Value $v
+        } else {
+            Format-SettingValue $v
+        }
         if ($fv -eq '') { continue }
         if ($v -is [string]) { $fv = Format-IsoDuration $fv }
         $legacyKey = "legacy:$keyPrefix/$k"
@@ -4816,16 +5035,28 @@ function Convert-AppConfigDeviceSettings {
 function Set-AppSettingConflictKeys {
     # Keep one displayed row per setting, but compare each explicitly targeted app.
     # Whole app-set keys miss overlaps such as {A,B} and {B,C}.
-    param($Rows, [string[]]$Scopes, [string]$Prefix, [string]$PolicyId, [string]$CombinedScope)
+    # When -Platform is provided (e.g. 'android' vs 'ios' for MAM), scopes keys by platform so
+    # Android and iOS App Protection policies sharing Microsoft app IDs never falsely collide.
+    param($Rows, [string[]]$Scopes, [string]$Prefix, [string]$PolicyId, [string]$CombinedScope, [string]$Platform = '')
     $scopes0 = @($Scopes | Where-Object { $_ } | Sort-Object -Unique)
     if (-not $scopes0.Count) { $scopes0 = @("policy:$PolicyId") }
+    $platToken = ([string]$Platform).Trim().ToLowerInvariant()
+    if ($platToken -eq 'other') { $platToken = '' }
     $oldPrefix = "${Prefix}:${CombinedScope}:"
     foreach ($r in $Rows) {
         $key = [string]$r.Key
         if ($key.StartsWith($oldPrefix, [StringComparison]::OrdinalIgnoreCase)) { $key = $key.Substring($oldPrefix.Length) }
         elseif ($key.StartsWith("${Prefix}:", [StringComparison]::OrdinalIgnoreCase)) { $key = $key.Substring($Prefix.Length + 1) }
         # target selection / management level are policy options, not app settings: no cross-policy conflict
-        $keys = if ($r.Category -eq 'Policy options') { @("${Prefix}:policy:${PolicyId}:$key") } else { @($scopes0 | ForEach-Object { "${Prefix}:${_}:$key" }) }
+        [string[]]$keys = if ($r.Category -eq 'Policy options') {
+            @("${Prefix}:policy:${PolicyId}:$key")
+        }
+        elseif ($platToken) {
+            @($scopes0 | ForEach-Object { "${Prefix}:${platToken}:${_}:$key" })
+        }
+        else {
+            @($scopes0 | ForEach-Object { "${Prefix}:${_}:$key" })
+        }
         $r | Add-Member -NotePropertyName ConflictKeys -NotePropertyValue $keys -Force
     }
 }
@@ -4910,7 +5141,13 @@ function Format-Win32Rule {
                 $body = Protect-LensScriptBody $rawBody
                 if ($body -and $body.Length -gt 1500) { $body = $body.Substring(0, 1500) + "`n...(truncated)" }
             }
-            return ("PowerShell script{0} (runs as {1}){2}`n{3}" -f $(if ($nm) { " '$nm'" } else { '' }), (Get-Prop $Rule 'runAsAccount'), $cmp, $body)
+            $runAs = ([string](Get-Prop $Rule 'runAsAccount')).Trim()
+            $metaParts = [List[string]]::new()
+            if ($runAs) { [void]$metaParts.Add("runs as $runAs") }
+            if ((Get-Prop $Rule 'runAs32Bit') -eq $true) { [void]$metaParts.Add('32-bit') }
+            if ((Get-Prop $Rule 'enforceSignatureCheck') -eq $true) { [void]$metaParts.Add('signature check') }
+            $metaText = $(if ($metaParts.Count -gt 0) { ' (' + ($metaParts.ToArray() -join ', ') + ')' } else { '' })
+            return ("PowerShell script{0}{1}{2}`n{3}" -f $(if ($nm) { " '$nm'" } else { '' }), $metaText, $cmp, $body)
         }
         default {
             if ($script:ExcludeScriptBodies -and (Get-Prop $Rule 'scriptContent')) {
@@ -5037,7 +5274,8 @@ function Get-AppInfoRows {
 
 function Format-AssignmentOptions {
     # Per-assignment delivery options (notifications, deadline, restart grace, run schedule, policy set) -> one line.
-    param($Assignment)
+    # -DetectionOnly: pass when a Remediation script genuinely has no remediationScriptContent (never applied to Exclude targets).
+    param($Assignment, [switch]$DetectionOnly)
     $parts = [List[string]]::new()
     $s = Get-Prop $Assignment 'settings'
     if ($s) {
@@ -5111,7 +5349,9 @@ function Format-AssignmentOptions {
             default   { if ($iv) { [void]$parts.Add(("runs every {0}" -f $iv)) } }
         }
     }
-    if ((Get-Prop $Assignment 'runRemediationScript') -eq $false) { [void]$parts.Add('detection only') }
+    $targetType = [string](Get-Prop (Get-Prop $Assignment 'target') '@odata.type')
+    $isExclTarget = ($targetType -like '*exclusionGroupAssignmentTarget*')
+    if ($DetectionOnly -and -not $isExclTarget) { [void]$parts.Add('detection only') }
     if ([string](Get-Prop $Assignment 'source') -eq 'policySets') {
         $psId = [string](Get-Prop $Assignment 'sourceId')
         $psName = ''
@@ -5219,6 +5459,12 @@ function Convert-AdmxValues {
         $cat = ''
         $catPath = [string](Get-Prop $def 'categoryPath')
         if ($catPath) { $cat = @($catPath -split '\\' | Where-Object { $_ })[-1] }
+        if (-not $cat) {
+            $cat = [string](Get-Prop (Get-Prop $def 'category') 'displayName')
+            if (-not $cat) { $cat = [string](Get-Prop $def 'groupPolicyCategory') }
+            if (-not $cat) { $cat = ([string](Get-Prop $def 'definitionFile')) -replace '\.admx$', '' }
+            if (-not $cat) { $cat = 'Administrative Templates (ADMX)' }
+        }
 
         $admxRow = [pscustomobject]@{
             Key      = "admx:$defId"
@@ -5226,8 +5472,8 @@ function Convert-AdmxValues {
             Value    = $state
             Category = $cat
         }
-        # the same setting in the Settings Catalog: same name, category and scope
-        $nameKeys = @(Get-XNameKeys -Scope $(if ($classType -ieq 'user') { 'user' } else { 'device' }) -Segments @($catPath -split '\\') -Name $defName)
+        # the same setting in the Settings Catalog: same name, category and scope (or specific name fallback when categoryPath is blank)
+        $nameKeys = @(Get-XNameKeys -Scope $(if ($classType -ieq 'user') { 'user' } else { 'device' }) -Segments @($catPath -split '\\') -Name $defName -AllowNameFallback:([string]::IsNullOrWhiteSpace($catPath)))
         if ($nameKeys.Count) {
             $admxRow | Add-Member -NotePropertyName ConflictKeys -NotePropertyValue (@("admx:$defId") + $nameKeys)
             $admxRow | Add-Member -NotePropertyName XChannel -NotePropertyValue 'admx'
@@ -5248,23 +5494,42 @@ function Convert-AdmxValues {
                 $val = $null
                 $vv = Get-Prop $pv 'value'
                 $vvs = @(Get-PropList $pv 'values')
-                if ($null -ne $vv) { $val = Format-SettingValue $vv }
+                if ($null -ne $vv) {
+                    $val = Format-SettingValue $vv
+                    # Resolve groupPolicyPresentationDropdownList numeric/code values to their label when available
+                    $presItems = @(Get-PropList $pres 'items')
+                    if ($presItems.Count -gt 0) {
+                        $vvStr = [string]$vv
+                        foreach ($pi in $presItems) {
+                            $piVal = [string](Get-Prop $pi 'value')
+                            $piName = ([string](Get-Prop $pi 'displayName')).Trim()
+                            if ($piName -and $piVal -ceq $vvStr) {
+                                $val = $piName
+                                break
+                            }
+                        }
+                    }
+                }
                 elseif ($vvs.Count -gt 0) {
                     $parts = [List[string]]::new()
                     foreach ($e in $vvs) {
                         if ($null -eq $e) { continue }
                         # multi-text presentations return strings; list presentations return name/value objects
                         if ($e -is [string] -or $e -is [System.ValueType]) {
-                            [void]$parts.Add((Format-SettingValue $e))
+                            $sv = (Format-SettingValue $e).Trim()
+                            if ($sv -ne '') { [void]$parts.Add($sv) }
                             continue
                         }
-                        $en = Get-Prop $e 'name'
-                        $ev = Get-Prop $e 'value'
-                        if ($null -ne $en -and "$en" -ne '') {
-                            [void]$parts.Add(("{0}={1}" -f $en, (Format-SettingValue $ev)))
+                        $en = ([string](Get-Prop $e 'name')).Trim()
+                        $ev = (Format-SettingValue (Get-Prop $e 'value')).Trim()
+                        if ($en -ne '' -and $ev -ne '') {
+                            [void]$parts.Add(("{0}={1}" -f $en, $ev))
                         }
-                        elseif ($null -ne $ev) {
-                            [void]$parts.Add((Format-SettingValue $ev))
+                        elseif ($en -ne '') {
+                            [void]$parts.Add($en)
+                        }
+                        elseif ($ev -ne '') {
+                            [void]$parts.Add($ev)
                         }
                     }
                     $val = $parts.ToArray() -join '; '
@@ -5319,10 +5584,20 @@ function Convert-IntentSettings {
         }
         $intentKey = "intent:$defId"
         $isSecretIntent = ($script:SecretProps -contains (($defId -split '_')[-1]) -and "$val" -ne '')
+        $intentVal = if ($isSecretIntent) {
+            '(secret - not shown)'
+        }
+        elseif ($val -is [System.Collections.IDictionary] -or ($val -is [System.Collections.IEnumerable] -and $val -isnot [string])) {
+            Format-LensReadableValue -Value $val
+        }
+        else {
+            Format-SettingValue $val
+        }
+        if (-not $isSecretIntent -and $intentVal -eq '') { continue }
         $intentRow = [pscustomobject]@{
             Key      = $intentKey
             Setting  = $name
-            Value    = $(if ($isSecretIntent) { '(secret - not shown)' } else { Format-SettingValue $val })
+            Value    = $intentVal
             Category = $cat
         }
         if (-not $isSecretIntent) {
@@ -5607,7 +5882,7 @@ function Get-PolicyPlatformTag {
 }
 
 function ConvertTo-CompactAssignments {
-    param($Assignments)
+    param($Assignments, [switch]$DetectionOnly)
     $out = [List[object]]::new()
     foreach ($a in @($Assignments)) {
         $t = Get-Prop $a 'target'
@@ -5626,7 +5901,7 @@ function ConvertTo-CompactAssignments {
             FilterId     = [string](Get-Prop $t 'deviceAndAppManagementAssignmentFilterId')
             FilterType   = [string](Get-Prop $t 'deviceAndAppManagementAssignmentFilterType')
             Intent       = [string](Get-Prop $a 'intent')
-            Options      = (Format-AssignmentOptions -Assignment $a)
+            Options      = (Format-AssignmentOptions -Assignment $a -DetectionOnly:$DetectionOnly)
             Source       = [string](Get-Prop $a 'source')
             SourceId     = [string](Get-Prop $a 'sourceId')
         })
@@ -6697,7 +6972,8 @@ function Get-PolicyCorpus {
         # One item's settings-catalog-shaped settings ($Url, prefetched with their definitions) as
         # rows. A failed read is a warning; -MarkUnreadable also flags the item's settings.
         param([hashtable]$Prefetched, [string]$Url, $Item, [string]$What, [switch]$MarkUnreadable)
-        try { return @(Convert-CatalogSettings -SettingItems (Get-LensCollection -Prefetched $Prefetched -Url ($Url -f $Item['id'])) -CategoryMap $catMap -Definitions $script:CatalogDefinitionCache) }
+        $fbCat = $(if ($What) { $What.Substring(0, 1).ToUpperInvariant() + $What.Substring(1) } else { '' })
+        try { return @(Convert-CatalogSettings -SettingItems (Get-LensCollection -Prefetched $Prefetched -Url ($Url -f $Item['id'])) -CategoryMap $catMap -Definitions $script:CatalogDefinitionCache -FallbackCategory $fbCat) }
         catch {
             [void]$warnings.Add(("Could not fetch settings for {0} '{1}': {2}" -f $What, $(if ($Item['displayName']) { $Item['displayName'] } else { $Item['name'] }), (Format-LensError $_)))
             if ($MarkUnreadable) { $Item['@intuneLens.unreadable'] = @(@($Item['@intuneLens.unreadable']) + @('settings') | Where-Object { $_ } | Select-Object -Unique) }
@@ -6721,7 +6997,7 @@ function Get-PolicyCorpus {
             $fname = [string](Get-Prop $Item 'fileName')
             $inlineText = ''
             $inlineB64 = [string](Get-Prop $Item 'scriptContent')
-            if ($inlineB64) { try { $inlineText = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($inlineB64)).Trim() } catch { $inlineText = '' } }
+            if ($inlineB64) { $inlineText = [string](ConvertFrom-Base64Text $inlineB64) }
             $label = $(if ($fname) { "Script content ($fname)" } else { 'Script content' })
             return , @([pscustomobject]@{
                 Key      = ("script:{0}:scriptContent" -f $id)
@@ -6744,8 +7020,7 @@ function Get-PolicyCorpus {
         }
         $b64 = [string](Get-Prop $detail 'scriptContent')
         if (-not $b64) { return , @() }
-        $text = ''
-        try { $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64)).Trim() } catch { return , @() }
+        $text = ConvertFrom-Base64Text $b64
         if (-not $text) { return , @() }
         $text = Protect-LensScriptBody -Text $text
         if ($text.Length -gt 6000) { $text = $text.Substring(0, 6000) + "`n...(truncated)" }
@@ -6853,11 +7128,12 @@ function Get-PolicyCorpus {
         $rows = @()
         $settings = @()
         $pidStr = [string]$p['id']
+        $fl = Get-FamilyLabel -Family 'catalog' -Raw $p -TemplateMap $templateMap
         try {
             $liteKey = $liteUrl -f $pidStr
             if ($defIdsOf.ContainsKey($pidStr) -and -not $expandedSet.Contains(($settingsUrl -f $pidStr))) {
                 $settings = $lite[$liteKey]
-                $rows = Convert-CatalogSettings -SettingItems $settings -CategoryMap $catMap -Definitions $script:CatalogDefinitionCache
+                $rows = Convert-CatalogSettings -SettingItems $settings -CategoryMap $catMap -Definitions $script:CatalogDefinitionCache -FallbackCategory $fl
             }
             elseif ($lite.ContainsKey($liteKey) -and (Test-LensBatchError $lite[$liteKey]) -and -not $expandedSet.Contains(($settingsUrl -f $pidStr))) {
                 $null = Get-LensCollection -Prefetched $lite -Url $liteKey
@@ -6866,7 +7142,7 @@ function Get-PolicyCorpus {
                 $settings = Get-LensCollection -Prefetched $prefetched -Url ($settingsUrl -f $pidStr)
                 $polRe2 = Get-CatalogReusableSettingIds -SettingItems $settings
                 if ($polRe2.Count -gt 0) { $reusableIdsOf[$pidStr] = [string[]]@($polRe2) }
-                $rows = Convert-CatalogSettings -SettingItems $settings -CategoryMap $catMap -Definitions $script:CatalogDefinitionCache
+                $rows = Convert-CatalogSettings -SettingItems $settings -CategoryMap $catMap -Definitions $script:CatalogDefinitionCache -FallbackCategory $fl
             }
         } catch {
             [void]$warnings.Add("Could not fetch settings for '$pname': $(Format-LensError $_ -Url ($settingsUrl -f $pidStr))")
@@ -6875,7 +7151,6 @@ function Get-PolicyCorpus {
         $tref = $p['templateReference']
         $detail = ''
         if ($tref) { $detail = [string](Get-Prop $tref 'templateDisplayName') }
-        $fl = Get-FamilyLabel -Family 'catalog' -Raw $p -TemplateMap $templateMap
         $extraCfg = @{
             Platforms          = @(Get-PolicyPlatformList -Family 'catalog' -Raw $p)
             ReusableSettingIds = $(if ($reusableIdsOf.ContainsKey($pidStr)) { $reusableIdsOf[$pidStr] } else { @() })
@@ -7522,8 +7797,17 @@ function Get-PolicyCorpus {
                     Sort-Object { [string]$_['approvalStatus'] }, { [string]$_['name'] })
                 foreach ($dv in ($decided | Select-Object -First 1000)) {
                     $dd = Format-LensShortDate $dv['deployDateTime'] -DateOnly
+                    $dvName = ([string]$dv['name']).Trim()
+                    $dvVer  = ([string]$dv['version']).Trim()
+                    $dvMfr  = ([string]$dv['manufacturer']).Trim()
+                    $verPart = $(if ($dvVer -and $dvName.IndexOf($dvVer, [StringComparison]::OrdinalIgnoreCase) -lt 0) { " $dvVer" } else { '' })
+                    $mfrPart = ''
+                    if ($dvMfr) {
+                        $cleanMfr = ($dvMfr -replace '^\((.+)\)$', '$1').Trim()
+                        if ($cleanMfr) { $mfrPart = " ($cleanMfr)" }
+                    }
                     [void]$rowList.Add([pscustomobject]@{
-                        Key = ("driver:{0}:{1}" -f $pid0, $dv['id']); Setting = ("Driver: {0} {1} ({2})" -f $dv['name'], $dv['version'], $dv['manufacturer'])
+                        Key = ("driver:{0}:{1}" -f $pid0, $dv['id']); Setting = ("Driver: {0}{1}{2}" -f $dvName, $verPart, $mfrPart).Trim()
                         Value = ("{0}{1}" -f $dv['approvalStatus'], $(if ($dd -and [string]$dv['approvalStatus'] -eq 'approved') { ", deploy from $dd" } else { '' })); Category = 'Driver approvals'
                     })
                 }
@@ -7602,10 +7886,14 @@ function Get-PolicyCorpus {
                 if ($txt.Length -gt 6000) { $txt = $txt.Substring(0, 6000) + "`n...(truncated)" }
                 $rows += [pscustomobject]@{ Key = ("remediation:{0}:{1}" -f $pid0, $pair[0]); Setting = $pair[1]; Value = $txt; Category = 'Script body' }
             }
-            $detail = $(if ($p['isGlobalScript']) { 'Microsoft-published' } else { '' })
+            $detContent = [string](Get-Prop $full 'detectionScriptContent')
+            $remContent = [string](Get-Prop $full 'remediationScriptContent')
+            $isDetectionOnly = (-not [bool]$script:ExcludeScriptBodies -and -not $p['isGlobalScript'] -and -not [string]::IsNullOrWhiteSpace($detContent) -and [string]::IsNullOrWhiteSpace($remContent))
+            $hsAsg = $(if ($isDetectionOnly) { @(ConvertTo-CompactAssignments -Assignments $p['assignments'] -DetectionOnly) } else { $hsAsgById[$pid0] })
+            $detail = $(if ($p['isGlobalScript']) { 'Microsoft-published' } elseif ($isDetectionOnly) { 'Detection only' } else { '' })
             # (the full GET carries roleScopeTagIds - the list answers them empty)
             Add-CorpusPolicy -Id $pid0 -Name ([string]$p['displayName']) -Family 'remediation' -FamilyLabel 'Remediation' -Platform 'windows' `
-                -Raw $full -Assignments $hsAsgById[$pid0] -Settings $rows -Detail $detail
+                -Raw $full -Assignments $hsAsg -Settings $rows -Detail $detail
         }
         if (@($hs).Count) { Write-Info ("{0} remediation script packages" -f @($hs).Count) }
     }
@@ -8001,7 +8289,7 @@ function Get-PolicyCorpus {
                 foreach ($r in $rows) { $r.Key = ("mam:{0}:{1}" -f $appKey, $r.Key) }
                 $targets = @(Resolve-TargetApps -ManagedApps $mapps)
                 if ($targets.Count) { $rows += [pscustomobject]@{ Key = "mam:apps"; Setting = 'Protected apps'; Value = (($targets | ForEach-Object { $_.Name }) -join ', '); Category = 'Policy options' } }
-                Set-AppSettingConflictKeys -Rows $rows -Scopes $idents -Prefix 'mam' -PolicyId ([string]$p['id']) -CombinedScope $appKey
+                Set-AppSettingConflictKeys -Rows $rows -Scopes $idents -Prefix 'mam' -PolicyId ([string]$p['id']) -CombinedScope $appKey -Platform ([string]$src.Platform)
                 Add-CorpusPolicy -Family 'mam' -FamilyLabel $src.Label -Platform $src.Platform -Raw $p -Settings $rows `
                     -Detail $(if ($agt) { ConvertTo-FriendlyName $agt } else { '' }) `
                     -Extra @{ TargetApps = @($targets); ManagementLevels = $lvl; UnmanagedOnly = [bool]$src.UnmanagedOnly }
@@ -10214,8 +10502,13 @@ function Get-ReportedPolicyStatus {
         $statusRaw = Get-Prop $r 'PolicyStatus'
         $statusTxt = "$statusRaw"
         $si = 0
-        if ([int]::TryParse("$statusRaw", [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$si) -and $statusMap.ContainsKey($si)) {
-            $statusTxt = ("{0} ({1})" -f $statusMap[$si], $si)
+        if ([int]::TryParse("$statusRaw", [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$si)) {
+            if ($statusMap.ContainsKey($si)) {
+                $statusTxt = $statusMap[$si]
+            }
+            else {
+                $statusTxt = ("Unknown ({0})" -f $si)
+            }
         }
         else {
             $statusTxt = Format-LensReportedStatus $statusTxt
@@ -10644,7 +10937,8 @@ function Get-ReportedScriptRun {
     }
     elseif ($DirectStatus -eq 0 -and $IntuneDeviceId -and $ScriptId) {
         try {
-            $directResp = Invoke-Lens -Uri ("{0}/{1}:{2}" -f $base, $ScriptId, $IntuneDeviceId)
+            $directKey = [uri]::EscapeDataString(("{0}:{1}" -f $ScriptId, $IntuneDeviceId))
+            $directResp = Invoke-Lens -Uri ("{0}/{1}" -f $base, $directKey)
             if ($directResp -is [System.Collections.IDictionary] -and ($directResp.ContainsKey('runState') -or $directResp.ContainsKey('id'))) { $s = $directResp }
         }
         catch {
@@ -10661,11 +10955,13 @@ function Get-ReportedScriptRun {
         }
     }
     if ($null -eq $s) {
-        $f = Find-LensDeviceRow -ListUri ($base + '?$expand=managedDevice($select=id,deviceName)') -Filter ("managedDevice/id eq '{0}'" -f $IntuneDeviceId) `
-            -Ids @($IntuneDeviceId) -DeviceName $DeviceName -IdProps @('managedDevice/id') -NameProps @('managedDevice/deviceName') -IdInKey -MaxPages 2
-        if ($f.Error -and $f.Error -notmatch '(?i)\b(429|503|TooManyRequests|ServiceUnavailable|timed? ?out)\b') {
-            # the run state id carries the device id, so the plain list still matches
-            $f = Find-LensDeviceRow -ListUri $base -Ids @($IntuneDeviceId) -IdInKey -MaxPages 2
+        # Plain deviceRunStates already embeds the device id in each row's composite id ({scriptId}:{deviceId}),
+        # so scanning without $expand=managedDevice avoids heavy expand payloads and supports larger page coverage.
+        $f = Find-LensDeviceRow -ListUri $base -Ids @($IntuneDeviceId) -IdInKey -MaxPages 20
+        if ((-not $f.Row -and -not $f.Error -and $f.Truncated) -or ($f.Error -and $f.Error -notmatch '(?i)\b(403|429|503|TooManyRequests|ServiceUnavailable|timed? ?out)\b')) {
+            $fExp = Find-LensDeviceRow -ListUri ($base + '?$expand=managedDevice($select=id,deviceName)') -Filter ("managedDevice/id eq '{0}'" -f $IntuneDeviceId) `
+                -Ids @($IntuneDeviceId) -DeviceName $DeviceName -IdProps @('managedDevice/id') -NameProps @('managedDevice/deviceName') -IdInKey -MaxPages 10
+            if ($fExp.Row -or ($f.Error -and -not $fExp.Error)) { $f = $fExp }
         }
         if ($f.Error) { return [pscustomobject]@{ Text = 'run state not readable'; Detail = @(New-DetailRow 'Run state' ("not readable: {0}" -f $f.Error)) } }
         if (-not $f.Row) {
@@ -11111,8 +11407,8 @@ function Get-ReportedUpdateState {
     }
     if (-not $row) { return [pscustomobject]@{ Text = 'Not in the Windows Update report for this profile yet'; Detail = @() } }
     $agg = [string]$row.AggregateState; $st = [string]$row.CurrentDeviceUpdateStatus; $sub = [string]$row.CurrentDeviceUpdateSubstatus
-    $alert = [string]$row.LatestAlertMessage
-    if ($alert -match '^(none|no alert|0)$') { $alert = '' }
+    $alert = ([string]$row.LatestAlertMessage).Trim()
+    if ($alert -match '^(?i)(none|no alert|not ?applicable|n/?a|0)$') { $alert = '' }
     $scan = Format-LensShortDate ([string]$row.LastWUScanTimeUTC)
     $bits = @()
     if ($agg) { $bits += $agg }
@@ -11136,7 +11432,7 @@ function Get-ReportedUpdateRingState {
     param([string]$PolicyId, [string]$IntuneDeviceId, [string]$DeviceName)
     $list = "beta/deviceManagement/deviceConfigurations/{0}/microsoft.graph.windowsUpdateForBusinessConfiguration/deviceUpdateStates" -f $PolicyId
     $f = Find-LensDeviceRow -ListUri $list -Filter ("deviceId eq '{0}'" -f $IntuneDeviceId) -Ids @($IntuneDeviceId) -DeviceName $DeviceName `
-        -IdProps @('deviceId') -NameProps @('deviceDisplayName') -MaxPages 3
+        -IdProps @('deviceId') -NameProps @('deviceDisplayName') -MaxPages 15
     if ($f.Error -or -not $f.Row) { return $null }
     $s = $f.Row
     $st = ConvertTo-StateText ([string](Get-Prop $s 'status'))
@@ -11164,7 +11460,7 @@ function Get-ReportedCertificateState {
     if (-not $DeviceName -or -not $ODataType) { return $null }
     $esc = $DeviceName -replace "'", "''"
     $list = "beta/deviceManagement/deviceConfigurations/{0}/microsoft.graph.{1}/managedDeviceCertificateStates" -f $PolicyId, $ODataType
-    $f = Find-LensDeviceRow -ListUri $list -Filter ("deviceDisplayName eq '{0}'" -f $esc) -DeviceName $DeviceName -NameProps @('deviceDisplayName') -MaxPages 3
+    $f = Find-LensDeviceRow -ListUri $list -Filter ("deviceDisplayName eq '{0}'" -f $esc) -DeviceName $DeviceName -NameProps @('deviceDisplayName') -MaxPages 15
     if ($f.Error) { return [pscustomobject]@{ Text = 'certificate state not readable'; Detail = @(New-DetailRow 'Certificate state' $f.Error) } }
     if (-not $f.Row) {
         return [pscustomobject]@{ Text = $(if ($f.Truncated) { 'no certificate state for this device in the first pages read' } else { 'no certificate state reported for this device' }); Detail = @() }
@@ -11539,7 +11835,8 @@ function Add-ReportedDeviceDetail {
             $col = $script:ScriptCollections[[string]$pr.FamilyLabel]
             $pid0 = [string]$pr.PolicyId
             if (-not $col -or -not $pid0) { continue }
-            $u = "/deviceManagement/{0}/{1}/deviceRunStates/{1}:{2}" -f $col, $pid0, $mdId
+            $encKey = [uri]::EscapeDataString(("{0}:{1}" -f $pid0, $mdId))
+            $u = "/deviceManagement/{0}/{1}/deviceRunStates/{2}" -f $col, $pid0, $encKey
             if ($seenScriptUrls.Add($u)) { [void]$scriptDirectUrls.Add($u) }
         }
         if ($scriptDirectUrls.Count -gt 0) {
@@ -11553,7 +11850,8 @@ function Add-ReportedDeviceDetail {
         Write-LensProgress -Id 5 -Activity ("Reading script run states for {0}" -f $mdName) -Done $si -Total $scriptLive.Count -Item ([string]$pr.Name)
         $col = $script:ScriptCollections[[string]$pr.FamilyLabel]
         $pid0 = [string]$pr.PolicyId
-        $directUrl = $(if ($col -and $pid0 -and $mdId) { "/deviceManagement/{0}/{1}/deviceRunStates/{1}:{2}" -f $col, $pid0, $mdId } else { '' })
+        $encKey = $(if ($pid0 -and $mdId) { [uri]::EscapeDataString(("{0}:{1}" -f $pid0, $mdId)) } else { '' })
+        $directUrl = $(if ($col -and $pid0 -and $mdId) { "/deviceManagement/{0}/{1}/deviceRunStates/{2}" -f $col, $pid0, $encKey } else { '' })
         $directRow = $(if ($directUrl -and $scriptDirectMap.ContainsKey($directUrl)) { $scriptDirectMap[$directUrl] } else { $null })
         $directStatus = 0
         $directErr = ''
@@ -12248,7 +12546,7 @@ function Find-LensSettingConflicts {
         }
         if ($valueSet.Count -gt 1) {
             $targetApp = ''
-            if ($k -match '^(appcfg|mamcfg|mam):([^:]+):' -and $Matches[2] -ne 'policy') { $targetApp = $Matches[2] }
+            if ($k -match '^(appcfg|mamcfg|mam):(?:(?:ios|android|windows|macos|linux):)?([^:]+):' -and $Matches[2] -ne 'policy') { $targetApp = $Matches[2] }
             $kind = if ($allCompliance) { 'compliance-union' } elseif ($isAdditive) { 'additive-merge' } else { 'conflict' }
             $seenSrcPol = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
             $dedupSources = [List[object]]::new()
@@ -12752,9 +13050,12 @@ function Get-TenantHygieneSummary {
             [void]$emptyPols.Add([pscustomobject]@{ Id = $pid0; Name = $pr.Name; FamilyLabel = $pr.FamilyLabel; Platform = $pr.Platform; Status = $pr.Status; Modified = $pr.Modified })
         }
         $normName = ([string]$pr.Name).Trim()
-        if ($normName) {
-            if (-not $nameBuckets.ContainsKey($normName)) { $nameBuckets[$normName] = [List[object]]::new() }
-            [void]$nameBuckets[$normName].Add($pr)
+        $isBuiltInDefault = ($null -ne $rawP -and [bool](Get-Prop $rawP 'IsDefault')) -or ($normName -ieq 'All users and all devices' -and $pr.Family -in @('enrollment', 'tenantitem'))
+        if ($normName -and -not $isBuiltInDefault) {
+            $prioClass = $(if ($null -ne $rawP) { [string](Get-Prop $rawP 'PriorityClass') } else { '' })
+            $dupKey = "{0}|{1}|{2}|{3}" -f $normName.ToLowerInvariant(), ([string]$pr.FamilyLabel).ToLowerInvariant(), ([string]$pr.Platform).ToLowerInvariant(), $prioClass.ToLowerInvariant()
+            if (-not $nameBuckets.ContainsKey($dupKey)) { $nameBuckets[$dupKey] = [List[object]]::new() }
+            [void]$nameBuckets[$dupKey].Add($pr)
         }
         if ($pr.Family -in @('legacy', 'intent', 'admx')) {
             $reason = switch ([string]$pr.Family) {
@@ -13012,6 +13313,7 @@ function Resolve-DeviceResultant {
             $devWhfbNames = (@($devWhfb | ForEach-Object { "'$($_.Entry.Name)'" }) -join ', ')
             $enrWhfbNames = (@($enrWhfb | ForEach-Object { "'$($_.Entry.Name)'" }) -join ', ')
             foreach ($ew in $enrWhfb) {
+                $ew.Entry.Status = 'Superseded'
                 $ew.Entry.Via = ("Overridden on this device by device configuration policy {0} (device-targeted Windows Hello for Business policies take precedence over tenant enrollment WHfB) | {1}" -f $devWhfbNames, $ew.Entry.Via)
             }
             foreach ($dw in $devWhfb) {
@@ -13151,6 +13453,7 @@ function Resolve-DeviceResultant {
     # Cross-check with what the device actually reported (cleanly skipped under -SkipReported / -Fast).
     $reportedDetail = [pscustomobject]@{ AppProtection = '' }
     $apText = ''
+    $apr = $null
     if (-not $skipRep) {
         Write-Info ("Reading device-reported status for {0} (policies, compliance, scripts, updates, apps)..." -f $mdName)
         Write-LensProgress -Id 5 -Activity ("Evaluating {0}" -f $mdName) -Status 'Reading reported policy status' -Force
@@ -13505,6 +13808,12 @@ function Resolve-DeviceResultant {
     $resolvedScopeTags = @(if ($rawScopeTags.Count) {
             $rawScopeTags | ForEach-Object { if ($script:ScopeTagNames -and $script:ScopeTagNames[$_]) { [string]$script:ScopeTagNames[$_] } elseif ($_ -eq '0') { 'Default' } else { $_ } } | Select-Object -Unique
         } else { @('Default') })
+    $enrProfile = [string](Get-Prop $md 'enrollmentProfileName')
+    if (-not $enrProfile -and $apr -and $apr.ProfileName) { $enrProfile = [string]$apr.ProfileName }
+    if (-not $enrProfile) {
+        $apMatch = @($policyResults | Where-Object { $_.Family -eq 'autopilot' -and $_.Status -eq 'Applies' } | Select-Object -First 1)[0]
+        if ($apMatch -and $apMatch.Name) { $enrProfile = [string]$apMatch.Name }
+    }
     return [pscustomobject]@{
         Device = [pscustomobject]@{
             Scope                   = 'device'
@@ -13525,7 +13834,7 @@ function Resolve-DeviceResultant {
             Ownership               = (ConvertTo-DeviceLabel $own)
             Enrolled                = $enr
             EnrollmentType          = (ConvertTo-DeviceLabel ([string](Get-Prop $md 'deviceEnrollmentType')))
-            EnrollmentProfile       = [string](Get-Prop $md 'enrollmentProfileName')
+            EnrollmentProfile       = $enrProfile
             ManagementAgent         = (ConvertTo-DeviceLabel ([string](Get-Prop $md 'managementAgent')))
             CoManagement            = [string]$coMgmt.Text
             Encrypted               = $(if ($null -eq $enc) { '' } elseif ($enc) { 'Yes' } else { 'No' })
@@ -13629,11 +13938,15 @@ function Get-TenantInventoryResultant {
     foreach ($p in $allInventoryPolicies) {
         if ($ScopeTagFilter -and -not (Test-ScopeTagMatch -ScopeTagIds $p.ScopeTags -Filter $ScopeTagFilter)) { continue }
         $summary = ConvertTo-AssignmentSummary -Assignments $p.Assignments
-        $assigned = ($summary -ne 'Not assigned')
-        $status = $(if ($assigned) { 'Assigned' } else { 'NotAssigned' })
+        $asgArr = @($p.Assignments)
+        $hasInclude = @($asgArr | Where-Object { [string]$_.Type -notlike '*exclusionGroupAssignmentTarget*' }).Count -gt 0
+        $hasExclude = @($asgArr | Where-Object { [string]$_.Type -like '*exclusionGroupAssignmentTarget*' }).Count -gt 0
+        $isExcludeOnly = ($hasExclude -and -not $hasInclude)
+        $assigned = ($hasInclude -or ($summary -ne 'Not assigned' -and -not $isExcludeOnly))
+        $status = $(if ($assigned) { 'Assigned' } elseif ($isExcludeOnly) { 'ExcludeOnly' } else { 'NotAssigned' })
         if ($p.AssignmentsUnreadable) {
             $status = 'Unknown'
-            $summary = $(if ($assigned) { "$summary | Assignments could not be fully read (see warnings)" } else { 'Assignments could not be read (see warnings)' })
+            $summary = $(if ($assigned -or $isExcludeOnly) { "$summary | Assignments could not be fully read (see warnings)" } else { 'Assignments could not be read (see warnings)' })
         }
         $via = $summary
         $hits = $null
@@ -13690,7 +14003,10 @@ function Get-TenantInventoryResultant {
             [void]$appResults.Add($e)
             continue
         }
-        $status = $(if ($a.AssignmentsUnreadable) { 'Unknown' } else { 'Assigned' })
+        $appHasInclude = @($a.Assignments | Where-Object { [string]$_.Type -notlike '*exclusionGroupAssignmentTarget*' }).Count -gt 0
+        $appHasExclude = @($a.Assignments | Where-Object { [string]$_.Type -like '*exclusionGroupAssignmentTarget*' }).Count -gt 0
+        $appExcludeOnly = ($appHasExclude -and -not $appHasInclude)
+        $status = $(if ($a.AssignmentsUnreadable) { 'Unknown' } elseif ($appExcludeOnly) { 'ExcludeOnly' } else { 'Assigned' })
         $reason = $(if ($a.AssignmentsUnreadable) { 'Assignments could not be fully read (see warnings)' } else { '' }); $hits = $null
         if ($scoped) {
             $sc = Test-InventoryScope -Assignments $a.Assignments -ScopeGroup $ScopeGroup -ScopeFilter $ScopeFilter
@@ -13707,19 +14023,28 @@ function Get-TenantInventoryResultant {
         $hitList = @($hits)
         $asgList = @($a.Assignments)
         $hitFor = $(if ($hits) { { param($x) $ix = [array]::IndexOf($asgList, $x); if ($ix -ge 0) { $hitList[$ix] } else { [pscustomobject]@{ Hit = ''; Note = '' } } }.GetNewClosure() } else { $null })
+        $intentSkeleton = (Get-AppIntentSkeleton -App $a -HitFor $hitFor)
+        # scoped: name only the intents whose targets reach the scope; unscoped: intents with at least one include target
+        $labelIntents = @($intentSkeleton | Where-Object { @($_.Sub | Where-Object { [string]$_.Type -notlike '*exclusionGroupAssignmentTarget*' }).Count -gt 0 })
+        if ($scoped -and $hits) {
+            $labelIntents = @($intentSkeleton | Where-Object { @($_.R.Hits | Where-Object { $_.Hit -eq 'applies' }).Count -gt 0 })
+        }
+        $activeIntentKeys = @($labelIntents | ForEach-Object { [string]$_.Intent } | Where-Object { $_ } | Select-Object -Unique)
+        $effIntent = ''
+        if ($status -eq 'Assigned' -and $activeIntentKeys.Count -gt 0) {
+            if ($activeIntentKeys.Count -eq 1) { $effIntent = $activeIntentKeys[0] }
+            elseif ($activeIntentKeys.Count -eq 2 -and $activeIntentKeys -contains 'required' -and $activeIntentKeys -contains 'available') { $effIntent = 'requiredAndAvailable' }
+            else { $effIntent = ($activeIntentKeys -join '/') }
+        }
         $res = [pscustomobject]@{
-            Status = $status; EffectiveIntent = ''; IntentConflict = $false
-            Intents = (Get-AppIntentSkeleton -App $a -HitFor $hitFor); Resolution = $reason
+            Status = $status; EffectiveIntent = $effIntent; IntentConflict = $false
+            Intents = $intentSkeleton; Resolution = $reason
         }
         $e = New-AppEntry -App $a -Result $res -Reported $null -ConfigPolicies $(if ($cfgIdx.ContainsKey($a.Id)) { $cfgIdx[$a.Id].ToArray() } else { @() })
-        # scoped: name only the intents whose targets reach the scope; unscoped: every intent
-        $labelIntents = @($res.Intents)
-        if ($scoped -and $hits) {
-            $labelIntents = @($res.Intents | Where-Object { @($_.R.Hits | Where-Object { $_.Hit -eq 'applies' }).Count -gt 0 })
-        }
         $e.EffectiveLabel = ((@($labelIntents | ForEach-Object { $script:IntentLabels[$_.Intent] })) -join ' / ')
         if ($status -eq 'Unknown') { $e.EffectiveLabel = 'Unknown' }
-        if (-not $e.EffectiveLabel -and $status -eq 'Excluded') { $e.EffectiveLabel = 'Excluded' }
+        elseif ($status -eq 'ExcludeOnly') { $e.EffectiveLabel = 'Exclude only' }
+        elseif (-not $e.EffectiveLabel -and $status -eq 'Excluded') { $e.EffectiveLabel = 'Excluded' }
         [void]$appResults.Add($e)
     }
 
@@ -13727,13 +14052,17 @@ function Get-TenantInventoryResultant {
     $totalPolicies = $allInventoryPolicies.Count
     $assignedCount = @($policyResults | Where-Object { $_.Status -eq 'Assigned' }).Count
     $unassignedCount = @($policyResults | Where-Object { $_.Status -eq 'NotAssigned' }).Count
+    $excludeOnlyCount = @($policyResults | Where-Object { $_.Status -eq 'ExcludeOnly' }).Count
     $unknownCount = @($policyResults | Where-Object { $_.Status -eq 'Unknown' }).Count
     $tenantLabel = Get-LensTenantLabel -Corpus $Corpus
     $name = $tenantLabel
     $appsAssigned = @($appResults | Where-Object { $_.Status -eq 'Assigned' }).Count
     $appsUnassigned = @($appResults | Where-Object { $_.Status -eq 'NotAssigned' }).Count
+    $appsExcludeOnly = @($appResults | Where-Object { $_.Status -eq 'ExcludeOnly' }).Count
     $appsUnknown = @($appResults | Where-Object { $_.Status -eq 'Unknown' }).Count
-    $osLine = ("{0} policies ({1} assigned, {2} unassigned, {3} unknown) · {4} apps ({5} assigned, {6} unassigned, {7} unknown)" -f $totalPolicies, $assignedCount, $unassignedCount, $unknownCount, $appResults.Count, $appsAssigned, $appsUnassigned, $appsUnknown)
+    $polExclPart = $(if ($excludeOnlyCount -gt 0) { ", $excludeOnlyCount exclude-only" } else { '' })
+    $appExclPart = $(if ($appsExcludeOnly -gt 0) { ", $appsExcludeOnly exclude-only" } else { '' })
+    $osLine = ("{0} policies ({1} assigned, {2} unassigned{3}, {4} unknown) · {5} apps ({6} assigned, {7} unassigned{8}, {9} unknown)" -f $totalPolicies, $assignedCount, $unassignedCount, $polExclPart, $unknownCount, $appResults.Count, $appsAssigned, $appsUnassigned, $appExclPart, $appsUnknown)
     if ($scoped -or $ScopeTagFilter) {
         $bits = @()
         if ($null -ne $ScopeGroup) { $bits += ("group '{0}'" -f $ScopeGroup.Name) }
