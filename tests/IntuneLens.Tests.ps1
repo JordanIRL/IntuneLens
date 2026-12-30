@@ -12,6 +12,7 @@ param()
 
 Set-StrictMode -Off
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8   # node writes UTF-8; Windows consoles default to an OEM code page
 
 $script:RepoRoot         = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
 $script:LensScriptPath   = Join-Path $script:RepoRoot 'IntuneLens.ps1'
