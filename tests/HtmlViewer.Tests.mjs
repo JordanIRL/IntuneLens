@@ -1445,6 +1445,436 @@ await test('Parity & UI regressions: camelCase AI secret withholding, duplicate 
   assert.equal(out.savedNames[out.savedNames.length - 1], 'View 13', 'Saving 13th view must keep newest view rather than dropping it');
 });
 
+await test('Portal deep-links, DefaultCompliance UI, Shadow jump/browsability & ExcludeOnly contract', () => {
+  assert.ok(!HTML_SOURCE.includes('data-cmp-mode='), 'Dead data-cmp-mode attribute must be removed from markup');
+
+  const guid = '12345678-1234-1234-1234-123456789abc';
+  const dDev = makeBaseDevice({
+    DefaultCompliance: {
+      SecureByDefault: false,
+      CheckinThresholdDays: 0,
+      EnhancedJailbreakDetection: false,
+      Summary: 'Devices with no compliance policy assigned are marked Compliant (secureByDefault = false)'
+    },
+    Policies: [
+      {
+        PolicyId: 'aaaaaaaa-0000-0000-0000-000000000001',
+        Name: 'Contoso Excluded OMA',
+        Family: 'legacy',
+        FamilyLabel: 'Template - Custom OMA-URI',
+        Area: 'configuration',
+        Platform: 'windows',
+        Status: 'Excluded',
+        Reported: 'Not applicable',
+        SettingCount: 2
+      },
+      {
+        PolicyId: 'aaaaaaaa-0000-0000-0000-000000000002',
+        Name: 'Contoso Excluded Autopilot',
+        Family: 'autopilot',
+        FamilyLabel: 'Windows Autopilot deployment profile',
+        Area: 'enrollment',
+        Platform: 'windows',
+        Status: 'Excluded',
+        Reported: 'Not the profile on the Autopilot record',
+        SettingCount: 0
+      },
+      {
+        PolicyId: 'aaaaaaaa-0000-0000-0000-000000000003',
+        Name: 'Contoso Applying Policy',
+        Family: 'catalog',
+        FamilyLabel: 'Settings Catalog',
+        Area: 'configuration',
+        Platform: 'windows',
+        Status: 'Applies',
+        Reported: 'Succeeded',
+        SettingCount: 1
+      }
+    ],
+    Settings: [
+      {
+        PolicyId: 'aaaaaaaa-0000-0000-0000-000000000003',
+        PolicyName: 'Contoso Applying Policy',
+        FamilyLabel: 'Settings Catalog',
+        Category: 'General',
+        Key: 'k_apply',
+        Setting: 'Applying Setting',
+        Value: 'Enabled'
+      }
+    ],
+    Shadow: [
+      {
+        PolicyId: 'aaaaaaaa-0000-0000-0000-000000000001',
+        PolicyName: 'Contoso Excluded OMA',
+        FamilyLabel: 'Template - Custom OMA-URI',
+        Category: 'Custom',
+        Key: 'oma:./Vendor/MSFT/Print/Restrict',
+        Setting: 'Custom OMA-URI: Restrict Printing',
+        Value: '<Policy/>',
+        Status: 'Excluded'
+      },
+      {
+        PolicyId: 'aaaaaaaa-0000-0000-0000-000000000001',
+        PolicyName: 'Contoso Excluded OMA',
+        FamilyLabel: 'Template - Custom OMA-URI',
+        Category: 'Custom',
+        Key: 'oma:./Vendor/MSFT/Print/Audit',
+        Setting: 'Custom OMA-URI: Audit Printing',
+        Value: '1',
+        Status: 'Excluded'
+      }
+    ],
+    Conflicts: [],
+    Apps: []
+  });
+
+  const sb = createViewerSandbox({
+    schema: 9,
+    environment: 'Global',
+    decryptedOmaSettings: ['Contoso Excluded OMA: Restrict Printing'],
+    devices: [dDev]
+  });
+
+  const res = sb.eval(`
+    rebuildIndex();
+    renderOverview();
+    const urls = {
+      appCfgMamA: intunePortalUrl("policy", { PolicyId: "A_${guid}", Family: "appconfig-mam", FamilyLabel: "App Configuration (managed apps)" }),
+      mamWipM: intunePortalUrl("policy", { PolicyId: "M_${guid}", Family: "mam", FamilyLabel: "Windows Information Protection (legacy)" }),
+      mamT: intunePortalUrl("policy", { PolicyId: "T_${guid}", Family: "mam", FamilyLabel: "App Protection - Android" }),
+      enrollDefPlat: intunePortalUrl("policy", { PolicyId: "${guid}_DefaultPlatformRestrictions", Family: "enrollment", FamilyLabel: "Enrollment restriction (platform)" }),
+      enrollSinglePlat: intunePortalUrl("policy", { PolicyId: "${guid}_SinglePlatformRestriction", Family: "enrollment", FamilyLabel: "Enrollment restriction (platform)" }),
+      enrollDefLim: intunePortalUrl("policy", { PolicyId: "${guid}_DefaultLimit", Family: "enrollment", FamilyLabel: "Enrollment restriction (device limit)" }),
+      enrollLim: intunePortalUrl("policy", { PolicyId: "${guid}_Limit", Family: "enrollment", FamilyLabel: "Enrollment restriction (device limit)" }),
+      androidEnrollProf: intunePortalUrl("policy", { PolicyId: "${guid}", Family: "enrollment", FamilyLabel: "Android Enterprise enrollment profile" }),
+      espEnroll: intunePortalUrl("policy", { PolicyId: "${guid}_DefaultWindows10EnrollmentCompletionPageConfiguration", Family: "enrollment", FamilyLabel: "Enrollment Status Page" }),
+      adeCatalog: intunePortalUrl("policy", { PolicyId: "${guid}", Family: "catalog", FamilyLabel: "Automated Device Enrollment (iOS/iPadOS)" })
+    };
+
+    const defCompWarnHidden = byId("ovDefComp").hidden;
+    const defCompWarnHtml = byId("ovDefComp").innerHTML;
+
+    // Switch to SecureByDefault: true and re-render
+    DATA.devices[0].DefaultCompliance = { SecureByDefault: true, CheckinThresholdDays: 30 };
+    renderOverview();
+    const defCompOkHtml = byId("ovDefComp").innerHTML;
+
+    // Switch to null and re-render
+    DATA.devices[0].DefaultCompliance = null;
+    renderOverview();
+    const defCompNullHidden = byId("ovDefComp").hidden;
+
+    // Device Triage: Excluded Autopilot profile with "Not the profile on the Autopilot record" must NOT trigger Errors & mismatches
+    const errCountExcludedOnly = triagePresetCount("errors");
+    const exclRepIssue = reportedIssue("Not the profile on the Autopilot record", "Excluded");
+    const applyRepIssue = reportedIssue("Not the profile on the Autopilot record", "Applies");
+
+    // Default Settings tab excludes Shadow rows; Policy inspector offers Show all shadow button
+    showTab("settings", false, false);
+    const defaultSettingsCount = lastSettingsRows.length;
+    const shBtnHidden = byId("shadowToggleBtn").hidden;
+    const shBtnHtml = byId("shadowToggleBtn").innerHTML;
+
+    openPolicyInspector("aaaaaaaa-0000-0000-0000-000000000001");
+    const shadowPolInspHtml = byId("inspBody").innerHTML;
+    filterByPolicy("aaaaaaaa-0000-0000-0000-000000000001", true);
+    const shadowPolRowsCount = lastSettingsRows.length;
+    const shadowRowHasClass = Boolean(document.querySelector("#tblSettings tbody").children[0]?.className?.includes("shadow-row"));
+
+    // Security banner jump to shadow setting enables Shadow visibility so table is NOT empty
+    TS.incShadow = false;
+    jumpToSecuritySetting("Contoso Excluded OMA: Restrict Printing");
+    const secJumpIncShadow = TS.incShadow;
+    const secJumpRows = lastSettingsRows.length;
+
+    // ExcludeOnly contract sync
+    const exclOnlyKey = statKey("ExcludeOnly");
+    const exclOnlyTxt = statusText("ExcludeOnly");
+    const exclOnlyPolCheck = isExcludeOnlyPolicy({ Status: "ExcludeOnly", AssignmentDetail: [] });
+
+    ({
+      urls, defCompWarnHidden, defCompWarnHtml, defCompOkHtml, defCompNullHidden,
+      errCountExcludedOnly, exclRepIssue, applyRepIssue,
+      defaultSettingsCount, shBtnHidden, shBtnHtml, shadowPolInspHtml, shadowPolRowsCount, shadowRowHasClass,
+      secJumpIncShadow, secJumpRows,
+      exclOnlyKey, exclOnlyTxt, exclOnlyPolCheck
+    })
+  `);
+
+  assert.ok(res.urls.appCfgMamA.includes('AppConfigPolicyMenuBlade/~/overview/policyId/A_' + guid));
+  assert.ok(res.urls.mamWipM.includes('AppProtectionPolicyMenuBlade/~/overview/policyId/M_' + guid));
+  assert.ok(res.urls.mamT.includes('AppProtectionPolicyMenuBlade/~/overview/policyId/T_' + guid));
+  assert.ok(res.urls.enrollDefPlat.includes('EnrollmentRestrictionMenuBlade/~/overview/restrictionId/' + guid + '_DefaultPlatformRestrictions'));
+  assert.ok(res.urls.enrollSinglePlat.includes('EnrollmentRestrictionMenuBlade/~/overview/restrictionId/' + guid + '_SinglePlatformRestriction'));
+  assert.ok(res.urls.enrollDefLim.includes('EnrollmentRestrictionMenuBlade/~/overview/restrictionId/' + guid + '_DefaultLimit'));
+  assert.ok(res.urls.enrollLim.includes('EnrollmentRestrictionMenuBlade/~/overview/restrictionId/' + guid + '_Limit'));
+  assert.equal(res.urls.androidEnrollProf, '', 'Android Enterprise enrollment profile must NOT link to EnrollmentRestrictionMenuBlade');
+  assert.equal(res.urls.espEnroll, '', 'Enrollment Status Page must NOT link to EnrollmentRestrictionMenuBlade');
+  assert.equal(res.urls.adeCatalog, '', 'Automated Device Enrollment (iOS/iPadOS) must NOT link to Settings Catalog PolicySummaryBlade');
+
+  assert.equal(res.defCompWarnHidden, false);
+  assert.ok(res.defCompWarnHtml.includes('Secure by default: Off') && res.defCompWarnHtml.includes('marked Compliant'));
+  assert.ok(res.defCompOkHtml.includes('sec-banner ok') && res.defCompOkHtml.includes('Secure by default: On'));
+  assert.equal(res.defCompNullHidden, true);
+
+  assert.equal(res.errCountExcludedOnly, 0, 'Excluded Autopilot profile must not trigger Errors & mismatches triage chip');
+  assert.equal(res.exclRepIssue, false);
+  assert.equal(res.applyRepIssue, true);
+
+  assert.equal(res.defaultSettingsCount, 1, 'Shadow settings must be excluded by default');
+  assert.equal(res.shBtnHidden, false, 'Shadow toggle button must appear when shadow settings exist');
+  assert.ok(res.shBtnHtml.includes('+2'), 'Shadow toggle button must display shadow count');
+  assert.ok(res.shadowPolInspHtml.includes('data-include-shadow="1"'), 'Shadow policy inspector must expose Show all shadow settings button');
+  assert.equal(res.shadowPolRowsCount, 2, 'filterByPolicy(pid, true) must show all settings of the shadow policy');
+  assert.equal(res.shadowRowHasClass, true, 'Shadow setting rows must carry shadow-row styling');
+
+  assert.equal(res.secJumpIncShadow, true, 'jumpToSecuritySetting for shadow setting must enable TS.incShadow');
+  assert.equal(res.secJumpRows, 1, 'Table behind inspector must display the shadow row instead of 0 rows');
+
+  assert.equal(res.exclOnlyKey, 'excludeonly');
+  assert.equal(res.exclOnlyTxt, 'Exclude only');
+  assert.equal(res.exclOnlyPolCheck, true);
+});
+
+await test('Hygiene DuplicatePolicyNames monotonic count, dual Policies/Apps drill-downs & AI Export custom domain/user masking', () => {
+  const tenantDev = {
+    Device: { Scope: 'tenant', DeviceName: 'Fabrikam' },
+    Policies: [
+      { PolicyId: 'p1', Name: 'Shared Policy', Family: 'catalog', FamilyLabel: 'Settings Catalog', Platform: 'windows', Status: 'Assigned', SettingCount: 1, AssignmentDetail: [{ Mode: 'Include', Target: 'Group: (deleted group?)', GroupId: 'dead-1' }] },
+      { PolicyId: 'p2', Name: 'Shared Policy', Family: 'catalog', FamilyLabel: 'Settings Catalog', Platform: 'windows', Status: 'NotAssigned', SettingCount: 1 },
+      { PolicyId: 'p3', Name: 'Shared Policy', Family: 'catalog', FamilyLabel: 'Settings Catalog', Platform: 'ios', Status: 'Assigned', SettingCount: 1 },
+      { PolicyId: 'p4', Name: 'Pair Two', Family: 'catalog', FamilyLabel: 'Settings Catalog', Platform: 'android', Status: 'NotAssigned', SettingCount: 1 },
+      { PolicyId: 'p5', Name: 'Pair Two', Family: 'catalog', FamilyLabel: 'Settings Catalog', Platform: 'android', Status: 'ExcludeOnly', SettingCount: 1, AssignmentDetail: [{ Mode: 'Exclude', Target: 'Group: Pilot' }] }
+    ],
+    Settings: [
+      { PolicyId: 'p1', PolicyName: 'Shared Policy', FamilyLabel: 'Settings Catalog', Category: 'Network', Key: 'k_url', Setting: 'VPN URL', Value: 'https://vpn.northwind.example/connect' },
+      { PolicyId: 'p1', PolicyName: 'Shared Policy', FamilyLabel: 'Settings Catalog', Category: 'SharePoint', Key: 'k_sp', Setting: 'Site URL', Value: 'https://fabrikamcorp.sharepoint.com/sites/intranet' },
+      { PolicyId: 'p1', PolicyName: 'Shared Policy', FamilyLabel: 'Settings Catalog', Category: 'Proxy', Key: 'k_ap', Setting: 'SCEP Proxy', Value: 'https://scep-fabrikamcorp.msappproxy.net/cert' },
+      { PolicyId: 'p1', PolicyName: 'Shared Policy', FamilyLabel: 'Settings Catalog', Category: 'Remediation options', Key: 'k_pub', Setting: 'Publisher', Value: 'Samira Patel' },
+      { PolicyId: 'p1', PolicyName: 'Shared Policy', FamilyLabel: 'Settings Catalog', Category: 'Vendor', Key: 'k_ms', Setting: 'Docs URL', Value: 'https://learn.microsoft.com/intune' }
+    ],
+    Shadow: [],
+    Conflicts: [],
+    Apps: [
+      { AppId: 'a1', Name: 'Unassigned Utility', Type: 'Win32 app', Platform: 'windows', Publisher: 'Samira Patel', Status: 'NotAssigned', Intents: [] },
+      { AppId: 'a2', Name: 'Deleted Ref App', Type: 'Win32 app', Platform: 'windows', Publisher: 'VendorCo', Status: 'Assigned', Intents: [{ Intent: 'required', Targets: [{ Mode: 'Include', Target: 'Group: (deleted group?)', GroupId: 'dead-2' }] }] },
+      { AppId: 'a3', Name: 'ExcludeOnly App', Type: 'Win32 app', Platform: 'windows', Status: 'ExcludeOnly', Intents: [] }
+    ],
+    Hygiene: {
+      DuplicatePolicyNames: [
+        { Name: 'Shared Policy', Count: 3, PolicyIds: ['p1', 'p2', 'p3'], Families: ['Settings Catalog'] },
+        { Name: 'Pair Two', Count: 2, PolicyIds: ['p4', 'p5'], Families: ['Settings Catalog'] }
+      ]
+    }
+  };
+
+  const sb = createViewerSandbox({
+    schema: 9,
+    tenantName: 'Fabrikam',
+    tenantDomain: 'fabrikamcorp.onmicrosoft.com',
+    account: 'samira.patel@northwind.example',
+    devices: [tenantDev]
+  });
+
+  const out = sb.eval(`
+    rebuildIndex();
+    renderOverview();
+    const hAll = computeHygieneData();
+    FS.plat.add("windows");
+    const hWin = computeHygieneData();
+    FS.plat.clear();
+    FS.plat.add("android");
+    const hAnd = computeHygieneData();
+    FS.plat.clear();
+    const hygHtml = byId("ovHygiene").innerHTML;
+
+    // Drill-down to unassigned apps and deleted-group apps
+    applyHygieneFilter("unassigned-apps");
+    const unasgAppTab = currentTab;
+    const unasgAppRows = computeViewData().apps.map(a => a.AppId);
+    const unasgJumpPill = byId("pills").innerHTML;
+
+    applyHygieneFilter("deleted-groups-apps");
+    const delAppTab = currentTab;
+    const delAppRows = computeViewData().apps.map(a => a.AppId);
+    const delJumpPill = byId("pills").innerHTML;
+
+    // AI export masking
+    const maskedMd = buildAiMarkdown([DATA.devices[0]], "Full", true, 0, "").join("\\n");
+    const unmaskedMd = buildAiMarkdown([DATA.devices[0]], "Full", false, 0, "").join("\\n");
+
+    ({
+      hAllDup: hAll.duplicateCount, hAllDupPols: hAll.duplicatePolicyCount,
+      hWinDup: hWin.duplicateCount, hAndDup: hAnd.duplicateCount,
+      hygHtml, unasgAppTab, unasgAppRows, unasgJumpPill, delAppTab, delAppRows, delJumpPill,
+      maskedMd, unmaskedMd
+    })
+  `);
+
+  assert.equal(out.hAllDup, 2, 'Unfiltered DuplicatePolicyNames must count groups (2)');
+  assert.equal(out.hAllDupPols, 5, 'DuplicatePolicyNames policy count must track matching policies (5)');
+  assert.ok(out.hWinDup <= out.hAllDup && out.hAndDup <= out.hAllDup, 'Platform-filtered duplicate count must never exceed unfiltered group count');
+  assert.equal(out.hWinDup, 1);
+  assert.equal(out.hAndDup, 1);
+
+  assert.ok(out.hygHtml.includes('data-hygiene-filter="unassigned-policies"') && out.hygHtml.includes('data-hygiene-filter="unassigned-apps"'), 'Unassigned hygiene row must expose both Policies and Apps drill-downs');
+  assert.ok(out.hygHtml.includes('data-hygiene-filter="deleted-groups-policies"') && out.hygHtml.includes('data-hygiene-filter="deleted-groups-apps"'), 'Deleted groups hygiene row must expose both Policies and Apps drill-downs');
+  assert.equal(out.unasgAppTab, 'apps');
+  assert.deepEqual(Array.from(out.unasgAppRows), ['a1']);
+  assert.ok(out.unasgJumpPill.includes('data-switch-filter-tab="policies"'), 'Unassigned apps view must show cross-tab jump to unassigned policies');
+  assert.equal(out.delAppTab, 'apps');
+  assert.deepEqual(Array.from(out.delAppRows), ['a2']);
+  assert.ok(out.delJumpPill.includes('data-switch-filter-tab="policies"'), 'Deleted-group apps view must show cross-tab jump to matching policies');
+
+  assert.ok(!out.maskedMd.toLowerCase().includes('northwind.example'), 'Custom corporate domain in URLs must be masked');
+  assert.ok(!out.maskedMd.toLowerCase().includes('fabrikamcorp.sharepoint.com'), 'Tenant SharePoint subdomain must be masked');
+  assert.ok(!out.maskedMd.toLowerCase().includes('scep-fabrikamcorp.msappproxy.net'), 'Tenant App Proxy subdomain must be masked');
+  assert.ok(!out.maskedMd.toLowerCase().includes('samira patel'), 'Known user display name derived from account/email must be masked');
+  assert.ok(out.maskedMd.includes('learn.microsoft.com'), 'Public Microsoft domains must remain readable');
+  assert.ok(out.unmaskedMd.includes('northwind.example') && out.unmaskedMd.includes('Samira Patel'), 'Unmasked export retains original values');
+});
+
+await test('Mixed-scope Compare, 3-source additive conflicts, enum humanizer, diagnostics partial capture & chunked grouped settings', () => {
+  const devScope = makeBaseDevice({
+    Device: { Scope: 'device', DeviceName: 'WIN-DEV01' },
+    Settings: [
+      { PolicyId: '11111111-1111-1111-1111-111111111111', PolicyName: 'Contoso BitLocker Baseline', FamilyLabel: 'Settings Catalog', Category: 'Security', Key: 'k_unsup', Setting: 'Legacy Setting', Value: 'Enabled', Unsupported: 'Windows 11 Enterprise required' },
+      { PolicyId: '11111111-1111-1111-1111-111111111111', PolicyName: 'Contoso BitLocker Baseline', FamilyLabel: 'Settings Catalog', Category: 'Defender', Key: 'k_excl', Setting: 'Excluded Paths', Value: 'C:\\AgentA\\bin;C:\\AgentA\\logs', Conflict: 'AdditiveMerge', ConflictKeys: ['k_excl'] }
+    ],
+    Conflicts: [
+      {
+        Key: 'k_excl',
+        Kind: 'additive-merge',
+        Setting: 'Excluded Paths',
+        Sources: [
+          { PolicyId: 'p-a', Policy: 'Defender Policy Alpha', Value: 'C:\\AgentAlpha\\bin;C:\\AgentAlpha\\very\\long\\subdirectory\\path\\exceeding\\sixty\\chars' },
+          { PolicyId: 'p-b', Policy: 'Defender Policy Beta', Value: 'C:\\AgentBeta\\svc' },
+          { PolicyId: 'p-c', Policy: 'Defender Policy Gamma', Value: 'C:\\AgentGamma\\mon' }
+        ]
+      },
+      {
+        Key: 'k_hard3',
+        Kind: 'conflict',
+        Setting: 'Screen Lock Timeout',
+        Sources: [
+          { PolicyId: 'p-a', Policy: 'Policy One', Value: '300' },
+          { PolicyId: 'p-b', Policy: 'Policy Two', Value: '600' },
+          { PolicyId: 'p-c', Policy: 'Policy Three', Value: '900' }
+        ]
+      }
+    ]
+  });
+  const tenantScope = makeBaseDevice({
+    Device: { Scope: 'tenant', DeviceName: 'Contoso' },
+    Settings: [
+      { PolicyId: '11111111-1111-1111-1111-111111111111', PolicyName: 'Contoso BitLocker Baseline', FamilyLabel: 'Settings Catalog', Category: 'Security', Key: 'k_unsup', Setting: 'Legacy Setting', Value: 'Enabled' }
+    ],
+    Conflicts: []
+  });
+
+  // Also add > 1,000 settings so remaining after initial 200 exceeds the 800-row chunk threshold
+  const bigSettings = [];
+  for (let i = 0; i < 1200; i++) {
+    bigSettings.push({
+      PolicyId: '11111111-1111-1111-1111-111111111111',
+      PolicyName: 'Contoso BitLocker Baseline',
+      FamilyLabel: 'Settings Catalog',
+      Category: 'Cat ' + (i % 5),
+      Key: 'k_big_' + i,
+      Setting: 'Setting ' + i,
+      Value: String(i)
+    });
+  }
+  const bigScope = makeBaseDevice({ Device: { Scope: 'tenant', DeviceName: 'BigTenant' }, Settings: bigSettings, Conflicts: [] });
+
+  const sb = createViewerSandbox({
+    schema: 9,
+    warnings: [
+      { Level: 'info', Source: 'Corpus', Message: 'Windows 365 skipped: no active license.' },
+      { Level: 'info', Source: 'Corpus', Message: 'Properties catalog (inventoryPolicies) skipped (403 - requires Intune Suite / Device Inventory RBAC). Configuration was not captured.' }
+    ],
+    devices: [devScope, tenantScope, bigScope]
+  });
+
+  const out = sb.eval(`
+    rebuildIndex();
+    renderOverview();
+
+    // 1) Overview conflicts ellipsis & Partial capture diagnostics
+    const ovConfHtml = byId("ovConflicts").innerHTML;
+    const ovWarnHtml = byId("ovWarnings").innerHTML;
+
+    // 2) 3-source additive-merge & 3-source hard conflict rendering (table + setting inspector)
+    const addHtml = buildConflictRowsHtml(DATA.devices[0].Conflicts[0], []);
+    const hard3Html = buildConflictRowsHtml(DATA.devices[0].Conflicts[1], []);
+    openSettingInspector(DATA.devices[0].Settings[1]);
+    const addInspHtml = byId("inspBody").innerHTML;
+    closeInspector();
+
+    // 3) Mixed-scope Compare (Device vs Tenant)
+    cmpIdxA = 0; cmpIdxB = 1;
+    const diff = computeDiffData();
+    renderCompare(false);
+    const cmpHtml = byId("cmpBody").innerHTML;
+    const unsupRow = diff.settings.find(r => r.item === "Legacy Setting");
+
+    // 4) Enum humanizer acronyms & proper casing
+    const enums = {
+      aosp: humanizeEnum("corporateOwnedAOSPUserAssociatedDevice"),
+      azure: humanizeEnum("corporateOwnedDedicatedDeviceWithAzureADSharedMode"),
+      wifi: humanizeEnum("allowWiFiDirect"),
+      ios: humanizeEnum("iosVppApp"),
+      scep: humanizeEnum("scepCertificateProfile"),
+      ssid: humanizeEnum("hiddenSsid"),
+      eap: humanizeEnum("eapType"),
+      smb: humanizeEnum("smbVersion")
+    };
+
+    // 5) Grouped chunked rendering on Show all (>800 rows)
+    cur = 2; rebuildIndex();
+    currentTab = "settings";
+    groupBy = "Category";
+    settingsLimit = 200;
+    renderSettings();
+    const grpInitial = lastSettingsRenderedCount;
+    settingsLimit = Infinity;
+    renderSettings(null, null, true);
+    const grpAfterFirstBatch = lastSettingsRenderedCount;
+
+    ({
+      ovConfHtml, ovWarnHtml, addHtml, hard3Html, addInspHtml,
+      isMixedScope: diff.isMixedScope, cmpHtml,
+      unsupChange: unsupRow?.change, unsupSummary: unsupRow?.summaryText,
+      enums, grpInitial, grpAfterFirstBatch
+    })
+  `);
+
+  assert.ok(out.ovConfHtml.includes('…'), 'Overview conflicts preview must append ellipsis when truncating >60 chars');
+  assert.ok(out.ovWarnHtml.includes('Partial capture') && !out.ovWarnHtml.includes('All checks passed'), 'Run diagnostics must show Partial capture when 403/skipped info entry exists');
+
+  assert.ok(out.addHtml.includes('Defender Policy Alpha') && out.addHtml.includes('Defender Policy Beta') && out.addHtml.includes('Defender Policy Gamma'), '3-source additive merge table must include all 3 sources');
+  assert.ok(!out.addHtml.includes('diff-del'), 'Additive merge must NOT render misleading red deletion diff');
+  assert.ok(out.addInspHtml.includes('Defender Policy Gamma') && out.addInspHtml.includes('AgentGamma') && !out.addInspHtml.includes('diff-del'), 'Setting inspector must display all 3 additive-merge sources and combined entries without overwrite diff');
+  assert.ok(out.hard3Html.includes('Policy One') && out.hard3Html.includes('Policy Two') && out.hard3Html.includes('Policy Three') && out.hard3Html.includes('3 competing sources'), '3-source hard conflict must represent all 3 sources');
+
+  assert.equal(out.isMixedScope, true, 'Device vs Tenant must be detected as mixed-scope');
+  assert.ok(out.cmpHtml.includes('Mixed-scope comparison'), 'Compare pane must display mixed-scope informational banner');
+  assert.equal(out.unsupChange, 'same', 'Identical-value setting must NOT be marked changed solely due to unevaluated Tenant OS support');
+  assert.ok(!String(out.unsupSummary || '').includes('Support:'), 'Mixed-scope comparison must NOT emit Support: Unsupported -> Supported');
+
+  assert.equal(out.enums.aosp, 'Corporate owned AOSP user associated device');
+  assert.equal(out.enums.azure, 'Corporate owned dedicated device with Azure AD shared mode');
+  assert.equal(out.enums.wifi, 'Allow Wi-Fi direct');
+  assert.equal(out.enums.ios, 'iOS VPP app');
+  assert.equal(out.enums.scep, 'SCEP certificate profile');
+  assert.equal(out.enums.ssid, 'Hidden SSID');
+  assert.equal(out.enums.eap, 'EAP type');
+  assert.equal(out.enums.smb, 'SMB version');
+
+  assert.equal(out.grpInitial, 200);
+  assert.ok(out.grpAfterFirstBatch > 200 && out.grpAfterFirstBatch < 1200, `Grouped Show all must render in chunks rather than synchronously building all 1200 rows (got ${out.grpAfterFirstBatch})`);
+});
+
 function osTmpDir() {
   return process.env.TMPDIR || process.env.TEMP || process.env.TMP || '/tmp';
 }

@@ -100,11 +100,16 @@ mark{background:var(--mark);color:inherit;border-radius:2px;padding:0 1px}
 /* ---------- security / redaction / mode banners ---------- */
 .sec-banner{display:flex;align-items:flex-start;gap:12px;margin:0 0 12px;padding:12px 16px;border:1px solid var(--warning-stroke);border-left:4px solid var(--warning);border-radius:var(--r);background:var(--warning-bg);color:var(--ink);font-size:13px;line-height:19px}
 .sec-banner.info{border-color:var(--brand-stroke);border-left-color:var(--brand);background:var(--brand-bg)}
+.sec-banner.ok{border-color:var(--success-stroke);border-left-color:var(--success);background:var(--success-bg)}
 .sec-banner-ico{flex:0 0 18px;width:18px;height:18px;margin-top:1px;background:var(--warning);-webkit-mask:var(--i-warn) center/contain no-repeat;mask:var(--i-warn) center/contain no-repeat}
 .sec-banner.info .sec-banner-ico{background:var(--brand);-webkit-mask:var(--i-info) center/contain no-repeat;mask:var(--i-info) center/contain no-repeat}
+.sec-banner.ok .sec-banner-ico{background:var(--success);-webkit-mask:var(--i-check) center/contain no-repeat;mask:var(--i-check) center/contain no-repeat}
 .sec-banner-body{flex:1;min-width:0;overflow-wrap:anywhere}
 .sec-banner-title{font-weight:600;color:var(--warning-ink)}
 .sec-banner.info .sec-banner-title{color:var(--brand)}
+.sec-banner.ok .sec-banner-title{color:var(--success-ink)}
+.defcomp-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:2px}
+.defcomp-detail{color:var(--ink-2);font-size:12.5px}
 #importIssues ul{margin:4px 0 0;padding-left:18px;max-height:24vh;overflow:auto}
 #importIssues .xbtn{flex-shrink:0}
 .sec-banner-list{margin:6px 0 0;padding-left:18px;font-size:12px;font-family:var(--mono);overflow-wrap:anywhere;word-break:break-word}
@@ -250,6 +255,14 @@ select:focus-visible,input[type=text]:focus-visible{outline:2px solid var(--focu
 .pill .pl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(380px,calc(100vw - 80px))}
 .pill .px{display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:14px;cursor:pointer}.pill .px:hover{background:var(--pressed);color:var(--ink)}
 .pill.inactive{background:var(--hover);border-color:var(--divider);color:var(--muted)}.pill-inactive{font-weight:400}
+.pill-jump{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 10px;border-radius:12px;border:1px solid var(--brand-stroke);background:var(--surface);color:var(--brand);font-size:12px;font-weight:600;cursor:pointer}
+.pill-jump:hover{background:var(--brand-bg);text-decoration:underline}
+.shadow-toggle{display:inline-flex;align-items:center;gap:5px;min-height:24px;height:24px;padding:0 8px;border:1px solid var(--divider);border-radius:var(--r);background:var(--surface);color:var(--ink-2);font-size:12px;font-weight:500;white-space:nowrap;cursor:pointer}
+.shadow-toggle:hover{background:var(--hover);border-color:var(--stroke)}
+.shadow-toggle[aria-pressed="true"]{background:var(--brand-bg);border-color:var(--brand-stroke);color:var(--brand);font-weight:600}
+.shadow-toggle .st-n{font-size:11px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.shadow-toggle[aria-pressed="true"] .st-n{color:var(--brand)}
+tr.shadow-row>td{background:var(--surface-2);color:var(--ink-2)}
 .pclear{border:0;background:none;padding:0;color:var(--brand);font-size:12px;cursor:pointer}.pclear:hover{text-decoration:underline}
 
 /* ---------- triage preset bar & saved views ---------- */
@@ -437,6 +450,7 @@ tr.is-selected .vwrap.expandable::after,.card tr.is-selected .vwrap.expandable::
 .badge::before{content:"";align-self:center;flex:0 0 14px;width:14px;height:14px;background:var(--ico-c);-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
 .b-applies,.b-assigned{--ico:var(--i-check);--ico-c:var(--success);background:var(--success-bg);border-color:var(--success-stroke);color:var(--success-ink);font-weight:600}
 .b-excluded{--ico:var(--i-dismiss);--ico-c:var(--danger);background:var(--danger-bg);border-color:var(--danger-stroke);color:var(--danger-ink);font-weight:600}
+.b-excludeonly{--ico:var(--i-warn);--ico-c:var(--warning);background:var(--warning-bg);border-color:var(--warning-stroke);color:var(--warning-ink);font-weight:600}
 .b-filteredout{--ico:var(--i-slash);--ico-c:var(--danger);background:var(--danger-bg);border-color:var(--danger-stroke);color:var(--danger-ink);font-weight:600}
 .b-conflict{--ico:var(--i-warn);--ico-c:var(--danger);background:var(--danger-bg);border-color:var(--danger-stroke);color:var(--danger-ink);font-weight:600}
 .b-union,.b-compliance-union,.b-additive{--ico:var(--i-info);--ico-c:var(--brand);background:var(--brand-bg);border-color:var(--brand-stroke);color:var(--brand);font-weight:600}
@@ -558,13 +572,15 @@ button.metric-cell:focus-visible{outline:2px solid var(--focus);outline-offset:-
 .legend-btn{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .legend-btn:hover{color:var(--brand);text-decoration:underline}
 .sw{display:inline-block;flex:0 0 12px;width:12px;height:12px;border-radius:2px}
-.sw-applying{background:var(--success)}.sw-excluded{background:var(--danger)}.sw-superseded,.sw-configmgr{background:var(--brand)}.sw-notapplicable{background:var(--neutral-fill-2)}.sw-nottargeted,.sw-notassigned{background:var(--neutral-fill)}.sw-unknown,.sw-requirementnotmet{background:var(--warning)}
+.sw-applying{background:var(--success)}.sw-excluded{background:var(--danger)}.sw-excludeonly{background:var(--warning)}.sw-superseded,.sw-configmgr{background:var(--brand)}.sw-notapplicable{background:var(--neutral-fill-2)}.sw-nottargeted,.sw-notassigned{background:var(--neutral-fill)}.sw-unknown,.sw-requirementnotmet{background:var(--warning)}
 .dev-groups-more{margin-top:4px}
 .dev-groups-more>summary{cursor:pointer;color:var(--brand);font-size:12px;font-weight:600;width:fit-content}
 .dev-groups-more>summary:hover{text-decoration:underline}
 .dev-groups-rest{margin-top:6px;padding:8px 10px;max-height:240px;overflow-y:auto;border:1px solid var(--divider-2);border-radius:var(--r);background:var(--canvas);font-size:12px;line-height:18px;color:var(--ink-2);overflow-wrap:anywhere}
 .ok-line{display:flex;align-items:center;gap:8px;color:var(--ink-2)}
 .ok-line::before{content:"";width:16px;height:16px;background:var(--success);-webkit-mask:var(--i-check) center/contain no-repeat;mask:var(--i-check) center/contain no-repeat}
+.partial-line{display:flex;align-items:center;gap:8px;margin-bottom:6px;padding:8px 10px;border:1px solid var(--warning-stroke);border-radius:var(--r);background:var(--warning-bg);color:var(--warning-ink);font-size:13px}
+.partial-line::before{content:"";flex:0 0 16px;width:16px;height:16px;background:var(--warning);-webkit-mask:var(--i-warn) center/contain no-repeat;mask:var(--i-warn) center/contain no-repeat}
 .conf-line{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:8px 0;border-bottom:1px solid var(--divider-2);font-size:14px}
 .conf-line:last-child{border-bottom:0}.conf-line .small{font-size:12px}
 .kv{display:grid;grid-template-columns:minmax(110px,150px) minmax(0,1fr);gap:6px 16px;font-size:14px}
@@ -575,6 +591,10 @@ button.metric-cell:focus-visible{outline:2px solid var(--focus);outline-offset:-
 .sbd-row:not(:disabled):hover{background:var(--hover)}
 .sbd-row:not(:disabled):hover .sbd-go{text-decoration:underline}
 .sbd-lbl{flex:1;min-width:0}.sbd-n{font-weight:600;font-variant-numeric:tabular-nums}.sbd-go{min-width:40px;text-align:right;color:var(--brand);font-size:13px}
+.sbd-row-split{cursor:default}.sbd-row-split:hover{background:transparent}
+.sbd-go-multi{display:inline-flex;align-items:center;gap:6px;min-width:auto;white-space:nowrap}
+.sbd-go-multi .linkish{font-size:13px}
+.sbd-sep{color:var(--subtle)}
 .hygiene-tile .tile-head{align-items:center}
 .hygiene-head-actions{display:flex;align-items:center;gap:8px}
 .hygiene-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:1px;background:var(--neutral-fill-2)}
@@ -860,6 +880,14 @@ body.density-compact #tblApps .app-table-row>td{padding-top:6px;padding-bottom:6
 .conf-val-body{flex:1;min-width:0}
 .conf-diff-note{margin-top:6px;padding:4px 8px;border-radius:var(--r);background:var(--canvas);border:1px solid var(--divider-2);font-size:11px;color:var(--muted)}
 .conf-inline-diff{margin-top:6px}
+.conf-merge-summary{margin-top:8px;padding:8px 10px;border:1px solid var(--brand-stroke);border-radius:var(--r);background:var(--brand-bg);font-size:12px;line-height:17px;color:var(--ink-2)}
+.conf-merge-summary.is-multi{border-color:var(--warning-stroke);background:var(--warning-bg)}
+.conf-merge-title{font-weight:600;color:var(--ink);margin-bottom:4px}
+.conf-merge-sources{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.conf-merge-pill{display:inline-flex;align-items:center;gap:4px;padding:1px 6px;border:1px solid var(--divider);border-radius:var(--r);background:var(--surface);color:var(--ink-2);font-size:11px}
+.conf-merge-entries{margin-top:6px}
+.conf-merge-entries>summary{cursor:pointer;color:var(--brand);font-weight:600;font-size:12px}
+.conf-merge-list{margin:4px 0 0;padding-left:18px;font-family:var(--mono);font-size:11.5px;line-height:17px;color:var(--ink);overflow-wrap:anywhere}
 .conf-note{max-width:90ch;margin:16px 0 0}
 
 /* ---------- compare / diff / fleet matrix / drag-drop ---------- */
@@ -1212,6 +1240,7 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
     <div class="filter-result-row">
       <div class="pills" id="pills" aria-label="Active filters"></div><div class="small" id="filterNote" role="status" aria-live="polite"></div><button type="button" class="pclear" id="clearBtn" hidden>Clear all</button>
       <div class="mobile-sort" id="mobileSortField" hidden><label for="mobileSort">Sort by</label><select id="mobileSort"></select><button type="button" class="sort-direction" id="sortDirection" aria-label="Sort descending" title="Sort descending" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 19V5m-4 4 4-4 4 4M15 7h5M15 12h3M15 17h1"/></svg></button></div>
+      <button type="button" class="shadow-toggle" id="shadowToggleBtn" aria-pressed="false" hidden></button>
       <label class="group-by" id="groupByField" hidden><span>Group by</span><select id="groupBy"><option value="">None</option><option value="PolicyName">Policy</option><option value="Category">Category</option><option value="FamilyLabel">Policy type</option></select></label>
     </div>
   </div>
@@ -1222,6 +1251,7 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
 
 <section id="pane-overview" aria-label="Overview">
   <section class="essentials" id="statCards" aria-labelledby="essTitle"></section>
+  <div id="ovDefComp" hidden></div>
   <div class="tiles">
     <div class="tile-col">
       <section class="tile" id="tileStatus"></section>
@@ -1311,8 +1341,8 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
   <div class="cmp-bar" id="cmpBar">
     <div class="cmp-head-row">
       <div class="cmp-mode-switch" id="cmpModeSwitch" role="group" aria-label="Comparison mode">
-        <button type="button" class="cmp-mode-btn active" id="cmpModePair" data-cmp-mode="pairwise" aria-pressed="true">Side by side</button>
-        <button type="button" class="cmp-mode-btn" id="cmpModeMatrix" data-cmp-mode="matrix" aria-pressed="false">All scopes</button>
+        <button type="button" class="cmp-mode-btn active" id="cmpModePair" aria-pressed="true">Side by side</button>
+        <button type="button" class="cmp-mode-btn" id="cmpModeMatrix" aria-pressed="false">All scopes</button>
       </div>
       <div class="cmp-head-actions">
         <button type="button" class="btn ghost" id="cmpLoadBtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/></svg><span>Load snapshot (.json / .html)</span></button>
@@ -1733,7 +1763,7 @@ function scopeShortName(g, idx) {
 
 /* ---------- indexes & reference maps -------------------------------------------------------- */
 let POLBYID = ciMap(), APPBYID = ciMap(), CONFBYKEY = {}, KEYCAT = {}, MAPS = { cats: ciMap(), conf: ciMap() }, PMETA = ciMap(), AMETA = ciMap();
-let SETTINGS_BY_POLICY = new Map(), POL_DUP_NAMES = new Set();
+let SETTINGS_BY_POLICY = new Map(), POL_DUP_NAMES = new Set(), POL_DUP_IDS = null;
 const getPol = id => id ? POLBYID[normId(id)] : undefined;
 const getApp = id => id ? APPBYID[normId(id)] : undefined;
 const policySettings = pid => SETTINGS_BY_POLICY.get(normId(pid)) || [];
@@ -1788,6 +1818,7 @@ function asgMeta(dets) {
 const STAT_GROUPS = {
   applying: { label: "Applies / assigned", sts: ["Applies", "Assigned"] },
   excluded: { label: "Excluded / filtered out", sts: ["Excluded", "FilteredOut"] },
+  excludeonly: { label: "Exclude only", sts: ["ExcludeOnly"] },
   superseded: { label: "Superseded (lower priority)", sts: ["Superseded"] },
   configmgr: { label: "Managed by ConfigMgr", sts: ["ManagedByConfigMgr"] },
   notapplicable: { label: "Not applicable on this device", sts: ["NotApplicable"] },
@@ -1796,12 +1827,14 @@ const STAT_GROUPS = {
   notassigned: { label: "Not assigned", sts: ["NotAssigned"] },
   unknown: { label: "Unknown / reported-only", sts: ["Unknown", "ReportedOnly"] }
 };
+const NON_APPLYING_STATUSES = new Set(["Excluded", "FilteredOut", "ExcludeOnly", "NotApplicable", "Superseded", "NotTargeted", "NotAssigned", "ManagedByConfigMgr"]);
+const isPolicyNonApplying = p => Boolean(p && NON_APPLYING_STATUSES.has(p.Status));
 function statKey(st) {
   for (const k in STAT_GROUPS) { if (STAT_GROUPS[k].sts.includes(st)) return k; }
   return "other";
 }
 // The label people see for a status group: device views say "Applies", tenant views "Assigned", as in the desktop.
-const STAT_LABELS = { excluded: "Excluded or filtered out", superseded: "Superseded by a higher priority", configmgr: "Managed by ConfigMgr", requirementnotmet: "Requirement not met", notapplicable: "Not applicable", nottargeted: "Not targeted", unknown: "Unknown or reported only", notassigned: "Not assigned" };
+const STAT_LABELS = { excluded: "Excluded or filtered out", excludeonly: "Exclude only", superseded: "Superseded by a higher priority", configmgr: "Managed by ConfigMgr", requirementnotmet: "Requirement not met", notapplicable: "Not applicable", nottargeted: "Not targeted", unknown: "Unknown or reported only", notassigned: "Not assigned" };
 function statGroupLabel(k) {
   if (k === "applying") return isDevScope() ? "Applies" : "Assigned";
   return STAT_LABELS[k] || (k === "other" ? "Other" : String(k || ""));
@@ -1814,9 +1847,15 @@ const statusForReview = value => {
   if (/[a-z][A-Z]/.test(summary)) summary = reportedStatusText(summary);
   return summary.replace(/(?<![\d.,])\b(?:0+|no)\s+(?:errors?|failures?|failed)\b/gi, "");
 };
-const reportedIssue = value => /\b(?:errors?|fail(?:ed|ures?)?|conflicts?|(?:non|not)[\s-]*compliant|not the profile)\b/i.test(statusForReview(value));
-const policyReportedIssue = p => reportedIssue(p.Reported) || p.SettingStatus?.some(row => reportedIssue(row.Status));
-const policyNotInReport = p => Boolean(p && (p.NotInDeviceReport || /not in device report/i.test(reportedSummary(p.Reported))));
+const reportedIssue = (value, policyStatus) => {
+  if (policyStatus && NON_APPLYING_STATUSES.has(policyStatus)) return false;
+  return /\b(?:errors?|fail(?:ed|ures?)?|conflicts?|(?:non|not)[\s-]*compliant|not the profile)\b/i.test(statusForReview(value));
+};
+const policyReportedIssue = p => {
+  if (!p || isPolicyNonApplying(p)) return false;
+  return reportedIssue(p.Reported, p.Status) || Boolean(p.SettingStatus && p.SettingStatus.some(row => reportedIssue(row.Status, p.Status)));
+};
+const policyNotInReport = p => Boolean(p && !isPolicyNonApplying(p) && (p.NotInDeviceReport || /not in device report/i.test(reportedSummary(p.Reported))));
 
 let platNavCacheKey = "", triageCountCache = { key: "", counts: null };
 
@@ -1828,7 +1867,15 @@ function rebuildIndex() {
   const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(d._snapshotStamp || "");
   snapshotDay = date ? Date.UTC(+date[1], date[2] - 1, +date[3]) : Date.now();
   SETTINGS_BY_POLICY = new Map();
-  for (const s of d.Settings.concat(SH())) {
+  for (const s of d.Settings) {
+    if (s && s._shadow) { try { Object.defineProperty(s, "_shadow", { value: false, writable: true, configurable: true, enumerable: false }); } catch (e) {} }
+    const pk = normId(s.PolicyId);
+    let rows = SETTINGS_BY_POLICY.get(pk);
+    if (!rows) SETTINGS_BY_POLICY.set(pk, rows = []);
+    rows.push(s);
+  }
+  for (const s of SH()) {
+    try { Object.defineProperty(s, "_shadow", { value: true, writable: true, configurable: true, enumerable: false }); } catch (e) {}
     const pk = normId(s.PolicyId);
     let rows = SETTINGS_BY_POLICY.get(pk);
     if (!rows) SETTINGS_BY_POLICY.set(pk, rows = []);
@@ -1845,6 +1892,17 @@ function rebuildIndex() {
     if (p.PolicyId) PMETA[p.PolicyId] = m;
   });
   POL_DUP_NAMES = new Set([...polNameCounts.entries()].filter(([, n]) => n > 1).map(([k]) => k));
+  const rawHyg = (isRecord(d.Hygiene) && d.Hygiene) || reportFor(d).hygiene;
+  if (rawHyg && Array.isArray(rawHyg.DuplicatePolicyNames) && rawHyg.DuplicatePolicyNames.length && typeof rawHyg.DuplicatePolicyNames[0] === "object") {
+    const idSet = new Set();
+    rawHyg.DuplicatePolicyNames.forEach(g => {
+      if (Array.isArray(g.PolicyIds) && g.PolicyIds.length) g.PolicyIds.forEach(id => { if (id) idSet.add(normId(id)); });
+      else if (g.Name) d.Policies.forEach(p => { if (lc(cleanPolicyTitle(p.Name).name) === lc(cleanPolicyTitle(g.Name).name) && p.PolicyId) idSet.add(normId(p.PolicyId)); });
+    });
+    POL_DUP_IDS = idSet;
+  } else {
+    POL_DUP_IDS = null;
+  }
   APPBYID = ciMap(); AMETA = ciMap();
   const addEffIntent = (ints, eff) => {
     if (!eff) return;
@@ -2033,8 +2091,25 @@ const ENUM_ACRONYMS = new Set([
   "AES", "SHA", "RSA", "FIPS", "UWP", "MSI", "EXE", "DLL", "OEM", "BIOS", "UEFI", "ASR",
   "EDR", "WDAC", "AAD", "SSO", "MFA", "CPU", "RAM", "GPU", "NAT", "LAN", "WAN", "MAC",
   "TCP", "UDP", "LDAP", "NTLM", "ID", "GUID", "SID", "AD", "GPO", "WMI", "UTC", "XML",
-  "JSON", "HTML", "PDF", "SMS", "NFC", "BLE", "GPS", "PC", "O365", "M365", "PEAP", "WEP", "CRL"
+  "JSON", "HTML", "PDF", "SMS", "NFC", "BLE", "GPS", "PC", "O365", "M365", "PEAP", "WEP", "CRL",
+  "AOSP", "SCEP", "SSID", "VPP"
 ]);
+const ENUM_PROPER_CASE = {
+  azure: "Azure",
+  ios: "iOS",
+  ipados: "iPadOS",
+  macos: "macOS",
+  wifi: "Wi-Fi",
+  windows: "Windows",
+  android: "Android",
+  linux: "Linux",
+  microsoft: "Microsoft",
+  entra: "Entra",
+  intune: "Intune",
+  bitlocker: "BitLocker",
+  onedrive: "OneDrive",
+  sharepoint: "SharePoint"
+};
 
 const ASR_RULE_NAMES = {
   "56a863a9-875e-4185-98a7-b882c64b5ce5": "Block abuse of exploited vulnerable signed drivers",
@@ -2068,7 +2143,7 @@ function resolveAsrGuid(val) {
 function humanizeEnumInfo(val) {
   const raw = String(val == null ? "" : val);
   const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 64) return { label: raw, raw, changed: false };
+  if (!trimmed || trimmed.length > 80) return { label: raw, raw, changed: false };
   if (Object.prototype.hasOwnProperty.call(GRAPH_ENUM_MAP, trimmed)) {
     return { label: GRAPH_ENUM_MAP[trimmed], raw: trimmed, changed: GRAPH_ENUM_MAP[trimmed] !== trimmed };
   }
@@ -2076,15 +2151,26 @@ function humanizeEnumInfo(val) {
   // Excludes paths, URIs, URLs, emails, GUIDs, hex, punctuation, and whitespace.
   if (!/^[a-z][a-z0-9]{1,}[A-Z][a-zA-Z0-9]*$/.test(trimmed)) return { label: raw, raw, changed: false };
   if (/^[0-9a-f]+$/i.test(trimmed)) return { label: raw, raw, changed: false };
-  const tokens = trimmed
+  const rawTokens = trimmed
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
     .split(" ");
+  // Rejoin split "Wi" + "Fi" into a single "wifi" token so it formats as "Wi-Fi".
+  const tokens = [];
+  for (let i = 0; i < rawTokens.length; i++) {
+    if (i + 1 < rawTokens.length && rawTokens[i].toLowerCase() === "wi" && rawTokens[i + 1].toLowerCase() === "fi") {
+      tokens.push("wifi");
+      i++;
+    } else {
+      tokens.push(rawTokens[i]);
+    }
+  }
   if (tokens.length < 2 || tokens.length > 10) return { label: raw, raw, changed: false };
   const words = tokens.map((w, i) => {
     const up = w.toUpperCase();
     if (ENUM_ACRONYMS.has(up)) return up;
     const low = w.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(ENUM_PROPER_CASE, low)) return ENUM_PROPER_CASE[low];
     return i === 0 ? low.charAt(0).toUpperCase() + low.slice(1) : low;
   });
   const label = words.join(" ");
@@ -2739,16 +2825,23 @@ const TOGGLES = [
   { id: "notRep", label: "Applies but not reported by the device", desc: "Predicted to apply, missing from the device's check-in report", tabs: ["settings", "policies", "appconfigs"], when: () => isDevScope() && D().Policies.some(policyNotInReport),
     test: (k, x) => { const p = k === "policy" ? x : k === "setting" ? POLBYID[x.PolicyId] : null; return k === "conflict" || k === "app" ? true : policyNotInReport(p); } },
   { id: "chg", label: "Changed since last check-in", desc: "Policies changed after the device last checked in; it has not received that version yet", tabs: ["settings", "policies", "appconfigs"], when: () => D().Policies.some(p => p.ChangedSinceSync),
-    test: (k, x) => { const p = k === "policy" ? x : k === "setting" ? POLBYID[x.PolicyId] : null; return k === "conflict" || k === "app" ? true : !!(p && p.ChangedSinceSync); } }
+    test: (k, x) => { const p = k === "policy" ? x : k === "setting" ? POLBYID[x.PolicyId] : null; return k === "conflict" || k === "app" ? true : !!(p && p.ChangedSinceSync); } },
+  { id: "incShadow", label: "Include non-applying (shadow) settings", desc: "Also show settings from excluded, superseded, or non-applying policies", tabs: ["settings"], when: () => SH().length > 0,
+    test: () => true }
 ];
 const FS = {}; FACETS.forEach(f => FS[f.id] = new Set());
 const TS = {}; TOGGLES.forEach(t => TS[t.id] = false);
 const KIND_OF_TAB = { overview: "policy", settings: "setting", policies: "policy", conflicts: "conflict", apps: "app", appconfigs: "policy", compare: "policy" };
 const activeTab = () => currentTab;
 
+function settingsPool(d, includeShadow) {
+  d = d || D();
+  return includeShadow && d.Shadow && d.Shadow.length ? d.Settings.concat(d.Shadow) : d.Settings;
+}
+
 function itemsOf(kind, tab) {
   const d = D();
-  let rows = kind === "setting" ? d.Settings : kind === "policy" ? d.Policies : kind === "app" ? AP() : d.Conflicts;
+  let rows = kind === "setting" ? settingsPool(d, tab === "settings" && TS.incShadow) : kind === "policy" ? d.Policies : kind === "app" ? AP() : d.Conflicts;
   if (tab === "appconfigs") {
     if (kind === "policy") rows = rows.filter(isAppConfigPolicy);
     else if (kind === "setting") rows = rows.filter(s => isAppConfigPolicy(POLBYID[s.PolicyId] || {}));
@@ -3096,7 +3189,8 @@ function applyStateObj(st0) {
 /* === Source: js/30-views-overview-tables.js === */
 /* ---------- Shared helpers: compare/conflict guards, portal URLs, rich values -------- */
 const PORTAL_GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PORTAL_MAM_ID_RE = /^(?:T_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PORTAL_MAM_ID_RE = /^(?:[TAM]_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PORTAL_ENROLL_RESTR_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:_(?:DefaultPlatformRestrictions|SinglePlatformRestriction|DefaultLimit|Limit))?$/i;
 const SYNTHETIC_ID_RE = /^(?:reported|rep:|synthetic|virtual|all-|default-)/i;
 
 function isDeletedGroupRef(t) {
@@ -3147,8 +3241,17 @@ function intunePortalUrl(kind, obj) {
         ? base + "/#view/Microsoft_Intune_Apps/AppProtectionPolicyMenuBlade/~/overview/policyId/" + enc
         : base + "/#view/Microsoft_Intune_Apps/AppConfigPolicyMenuBlade/~/overview/policyId/" + enc;
     }
+    if (fam === "enrollment") {
+      const fl = lc(obj.FamilyLabel);
+      if (fl.includes("android enterprise enrollment profile") || (fl && !fl.includes("restriction"))) return "";
+      if (!PORTAL_ENROLL_RESTR_ID_RE.test(id)) return "";
+      return base + "/#view/Microsoft_Intune_Enrollment/EnrollmentRestrictionMenuBlade/~/overview/restrictionId/" + enc;
+    }
     if (!PORTAL_GUID_RE.test(id)) return "";
-    if (fam === "catalog") return base + "/#view/Microsoft_Intune_Workflows/PolicySummaryBlade/policyId/" + enc;
+    if (fam === "catalog") {
+      if (lc(obj.FamilyLabel).includes("automated device enrollment")) return "";
+      return base + "/#view/Microsoft_Intune_Workflows/PolicySummaryBlade/policyId/" + enc;
+    }
     if (fam === "legacy") return base + "/#view/Microsoft_Intune_DeviceSettings/DeviceConfigurationMenuBlade/~/overview/profileId/" + enc;
     if (fam === "compliance") return base + "/#view/Microsoft_Intune_DeviceSettings/CompliancePolicyMenuBlade/~/overview/policyId/" + enc;
     if (fam === "admx") return base + "/#view/Microsoft_Intune_DeviceSettings/GroupPolicyConfigurationMenuBlade/~/overview/configurationId/" + enc;
@@ -3156,7 +3259,6 @@ function intunePortalUrl(kind, obj) {
     if (fam === "appconfig") return base + "/#view/Microsoft_Intune_Apps/AppConfigPolicyMenuBlade/~/overview/policyId/" + enc;
     if (fam === "intent") return base + "/#view/Microsoft_Intune_Workflows/SecurityManagementMenuBlade/~/overview/policyId/" + enc;
     if (fam === "autopilot") return base + "/#view/Microsoft_Intune_Enrollment/AutopilotProfileMenuBlade/~/overview/profileId/" + enc;
-    if (fam === "enrollment") return base + "/#view/Microsoft_Intune_Enrollment/EnrollmentRestrictionMenuBlade/~/overview/restrictionId/" + enc;
     if (fam === "extra") {
       const fl = lc(obj.FamilyLabel);
       const isWinPsScript = fl.includes("powershell") || (/\bplatform script\b/.test(fl) && normPlat(obj.Platform) === "windows");
@@ -3229,7 +3331,7 @@ const HYGIENE_LABELS = {
 
 const policyHasDeletedGroup = p => Boolean(p && (p.AssignmentDetail || []).some(isDeletedGroupRef));
 const appHasDeletedGroup = a => Boolean(a && (a.Intents || []).some(i => (i.Targets || []).some(isDeletedGroupRef)));
-const policyHasErrorOrMismatch = p => Boolean(p && (policyNotInReport(p) || policyReportedIssue(p) || p.Status === "Unknown" || p.Status === "ReportedOnly"));
+const policyHasErrorOrMismatch = p => Boolean(p && !isPolicyNonApplying(p) && (policyNotInReport(p) || policyReportedIssue(p) || p.Status === "Unknown" || p.Status === "ReportedOnly"));
 const appHasErrorOrMismatch = a => Boolean(a && (a.IntentConflict || a.Status === "RequirementNotMet" || a.RequirementStatus === "RequirementNotMet" || a.Status === "ReportedOnly" || a.Reported?.Mismatch || reportedIssue(a.Reported?.InstallState)));
 const isScriptOrSecretPolicy = p => Boolean(p && (areaOf(p) === "scripts" || lc(p.Family) === "remediation" || /script|remediation|custom\s+oma|oma-uri/i.test(String(p.FamilyLabel || "") + " " + String(p.Detail || ""))));
 const isScriptOrSecretSetting = s => {
@@ -3241,11 +3343,17 @@ const isScriptOrSecretSetting = s => {
 };
 const isLegacyMigrationCandidate = p => Boolean(p && (["legacy", "admx", "intent"].includes(lc(p.Family)) || /^template\s*-/i.test(String(p.FamilyLabel || "")) || /endpoint security.*legacy/i.test(String(p.FamilyLabel || ""))));
 const isExcludeOnlyPolicy = p => {
-  const det = ((p && p.AssignmentDetail) || []).filter(Boolean);
+  if (!p) return false;
+  if (p.Status === "ExcludeOnly") return true;
+  const det = (p.AssignmentDetail || []).filter(Boolean);
   return det.length > 0 && det.every(a => a.Mode === "Exclude");
 };
 const isEmptyPolicy = p => Boolean(p && lc(p.Family) !== "reported" && Number(p.SettingCount || 0) === 0 && policySettings(p.PolicyId).length === 0);
-const isDuplicateNamePolicy = p => Boolean(p && POL_DUP_NAMES.has(lc(cleanPolicyTitle(p.Name).name)));
+const isDuplicateNamePolicy = p => {
+  if (!p) return false;
+  if (POL_DUP_IDS) return Boolean(p.PolicyId && POL_DUP_IDS.has(normId(p.PolicyId)));
+  return POL_DUP_NAMES.has(lc(cleanPolicyTitle(p.Name).name));
+};
 
 function matchesConflictKind(c, kind) {
   if (!kind || kind === "all") return true;
@@ -3494,11 +3602,20 @@ function jumpToSecuritySetting(label) {
       lc(name + ": " + setting.replace(/^Custom OMA-URI:\s*/i, "")) === lc(raw);
   };
   let match = null;
+  let matchIsShadow = false;
   for (let offset = 0; offset < DATA.devices.length; offset++) {
     const idx = (cur + offset) % DATA.devices.length;
     const dv = DATA.devices[idx];
-    match = dv.Settings.find(exact) || dv.Shadow.find(exact);
-    if (match) {
+    const mSet = dv.Settings.find(exact);
+    if (mSet) {
+      match = mSet;
+      switchDeviceContext(idx, false);
+      break;
+    }
+    const mSh = dv.Shadow.find(exact);
+    if (mSh) {
+      match = mSh;
+      matchIsShadow = true;
       switchDeviceContext(idx, false);
       break;
     }
@@ -3515,14 +3632,22 @@ function jumpToSecuritySetting(label) {
   const lcRaw = lc(raw), lcPol = lc(polHint), lcSet = lc(setHint);
   const polMatches = s => Boolean(lcPol && (lc(s.PolicyName) === lcPol || lc(cleanPolicyTitle(s.PolicyName).name) === lcPol || lc(s.PolicyName).includes(lcPol)));
   const omaMatches = s => Boolean(lcOma && (lc(s.Key) === lcOmaKey || lc(s.Key) === lcOma || lc(s.Key).includes(lcOma) || lc(s.Setting).includes(lcOma)));
-  match = match || (lcOma && lcPol ? d.Settings.find(s => polMatches(s) && omaMatches(s)) : null)
-    || (lcOma ? d.Settings.find(omaMatches) : null)
-    || (lcPol && lcSet ? d.Settings.find(s => polMatches(s) && (lc(s.Setting) === lcSet || lc(s.Key) === lcSet || lc(s.Setting).includes(lcSet))) : null)
-    || d.Settings.find(s => lc(s.Setting) === lcSet || lc(s.Key) === lcSet || lc(s.Setting) === lcRaw || lc(s.Key) === lcRaw)
-    || d.Settings.find(s => (lcSet && (lc(s.Setting).includes(lcSet) || lc(s.Key).includes(lcSet))) || lc(s.Setting).includes(lcRaw));
+  const findFuzzy = arr => (lcOma && lcPol ? arr.find(s => polMatches(s) && omaMatches(s)) : null)
+    || (lcOma ? arr.find(omaMatches) : null)
+    || (lcPol && lcSet ? arr.find(s => polMatches(s) && (lc(s.Setting) === lcSet || lc(s.Key) === lcSet || lc(s.Setting).includes(lcSet))) : null)
+    || arr.find(s => lc(s.Setting) === lcSet || lc(s.Key) === lcSet || lc(s.Setting) === lcRaw || lc(s.Key) === lcRaw)
+    || arr.find(s => (lcSet && (lc(s.Setting).includes(lcSet) || lc(s.Key).includes(lcSet))) || lc(s.Setting).includes(lcRaw));
+  if (!match) {
+    match = findFuzzy(d.Settings);
+    if (!match) {
+      match = findFuzzy(d.Shadow || []);
+      if (match) matchIsShadow = true;
+    }
+  }
   clearNonPlatformFilters();
   activeTriagePreset = "";
   activeHygieneFilter = "";
+  if (match && (matchIsShadow || match._shadow)) TS.incShadow = true;
   if (match && match.PolicyId) setFacet("pol", [normId(match.PolicyId)]);
   const qEl = byId("q");
   if (qEl) qEl.value = match ? String(match.Setting || omaUri || setHint) : (omaUri || setHint);
@@ -3894,7 +4019,7 @@ function clearFilters() {
 /* ---------- single-pass filtered computation & renderAll ------------------------------------ */
 function computeViewData() {
   const d = D(), st = filterState(), noArea = Object.assign({}, st, { area: "" });
-  const settingsAll = d.Settings.filter(s => inScope("setting", s, noArea, "settings") && matchesExtraFilter("setting", s));
+  const settingsAll = settingsPool(d, TS.incShadow).filter(s => inScope("setting", s, noArea, "settings") && matchesExtraFilter("setting", s));
   const policiesAll = d.Policies.filter(p => inScope("policy", p, noArea, "policies") && matchesExtraFilter("policy", p));
   const settings = st.area ? settingsAll.filter(s => areaOfSetting(s) === st.area) : settingsAll;
   const policies = st.area ? policiesAll.filter(p => areaOf(p) === st.area) : policiesAll;
@@ -3907,7 +4032,7 @@ function computeViewData() {
   return { d, st, act, settingsAll, policiesAll, settings, policies, conflictsBase, conflicts, apps, allAppConfigs, appconfigs };
 }
 
-function appendExtraFilterPills() {
+function appendExtraFilterPills(view) {
   const pillsEl = byId("pills");
   if (!pillsEl) return;
   // The × on these pills is handled by the one #pills click handler in init (60-events-init.js).
@@ -3925,6 +4050,41 @@ function appendExtraFilterPills() {
     const map = { "conflict": "Hard conflicts", "app": "App intent", "compliance-union": "Compliance union", "additive-merge": "Merged additively" };
     const lbl = "Conflict kind: " + (map[confKindFilter] || confKindFilter);
     extra.push('<span class="pill"><span class="pl" title="' + esc(lbl) + '">' + esc(lbl) + '</span><button type="button" class="px" data-clear-extra="ckind" aria-label="Remove filter ' + esc(lbl) + '">×</button></span>');
+  }
+  // Cross-tab jump chip when a triage or hygiene filter also matches sibling Policies or Apps.
+  const tab = activeTab();
+  const d = (view && view.d) || D();
+  const platOk = item => !FS.plat.size || FS.plat.has(normPlat(item && item.Platform));
+  if (tab === "policies" || tab === "apps") {
+    const isDel = activeTriagePreset === "deleted-groups" || activeHygieneFilter === "deleted-groups";
+    const isErr = activeTriagePreset === "errors";
+    const isUnasgPol = tab === "policies" && FS.stat.size === 1 && FS.stat.has("notassigned") && !activeTriagePreset && !activeHygieneFilter;
+    const isUnasgApp = tab === "apps" && activeHygieneFilter === "unassigned-apps";
+    if (isDel) {
+      const siblingN = tab === "policies" ? (d.Apps || []).filter(a => platOk(a) && appHasDeletedGroup(a)).length : (d.Policies || []).filter(p => platOk(p) && policyHasDeletedGroup(p)).length;
+      if (siblingN > 0) {
+        const dest = tab === "policies" ? "apps" : "policies";
+        const noun = dest === "apps" ? (siblingN === 1 ? "app" : "apps") : (siblingN === 1 ? "policy" : "policies");
+        extra.push('<button type="button" class="pill-jump" data-switch-filter-tab="' + dest + '" data-switch-kind="deleted-groups">Also ' + fmtNum(siblingN) + ' matching ' + noun + ' →</button>');
+      }
+    } else if (isErr) {
+      const siblingN = tab === "policies" ? (d.Apps || []).filter(a => platOk(a) && appHasErrorOrMismatch(a)).length : (d.Policies || []).filter(p => platOk(p) && policyHasErrorOrMismatch(p)).length;
+      if (siblingN > 0) {
+        const dest = tab === "policies" ? "apps" : "policies";
+        const noun = dest === "apps" ? (siblingN === 1 ? "app" : "apps") : (siblingN === 1 ? "policy" : "policies");
+        extra.push('<button type="button" class="pill-jump" data-switch-filter-tab="' + dest + '" data-switch-kind="errors">Also ' + fmtNum(siblingN) + ' matching ' + noun + ' →</button>');
+      }
+    } else if (isUnasgPol) {
+      const siblingN = (d.Apps || []).filter(a => platOk(a) && a.Status === "NotAssigned").length;
+      if (siblingN > 0) {
+        extra.push('<button type="button" class="pill-jump" data-switch-filter-tab="apps" data-switch-kind="unassigned-apps">Also ' + fmtNum(siblingN) + ' unassigned ' + (siblingN === 1 ? "app" : "apps") + ' →</button>');
+      }
+    } else if (isUnasgApp) {
+      const siblingN = (d.Policies || []).filter(p => platOk(p) && p.Status === "NotAssigned").length;
+      if (siblingN > 0) {
+        extra.push('<button type="button" class="pill-jump" data-switch-filter-tab="policies" data-switch-kind="unassigned-policies">Also ' + fmtNum(siblingN) + ' unassigned ' + (siblingN === 1 ? "policy" : "policies") + ' →</button>');
+      }
+    }
   }
   if (extra.length) pillsEl.insertAdjacentHTML("beforeend", extra.join(""));
 }
@@ -3973,7 +4133,18 @@ function renderAll(pushHistory) {
   });
   syncFacetRow();
   renderPills();
-  appendExtraFilterPills();
+  appendExtraFilterPills(view);
+  const shBtn = byId("shadowToggleBtn");
+  if (shBtn) {
+    const shTotal = SH().length;
+    const showShBtn = tab === "settings" && (shTotal > 0 || TS.incShadow);
+    shBtn.hidden = !showShBtn;
+    if (showShBtn) {
+      shBtn.setAttribute("aria-pressed", TS.incShadow ? "true" : "false");
+      shBtn.innerHTML = '<span>' + (TS.incShadow ? 'Non-applying included' : 'Include non-applying') + '</span><span class="st-n">+' + fmtNum(shTotal) + '</span>';
+      shBtn.title = TS.incShadow ? "Hide settings from excluded, superseded, or non-applying policies" : "Include " + fmtNum(shTotal) + " shadow settings from non-applying policies";
+    }
+  }
   const clearBtn = byId("clearBtn");
   if (clearBtn) { clearBtn.hidden = !act; clearBtn.disabled = !act; }
   renderTriageBar(view);
@@ -4017,7 +4188,44 @@ function computeHygieneData(d) {
   const deletedApps = apps.filter(appHasDeletedGroup);
   const excludeOnly = pols.filter(isExcludeOnlyPolicy);
   const emptyPols = pols.filter(isEmptyPolicy);
-  const dupPols = pols.filter(isDuplicateNamePolicy);
+
+  // Count DuplicatePolicyNames consistently in duplicate-title groups (never flipping to individual policy count on filter).
+  const rawDups = (raw && Array.isArray(raw.DuplicatePolicyNames)) ? raw.DuplicatePolicyNames : null;
+  let duplicateGroupCount = 0;
+  let dupPols = [];
+  if (rawDups && rawDups.length && typeof rawDups[0] === "object") {
+    const polByNormId = new Map(pols.map(p => [normId(p.PolicyId), p]));
+    const matchedPolIds = new Set();
+    rawDups.forEach(g => {
+      const gIds = Array.isArray(g.PolicyIds) ? g.PolicyIds.map(normId).filter(Boolean) : [];
+      const hits = gIds.length
+        ? gIds.map(id => polByNormId.get(id)).filter(Boolean)
+        : pols.filter(p => lc(cleanPolicyTitle(p.Name).name) === lc(cleanPolicyTitle(g.Name).name));
+      if (!FS.plat.size || hits.length > 0) {
+        duplicateGroupCount++;
+        hits.forEach(p => matchedPolIds.add(normId(p.PolicyId)));
+      }
+    });
+    dupPols = pols.filter(p => matchedPolIds.has(normId(p.PolicyId)));
+  } else {
+    const byName = new Map();
+    pols.forEach(p => {
+      const cn = lc(cleanPolicyTitle(p.Name).name);
+      if (!cn) return;
+      if (!byName.has(cn)) byName.set(cn, []);
+      byName.get(cn).push(p);
+    });
+    byName.forEach(arr => {
+      if (arr.length > 1) {
+        duplicateGroupCount++;
+        dupPols.push(...arr);
+      }
+    });
+    if (!FS.plat.size && typeof (raw && raw.DuplicatePolicyNames) === "number") {
+      duplicateGroupCount = raw.DuplicatePolicyNames;
+    }
+  }
+
   const legacyPols = pols.filter(isLegacyMigrationCandidate);
   const stalePols = pols.filter(p => modBuckets(p.Modified).includes("old"));
   const unusedFilters = (raw && Array.isArray(raw.UnusedFilters)) ? raw.UnusedFilters : [];
@@ -4030,7 +4238,8 @@ function computeHygieneData(d) {
     deletedGroupCount: countOf(raw && raw.DeletedGroupRefs, deletedPols.concat(deletedApps)),
     excludeOnlyCount: countOf(raw && raw.ExcludeOnlyPolicies, excludeOnly),
     emptyCount: countOf(raw && raw.EmptyPolicies, emptyPols),
-    duplicateCount: countOf(raw && raw.DuplicatePolicyNames, dupPols),
+    duplicateCount: duplicateGroupCount,
+    duplicatePolicyCount: dupPols.length,
     unusedFilterCount,
     unusedFilters,
     legacyCount: countOf(raw && raw.LegacyMigrationCandidates, legacyPols),
@@ -4049,6 +4258,16 @@ function applyHygieneFilter(key) {
   activeHygieneFilter = "";
   resetPagination();
   closeInspector();
+  if (key === "unassigned-policies") {
+    setFacet("stat", ["notassigned"]);
+    showTab("policies", false, true);
+    return;
+  }
+  if (key === "unassigned-apps") {
+    activeHygieneFilter = "unassigned-apps";
+    showTab("apps", false, true);
+    return;
+  }
   if (key === "unassigned") {
     const h = computeHygieneData(d);
     if (h.lists.unassignedPols.length === 0 && h.lists.unassignedApps.length > 0) {
@@ -4063,6 +4282,16 @@ function applyHygieneFilter(key) {
   if (key === "stale") {
     setFacet("mod", ["old"]);
     showTab("policies", false, true);
+    return;
+  }
+  if (key === "deleted-groups-policies") {
+    activeHygieneFilter = "deleted-groups";
+    showTab("policies", false, true);
+    return;
+  }
+  if (key === "deleted-groups-apps") {
+    activeHygieneFilter = "deleted-groups";
+    showTab("apps", false, true);
     return;
   }
   if (key === "deleted-groups") {
@@ -4114,7 +4343,7 @@ function renderOverview() {
   pols.forEach(p => { const k = statKey(p.Status); if (k in cnt) cnt[k]++; });
   const ac = { required: 0, available: 0, uninstall: 0, conflict: 0, none: 0, reported: 0 };
   apps.forEach(a => { new Set((AMETA[a.AppId] || { intents: [] }).intents).forEach(k => { if (k in ac) ac[k]++; }); });
-  const appsOn = apps.filter(a => isDev ? a.Status === "Applies" : a.Status !== "NotAssigned" && a.Status !== "Excluded" && a.Status !== "NotTargeted").length;
+  const appsOn = apps.filter(a => isDev ? a.Status === "Applies" : a.Status !== "NotAssigned" && a.Status !== "Excluded" && a.Status !== "ExcludeOnly" && a.Status !== "NotTargeted").length;
   const go = (n, tab, extra) => '<button type="button" class="linkish" data-nav-tab="' + esc(tab) + '">' + fmtNum(n) + '</button>' + (extra ? '<span class="sub">' + esc(extra) + '</span>' : '');
   const head = (title, linkText, tab, sub) => '<div class="tile-head"><h2>' + esc(title) + '</h2>' + (linkText ? '<button type="button" class="card-link" data-nav-tab="' + esc(tab) + '">' + esc(linkText) + '</button>' : sub ? '<span class="tile-sub">' + esc(sub) + '</span>' : '') + '</div>';
 
@@ -4192,8 +4421,45 @@ function renderOverview() {
   const statEl = byId("statCards");
   statEl.innerHTML = '<h2 id="essTitle" class="sr-only">Essentials</h2><div class="summary-panel">' + metricStripHtml + '<div class="summary-meta"><div class="ess-grid"><dl>' + leftMeta + '</dl><dl>' + right + '</dl></div></div></div>';
 
+  // Default compliance policy setting callout (surfaces SecureByDefault posture prominently)
+  const odc = byId("ovDefComp");
+  if (odc) {
+    const dc = d.DefaultCompliance;
+    odc.hidden = !dc;
+    if (dc) {
+      const isSecure = dc.SecureByDefault === true;
+      const isInsecure = dc.SecureByDefault === false;
+      const cls = isInsecure ? "sec-banner" : isSecure ? "sec-banner ok" : "sec-banner info";
+      const title = isInsecure
+        ? "Default compliance: devices with no compliance policy are marked Compliant"
+        : isSecure
+          ? "Default compliance: devices with no compliance policy are marked Not compliant"
+          : "Default compliance policy settings";
+      const pill = isInsecure
+        ? '<span class="mt warn">Secure by default: Off</span>'
+        : isSecure
+          ? '<span class="mt ok">Secure by default: On</span>'
+          : "";
+      const parts = [];
+      if (dc.Summary) {
+        parts.push(String(dc.Summary));
+      } else {
+        if (dc.CheckinThresholdDays != null) parts.push("Compliance status validity period: " + fmtNum(dc.CheckinThresholdDays) + " " + (Number(dc.CheckinThresholdDays) === 1 ? "day" : "days"));
+      }
+      if (dc.EnhancedJailbreakDetection != null && !/jailbreak/i.test(parts.join(" "))) {
+        parts.push("Enhanced jailbreak detection: " + (dc.EnhancedJailbreakDetection ? "Enabled" : "Disabled"));
+      }
+      odc.innerHTML = '<div class="' + cls + '" role="status"><span class="sec-banner-ico" aria-hidden="true"></span>' +
+        '<div class="sec-banner-body"><div class="defcomp-head"><span class="sec-banner-title">' + esc(title) + '</span>' + pill + '</div>' +
+        (parts.length ? '<div class="defcomp-detail">' + esc(parts.join(" · ")) + '</div>' : '') +
+        '</div></div>';
+    } else {
+      odc.innerHTML = "";
+    }
+  }
+
   // Policy status
-  const ORDER = ["applying", "excluded", "superseded", "configmgr", "requirementnotmet", "notapplicable", "nottargeted", "unknown", "notassigned"];
+  const ORDER = ["applying", "excluded", "excludeonly", "superseded", "configmgr", "requirementnotmet", "notapplicable", "nottargeted", "unknown", "notassigned"];
   const KEY = {}; ORDER.forEach(k => { KEY[k] = statGroupLabel(k); });
   const present = ORDER.filter(k => cnt[k]);
   const caption = !isDev && /^scope /i.test(g.OS || "") ? g.OS : "";
@@ -4260,12 +4526,27 @@ function renderOverview() {
     oh.hidden = isDev;
     if (!isDev) {
       const h = computeHygieneData(d);
+      const delPolN = h.lists.deletedPols.length, delAppN = h.lists.deletedApps.length;
+      const delSub = (delPolN || delAppN)
+        ? fmtNum(delPolN) + " " + (delPolN === 1 ? "policy" : "policies") + " · " + fmtNum(delAppN) + " " + (delAppN === 1 ? "app" : "apps")
+        : "Assignments pointing to deleted Entra groups";
+      const dupSub = h.duplicateCount
+        ? fmtNum(h.duplicateCount) + " duplicate title" + (h.duplicateCount === 1 ? "" : "s") + " across " + fmtNum(h.duplicatePolicyCount) + " " + (h.duplicatePolicyCount === 1 ? "policy" : "policies")
+        : "Multiple policies sharing the same title";
       const hRows = [
-        { k: "unassigned", lbl: "Unassigned policies & apps", sub: fmtNum(h.unassignedPoliciesCount) + " policies · " + fmtNum(h.unassignedAppsCount) + " apps", n: h.unassignedTotal, dot: h.unassignedTotal ? "warn" : "ok" },
-        { k: "deleted-groups", lbl: "Deleted group references", sub: "Assignments pointing to deleted Entra groups", n: h.deletedGroupCount, dot: h.deletedGroupCount ? "danger" : "ok" },
+        { k: "unassigned", lbl: "Unassigned policies & apps", sub: fmtNum(h.unassignedPoliciesCount) + " policies · " + fmtNum(h.unassignedAppsCount) + " apps", n: h.unassignedTotal, dot: h.unassignedTotal ? "warn" : "ok",
+          split: h.unassignedPoliciesCount > 0 && h.unassignedAppsCount > 0 ? [
+            { k: "unassigned-policies", lbl: "Policies (" + fmtNum(h.unassignedPoliciesCount) + ")" },
+            { k: "unassigned-apps", lbl: "Apps (" + fmtNum(h.unassignedAppsCount) + ")" }
+          ] : null },
+        { k: "deleted-groups", lbl: "Deleted group references", sub: delSub, n: h.deletedGroupCount, dot: h.deletedGroupCount ? "danger" : "ok",
+          split: delPolN > 0 && delAppN > 0 ? [
+            { k: "deleted-groups-policies", lbl: "Policies (" + fmtNum(delPolN) + ")" },
+            { k: "deleted-groups-apps", lbl: "Apps (" + fmtNum(delAppN) + ")" }
+          ] : null },
         { k: "exclude-only", lbl: "Exclude-only policies", sub: "Policies with exclusions but no include groups", n: h.excludeOnlyCount, dot: h.excludeOnlyCount ? "warn" : "ok" },
         { k: "empty", lbl: "Empty policies", sub: "Zero configured settings", n: h.emptyCount, dot: h.emptyCount ? "warn" : "ok" },
-        { k: "duplicates", lbl: "Duplicate policy names", sub: "Multiple policies sharing the same title", n: h.duplicateCount, dot: h.duplicateCount ? "info" : "ok" },
+        { k: "duplicates", lbl: "Duplicate policy names", sub: dupSub, n: h.duplicateCount, dot: h.duplicateCount ? "info" : "ok" },
         { k: "unused-filters", lbl: "Unused assignment filters", sub: "Defined filters not referenced anywhere", n: h.unusedFilterCount, dot: h.unusedFilterCount ? "info" : "ok", noJump: true },
         { k: "legacy", lbl: "Legacy migration candidates", sub: "Legacy templates, ADMX & classic intents", n: h.legacyCount, dot: h.legacyCount ? "info" : "ok" },
         { k: "stale", lbl: "Stale policies", sub: "Not changed in over 90 days", n: h.staleCount, dot: h.staleCount ? "warn" : "ok" }
@@ -4275,12 +4556,18 @@ function renderOverview() {
           h.unusedFilters.map(f => '<li>' + esc(typeof f === "string" ? f : (f.Name || f.DisplayName || f.displayName || f.Id || "")) + (typeof f === "object" && f && (f.Platform || f.platform) ? ' <span class="small">(' + esc(f.Platform || f.platform) + ')</span>' : '') + '</li>').join("") + '</ul></details>'
         : '';
       oh.innerHTML = '<div class="tile-head"><h2>Tenant hygiene &amp; migration</h2><div class="hygiene-head-actions"><button type="button" class="btn ghost sm" data-hygiene-csv="1">Export hygiene list (CSV)</button></div></div>' +
-        '<div class="statusbd">' + hRows.map(r =>
-          '<button type="button" class="sbd-row"' + (r.noJump || !r.n ? ' disabled' : ' data-hygiene-filter="' + esc(r.k) + '"') + '>' +
-          '<span class="sbd-lbl"><i class="hygiene-dot ' + r.dot + '" aria-hidden="true"></i>' + esc(r.lbl) + '<span class="hygiene-sub">' + esc(r.sub) + '</span></span>' +
-          '<span class="sbd-n">' + fmtNum(r.n) + '</span>' +
-          '<span class="sbd-go">' + (!r.noJump && r.n ? "Show" : "") + '</span></button>'
-        ).join("") + '</div>' + unusedListHtml;
+        '<div class="statusbd">' + hRows.map(r => {
+          if (r.split) {
+            return '<div class="sbd-row sbd-row-split">' +
+              '<span class="sbd-lbl"><i class="hygiene-dot ' + r.dot + '" aria-hidden="true"></i>' + esc(r.lbl) + '<span class="hygiene-sub">' + esc(r.sub) + '</span></span>' +
+              '<span class="sbd-n">' + fmtNum(r.n) + '</span>' +
+              '<span class="sbd-go sbd-go-multi">' + r.split.map(sp => '<button type="button" class="linkish" data-hygiene-filter="' + esc(sp.k) + '">' + esc(sp.lbl) + '</button>').join('<span class="sbd-sep" aria-hidden="true">·</span>') + '</span></div>';
+          }
+          return '<button type="button" class="sbd-row"' + (r.noJump || !r.n ? ' disabled' : ' data-hygiene-filter="' + esc(r.k) + '"') + '>' +
+            '<span class="sbd-lbl"><i class="hygiene-dot ' + r.dot + '" aria-hidden="true"></i>' + esc(r.lbl) + '<span class="hygiene-sub">' + esc(r.sub) + '</span></span>' +
+            '<span class="sbd-n">' + fmtNum(r.n) + '</span>' +
+            '<span class="sbd-go">' + (!r.noJump && r.n ? "Show" : "") + '</span></button>';
+        }).join("") + '</div>' + unusedListHtml;
     } else {
       oh.innerHTML = "";
     }
@@ -4312,7 +4599,10 @@ function renderOverview() {
   // Conflicts tile
   const oc = byId("ovConflicts"); oc.hidden = !confs.length;
   oc.innerHTML = confs.length ? head("Conflicts", "View all conflicts", "conflicts") +
-    confs.slice(0, 5).map(c => '<div class="conf-line"><span>' + esc(c.Setting) + (c.Kind === "compliance-union" ? ' <span class="mt info">Compliance union</span>' : c.Kind === "additive-merge" ? ' <span class="mt info">Merged additively</span>' : '') + '</span><span class="small">' + (c.Sources || []).map(s => esc(s.Policy) + ": " + esc(String(s.Value == null ? "" : s.Value).slice(0, 60))).join("; ") + '</span></div>').join("") +
+    confs.slice(0, 5).map(c => '<div class="conf-line"><span>' + esc(c.Setting) + (c.Kind === "compliance-union" ? ' <span class="mt info">Compliance union</span>' : c.Kind === "additive-merge" ? ' <span class="mt info">Merged additively</span>' : '') + '</span><span class="small">' + (c.Sources || []).map(s => {
+      const rv = String(s.Value == null ? "" : s.Value);
+      return esc(s.Policy) + ": " + esc(rv.length > 60 ? rv.slice(0, 60) + "…" : rv);
+    }).join("; ") + '</span></div>').join("") +
     (confs.length > 5 ? '<div class="small mt-8">5 of ' + fmtNum(confs.length) + ' shown.</div>' : '') : "";
 
   // Apps by intent
@@ -4335,8 +4625,15 @@ function renderOverview() {
     if (/read them setting by setting/i.test(msg)) return false;
     return /\b(capture gap|access is denied|accessDenied|too many retries|TooManyRequests|unavailable|could not read|failed to|HTTP\s*(?:401|403|404|429|5\d\d)|answered\s*[45]\d\d)\b/i.test(msg);
   };
-  const warns = report.warnings.filter(isReviewableDiag), infos = report.warnings.filter(w => !isReviewableDiag(w));
-  ow.hidden = !(warns.length || infos.length);
+  const isPartialCaptureInfo = w => {
+    if (!w || isReviewableDiag(w)) return false;
+    const msg = String(w.Message || "");
+    return /\b(?:not captured|skipped\s*\(\s*40[13]\b|forbidden|requires\s+[^.]*\brbac\b|permission denied|insufficient privileges)\b/i.test(msg) || /\(\s*40[13]\s*[-–—:]/i.test(msg);
+  };
+  const warns = report.warnings.filter(isReviewableDiag);
+  const partialInfos = report.warnings.filter(isPartialCaptureInfo);
+  const infos = report.warnings.filter(w => !isReviewableDiag(w) && !isPartialCaptureInfo(w));
+  ow.hidden = !(warns.length || partialInfos.length || infos.length);
   const diagRow = (w, label, cls) => {
     const msg = String(w.Message || "");
     const srcHtml = w.Source ? '<span class="wsrc">' + esc(w.Source) + '</span>' : '';
@@ -4345,17 +4642,33 @@ function renderOverview() {
       : '<span>' + srcHtml + esc(msg) + '</span>';
     return '<div class="warnrow"><span class="diag-lvl lvl-' + cls + '">' + esc(label) + '</span><span class="wtime">' + esc(w.Time || "") + '</span>' + bodyHtml + '</div>';
   };
-  ow.innerHTML = head("Run diagnostics", "", "", warns.length ? fmtNum(warns.length) + (warns.length === 1 ? " warning / capture gap" : " warnings / capture gaps") : "All checks passed") +
-    (warns.length ? warns.map(w => diagRow(w, w.Level === "error" ? "Error" : "Warning", w.Level === "error" ? "error" : "warn")).join("") : '<div class="ok-line">No warnings or capture gaps detected in this run.</div>') +
+  const diagSub = warns.length
+    ? fmtNum(warns.length) + (warns.length === 1 ? " warning / capture gap" : " warnings / capture gaps")
+    : partialInfos.length
+      ? "Partial capture"
+      : "All checks passed";
+  const diagLead = warns.length
+    ? warns.map(w => diagRow(w, w.Level === "error" ? "Error" : "Warning", w.Level === "error" ? "error" : "warn")).join("")
+    : partialInfos.length
+      ? '<div class="partial-line">Partial capture: ' + fmtNum(partialInfos.length) + ' optional endpoint' + (partialInfos.length === 1 ? ' was' : 's were') + ' skipped due to permissions or RBAC.</div>'
+      : '<div class="ok-line">No warnings or capture gaps detected in this run.</div>';
+  const partialHtml = partialInfos.length
+    ? partialInfos.map(w => diagRow(w, "Skipped", "warn")).join("")
+    : "";
+  ow.innerHTML = head("Run diagnostics", "", "", diagSub) +
+    diagLead +
+    partialHtml +
     (infos.length ? '<details class="diag-info"><summary>' + fmtNum(infos.length) + ' informational entr' + (infos.length === 1 ? 'y' : 'ies') + '</summary>' +
       infos.map(w => diagRow(w, "Info", "info")).join("") + '</details>' : "");
 }
 
 /* ---------- sorting helpers ----------------------------------------------------------------- */
+const NUM_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+const BASE_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
 function cmp(a, b, k, d) {
   const x = a[k], y = b[k];
   if (typeof x === "number" && typeof y === "number") return (x - y) * d;
-  return String(x == null ? "" : x).localeCompare(String(y == null ? "" : y), undefined, { sensitivity: "base", numeric: true }) * d;
+  return NUM_COLLATOR.compare(String(x == null ? "" : x), String(y == null ? "" : y)) * d;
 }
 function arrows(tblId, st) {
   document.querySelectorAll("#" + tblId + " th[data-k]").forEach(th => {
@@ -4469,13 +4782,18 @@ function settingGroupLabelHtml(s, gb) {
 
 function buildSettingRowElement(s, idx, groups, restrictOn, isOpen) {
   const tr = document.createElement("tr");
-  tr.dataset.idx = idx; tr.className = "setting-row"; tr.tabIndex = -1;
+  tr.dataset.idx = idx; tr.className = s._shadow ? "setting-row shadow-row" : "setting-row"; tr.tabIndex = -1;
   tr.setAttribute("aria-label", "View details for " + String(s.Setting || "setting"));
   let badge = "";
-  if (s.Conflict === "CONFLICT") badge = badgeHtml("b-conflict", "Conflict");
-  else if (s.Conflict === "ComplianceUnion") badge = badgeHtml("b-compliance-union", "Compliance union");
-  else if (s.Conflict === "AdditiveMerge") badge = badgeHtml("b-additive", "Merged additively");
-  else if (s.Conflict === "Duplicate") badge = badgeHtml("b-dup", "Duplicate");
+  if (s._shadow) {
+    const pol = POLBYID[s.PolicyId];
+    const st = (pol && pol.Status) || s.Status || "Excluded";
+    badge = badgeHtml("b-" + cssSlug(st), esc(statusText(st)), 'title="Non-applying (shadow) setting"');
+  }
+  if (s.Conflict === "CONFLICT") badge = (badge ? badge + " " : "") + badgeHtml("b-conflict", "Conflict");
+  else if (s.Conflict === "ComplianceUnion") badge = (badge ? badge + " " : "") + badgeHtml("b-compliance-union", "Compliance union");
+  else if (s.Conflict === "AdditiveMerge") badge = (badge ? badge + " " : "") + badgeHtml("b-additive", "Merged additively");
+  else if (s.Conflict === "Duplicate") badge = (badge ? badge + " " : "") + badgeHtml("b-dup", "Duplicate");
   if (s.Unsupported) badge = badgeHtml("b-unsup", "Not supported", 'title="' + esc("Not supported on this device: " + s.Unsupported) + '"') + (badge ? " " + badge : "");
   if (restrictOn) badge = '<span class="flag" title="Value looks restrictive for this setting name (heuristic — verify)">⚑</span> ' + badge;
   const catEmpty = !String(s.Category || "").trim();
@@ -4497,9 +4815,12 @@ function toggleGroup(k, refocus) {
   }
 }
 
+let lastSettingsGroupState = null;
+
 function getSortedSettings(preFiltered, st) {
   st = st || filterState();
-  let rows = preFiltered ? [...preFiltered] : D().Settings.filter(s => inScope("setting", s, st, "settings") && matchesExtraFilter("setting", s));
+  const src = settingsPool(D(), Boolean(st.o && st.o.incShadow));
+  let rows = preFiltered ? [...preFiltered] : src.filter(s => inScope("setting", s, st, "settings") && matchesExtraFilter("setting", s));
   if (sortS.k) rows.sort((a, b) => cmp(a, b, sortS.k, sortS.d));
   if (groupBy) {
     const dir = sortS.k === groupBy ? sortS.d : 1;
@@ -4509,22 +4830,72 @@ function getSortedSettings(preFiltered, st) {
         if (!ax && !bx) return 0;
         if (!ax) return 1;
         if (!bx) return -1;
-        return ax.localeCompare(bx, undefined, { sensitivity: "base" }) * dir;
+        return BASE_COLLATOR.compare(ax, bx) * dir;
       });
     } else if (groupBy === "PolicyName") {
       rows.sort((a, b) => {
         const pa = getPol(a.PolicyId), pb = getPol(b.PolicyId);
         const na = cleanPolicyTitle(pa ? pa.Name : a.PolicyName).name;
         const nb = cleanPolicyTitle(pb ? pb.Name : b.PolicyName).name;
-        const c = na.localeCompare(nb, undefined, { sensitivity: "base" }) * dir;
+        const c = BASE_COLLATOR.compare(na, nb) * dir;
         if (c) return c;
-        return settingGroupKey(a, "PolicyName").localeCompare(settingGroupKey(b, "PolicyName"));
+        return BASE_COLLATOR.compare(settingGroupKey(a, "PolicyName"), settingGroupKey(b, "PolicyName"));
       });
     } else {
-      rows.sort((a, b) => String(a[groupBy] || "").trim().localeCompare(String(b[groupBy] || "").trim(), undefined, { sensitivity: "base" }) * dir);
+      rows.sort((a, b) => BASE_COLLATOR.compare(String(a[groupBy] || "").trim(), String(b[groupBy] || "").trim()) * dir);
     }
   }
   return rows;
+}
+
+function updateGroupCountLabels(gState) {
+  if (!gState || !gState.groupBy) return;
+  Object.keys(gState.gEls).forEach(k => {
+    const total = gState.gcount[k] || 0;
+    const rend = gState.gRendered[k] || 0;
+    if (!grpCollapsed.has(k) && rend < total) {
+      gState.gEls[k].textContent = fmtNum(rend) + " of " + fmtNum(total) + " settings";
+    } else {
+      gState.gEls[k].textContent = fmtNum(total) + " setting" + (total === 1 ? "" : "s");
+    }
+  });
+}
+
+function formatSettingsFooterCount(shownCount, collapsedRows, totalRows, gb) {
+  const gbText = gb ? " · grouped by " + ((byId("groupBy") && byId("groupBy").selectedOptions && byId("groupBy").selectedOptions[0]) ? byId("groupBy").selectedOptions[0].textContent.toLowerCase() : gb) : "";
+  return "Showing " + fmtNum(shownCount) + (collapsedRows ? " (+" + fmtNum(collapsedRows) + " in collapsed groups)" : "") + " of " + fmtNum(totalRows) + " matching settings" + gbText + " · select a row for policy and assignment context";
+}
+
+function appendGroupedBatch(rows, startIdx, maxItems, maxShown, groups, restrictOn, gState, openVals) {
+  const frag = document.createDocumentFragment();
+  const gb = gState ? gState.groupBy : "";
+  let i = startIdx, processed = 0;
+  for (; i < rows.length && processed < maxItems; i++) {
+    const s = rows[i];
+    if (gb) {
+      const k = settingGroupKey(s, gb);
+      if (k !== gState.lastKey) {
+        if (gState.shownCount >= maxShown) break;
+        gState.lastKey = k;
+        const col = grpCollapsed.has(k);
+        const tr = document.createElement("tr");
+        tr.className = "grp-row"; tr.tabIndex = -1; tr.dataset.gk = k; tr.setAttribute("aria-expanded", col ? "false" : "true");
+        tr.innerHTML = '<td colspan="6"><span class="gchev" aria-hidden="true">' + (col ? "▸" : "▾") + '</span>' + settingGroupLabelHtml(s, gb) + '<span class="gcount">' + fmtNum(gState.gcount[k]) + ' setting' + (gState.gcount[k] === 1 ? "" : "s") + '</span></td>';
+        gState.gEls[k] = tr.querySelector(".gcount");
+        frag.appendChild(tr);
+      }
+      if (grpCollapsed.has(k)) { gState.collapsedRows++; processed++; continue; }
+    }
+    if (gState.shownCount >= maxShown) break;
+    gState.shownCount++;
+    if (gb) {
+      const k = settingGroupKey(s, gb);
+      gState.gRendered[k] = (gState.gRendered[k] || 0) + 1;
+    }
+    frag.appendChild(buildSettingRowElement(s, i, groups, restrictOn, openVals ? openVals.has(i) : false));
+    processed++;
+  }
+  return { frag, nextIdx: i };
 }
 
 function renderSettings(preFiltered, st, appendOnly) {
@@ -4533,13 +4904,13 @@ function renderSettings(preFiltered, st, appendOnly) {
   const restrictOn = TS.restrict;
   const tb = document.querySelector("#tblSettings tbody");
 
-  if (!appendOnly || groupBy) {
+  if (!appendOnly || !lastSettingsGroupState || lastSettingsGroupState.groupBy !== groupBy) {
     cancelChunkedRender();
     const openVals = appendOnly ? new Set([...tb.querySelectorAll("tr[data-idx] .vwrap.open")].map(el => +el.closest("tr[data-idx]").dataset.idx)) : new Set();
     const rows = getSortedSettings(preFiltered, st);
     arrows("tblSettings", sortS);
     const tblS = byId("tblSettings"), sharedBits = [];
-    const hasBadges = restrictOn || rows.some(s => s.Conflict === "CONFLICT" || s.Conflict === "ComplianceUnion" || s.Conflict === "AdditiveMerge" || s.Conflict === "Duplicate" || s.Unsupported);
+    const hasBadges = restrictOn || rows.some(s => s._shadow || s.Conflict === "CONFLICT" || s.Conflict === "ComplianceUnion" || s.Conflict === "AdditiveMerge" || s.Conflict === "Duplicate" || s.Unsupported);
     tblS.classList.toggle("compact-go", !hasBadges);
     [["Category", 1, "Category"], ["PolicyName", 4, "Policy"], ["FamilyLabel", 5, "Type"]].forEach(([k, n, label]) => {
       const keyOf = r => k === "PolicyName" ? (normId(r.PolicyId) || String(r[k] || "")) : String(r[k] || "");
@@ -4557,65 +4928,51 @@ function renderSettings(preFiltered, st, appendOnly) {
     const sharedEl = byId("settingsShared");
     sharedEl.hidden = !sharedBits.length;
     sharedEl.innerHTML = sharedBits.length ? '<span class="sc-lead">All ' + fmtNum(rows.length) + ' settings share</span>' + sharedBits.join("") : "";
-    const gcount = Object.create(null), gRendered = Object.create(null), gEls = Object.create(null);
+    const gcount = Object.create(null);
     if (groupBy) rows.forEach(s => { const k = settingGroupKey(s, groupBy); gcount[k] = (gcount[k] || 0) + 1; });
-
-    const frag = document.createDocumentFragment();
-    const shown = [];
-    let collapsedRows = 0, lastKey = null, i = 0;
-    for (; i < rows.length; i++) {
-      const s = rows[i];
-      if (groupBy) {
-        const k = settingGroupKey(s, groupBy);
-        if (k !== lastKey) {
-          if (shown.length >= settingsLimit) break;
-          lastKey = k;
-          const col = grpCollapsed.has(k);
-          const tr = document.createElement("tr");
-          tr.className = "grp-row"; tr.tabIndex = -1; tr.dataset.gk = k; tr.setAttribute("aria-expanded", col ? "false" : "true");
-          tr.innerHTML = '<td colspan="6"><span class="gchev" aria-hidden="true">' + (col ? "▸" : "▾") + '</span>' + settingGroupLabelHtml(s, groupBy) + '<span class="gcount">' + fmtNum(gcount[k]) + ' setting' + (gcount[k] === 1 ? "" : "s") + '</span></td>';
-          gEls[k] = tr.querySelector(".gcount");
-          frag.appendChild(tr);
-        }
-        if (grpCollapsed.has(k)) { collapsedRows++; continue; }
-      }
-      if (shown.length >= settingsLimit) break;
-      shown.push(s);
-      if (groupBy) { const k = settingGroupKey(s, groupBy); gRendered[k] = (gRendered[k] || 0) + 1; }
-      frag.appendChild(buildSettingRowElement(s, i, groups, restrictOn, openVals.has(i)));
-    }
-    if (groupBy) {
-      Object.keys(gEls).forEach(k => {
-        if (!grpCollapsed.has(k) && (gRendered[k] || 0) < gcount[k]) {
-          gEls[k].textContent = fmtNum(gRendered[k] || 0) + " of " + fmtNum(gcount[k]) + " settings";
-        }
-      });
-    }
+    const gState = { groupBy, gcount, gRendered: Object.create(null), gEls: Object.create(null), lastKey: null, collapsedRows: 0, shownCount: 0 };
     lastSettingsRows = rows;
-    lastSettingsRenderedCount = i;
+    lastSettingsRenderedCount = 0;
     lastSettingsGroups = groups;
+    lastSettingsGroupState = gState;
     tb.replaceChildren();
-    tb.tabIndex = shown.length ? 0 : -1;
-    if (frag.childNodes.length) tb.appendChild(frag);
-    else tb.innerHTML = '<tr class="empty-row"><td colspan="6">' + emptyResultsHtml(noMatch("settings"), st) + '</td></tr>';
-    updatePager("loadMoreSettings", "showAllSettings", rows.length - i);
-    byId("rowCount").textContent = "Showing " + fmtNum(shown.length) + (collapsedRows ? " (+" + fmtNum(collapsedRows) + " in collapsed groups)" : "") + " of " + fmtNum(rows.length) + " matching settings" + (groupBy ? " · grouped by " + byId("groupBy").selectedOptions[0].textContent.toLowerCase() : "") + " · select a row for policy and assignment context";
-  } else {
-    const rows = lastSettingsRows;
-    const start = lastSettingsRenderedCount;
-    const end = Math.min(rows.length, settingsLimit);
-    if (end - start > 800) {
-      renderSettingsChunked(rows, tb, { start, end, groups: lastSettingsGroups, restrictOn });
+    if (!rows.length) {
+      tb.tabIndex = -1;
+      tb.innerHTML = '<tr class="empty-row"><td colspan="6">' + emptyResultsHtml(noMatch("settings"), st) + '</td></tr>';
+      updatePager("loadMoreSettings", "showAllSettings", 0);
+      byId("rowCount").textContent = formatSettingsFooterCount(0, 0, 0, groupBy);
       return;
     }
-    const frag = document.createDocumentFragment();
-    for (let i = start; i < end; i++) {
-      frag.appendChild(buildSettingRowElement(rows[i], i, lastSettingsGroups, restrictOn, false));
+    const estToRender = Math.min(rows.length, settingsLimit);
+    if (estToRender > 800) {
+      tb.tabIndex = 0;
+      renderSettingsChunked(rows, tb, { start: 0, end: rows.length, maxShown: settingsLimit, groups, restrictOn, gState, openVals });
+      return;
     }
+    const { frag, nextIdx } = appendGroupedBatch(rows, 0, rows.length, settingsLimit, groups, restrictOn, gState, openVals);
+    updateGroupCountLabels(gState);
+    lastSettingsRenderedCount = nextIdx;
+    tb.tabIndex = gState.shownCount ? 0 : -1;
+    if (frag.childNodes.length) tb.appendChild(frag);
+    else tb.innerHTML = '<tr class="empty-row"><td colspan="6">' + emptyResultsHtml(noMatch("settings"), st) + '</td></tr>';
+    updatePager("loadMoreSettings", "showAllSettings", rows.length - nextIdx);
+    byId("rowCount").textContent = formatSettingsFooterCount(gState.shownCount, gState.collapsedRows, rows.length, groupBy);
+  } else {
+    const rows = lastSettingsRows;
+    const gState = lastSettingsGroupState;
+    const start = lastSettingsRenderedCount;
+    const remaining = rows.length - start;
+    const wantShown = Number.isFinite(settingsLimit) ? Math.max(0, settingsLimit - gState.shownCount) : remaining;
+    if (Math.min(remaining, wantShown) > 800) {
+      renderSettingsChunked(rows, tb, { start, end: rows.length, maxShown: settingsLimit, groups: lastSettingsGroups, restrictOn, gState });
+      return;
+    }
+    const { frag, nextIdx } = appendGroupedBatch(rows, start, rows.length - start, settingsLimit, lastSettingsGroups, restrictOn, gState, null);
     tb.appendChild(frag);
-    lastSettingsRenderedCount = end;
-    updatePager("loadMoreSettings", "showAllSettings", rows.length - end);
-    byId("rowCount").textContent = "Showing " + fmtNum(end) + " of " + fmtNum(rows.length) + " matching settings · select a row for policy and assignment context";
+    updateGroupCountLabels(gState);
+    lastSettingsRenderedCount = nextIdx;
+    updatePager("loadMoreSettings", "showAllSettings", rows.length - nextIdx);
+    byId("rowCount").textContent = formatSettingsFooterCount(gState.shownCount, gState.collapsedRows, rows.length, gState.groupBy);
   }
 }
 
@@ -4706,10 +5063,11 @@ function asgCell(p, groups) {
   return html + (ordered.length > shown.length ? '<div class="cell-sub">+' + fmtNum(ordered.length - shown.length) + ' more</div>' : '');
 }
 
-function filterByPolicy(pid) {
+function filterByPolicy(pid, includeShadow) {
   clearNonPlatformFilters();
   activeTriagePreset = "";
   activeHygieneFilter = "";
+  if (includeShadow && SH().length) TS.incShadow = true;
   setFacet("pol", [normId(pid)]);
   resetPagination();
   closeInspector();
@@ -4867,6 +5225,50 @@ function conflictDiffHint(c) {
   if (!only0 && !only1) return "";
   return '<div class="conf-diff-note">Differs across ' + fmtNum(only0 + only1) + ' line' + (only0 + only1 === 1 ? '' : 's') + ' between first two sources</div>';
 }
+function splitAdditiveEntries(val) {
+  const raw = String(val == null ? "" : val).trim();
+  if (!raw) return [];
+  return raw.split(/[\r\n;|]+/).map(x => x.trim()).filter(Boolean);
+}
+
+function buildConflictSummaryBlock(c, isInspector) {
+  const srcs = c && Array.isArray(c.Sources) ? c.Sources : [];
+  if (srcs.length < 2) return "";
+  if (c.Kind === "additive-merge") {
+    const merged = [];
+    const seen = new Set();
+    const perSource = srcs.map(s => {
+      const items = splitAdditiveEntries(s.Value);
+      items.forEach(item => {
+        const k = item.toLowerCase();
+        if (!seen.has(k)) { seen.add(k); merged.push(item); }
+      });
+      return { policy: String(s.Policy || "Policy"), count: items.length };
+    });
+    const pillsHtml = '<div class="conf-merge-sources">' + perSource.map(ps =>
+      '<span class="conf-merge-pill">' + esc(ps.policy) + ' (' + fmtNum(ps.count) + ')</span>'
+    ).join("") + '</div>';
+    let entriesHtml = "";
+    if (isInspector && merged.length) {
+      const listHtml = '<ul class="conf-merge-list">' + merged.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>';
+      entriesHtml = merged.length > 8
+        ? '<details class="conf-merge-entries"><summary>View all ' + fmtNum(merged.length) + ' merged entries</summary>' + listHtml + '</details>'
+        : '<div class="conf-merge-entries"><strong>Combined entries (' + fmtNum(merged.length) + ')</strong>' + listHtml + '</div>';
+    }
+    return '<div class="conf-merge-summary"><div class="conf-merge-title">Merged additively across all ' + fmtNum(srcs.length) + ' policies (' + fmtNum(merged.length) + ' combined ' + (merged.length === 1 ? 'entry' : 'entries') + ')</div>' +
+      '<div>Intune combines entries from every source below — no policy overwrites another.</div>' +
+      pillsHtml + entriesHtml + '</div>';
+  }
+  if (srcs.length > 2) {
+    const distinctVals = new Set(srcs.map(s => String(s.Value == null ? "" : s.Value).trim())).size;
+    return '<div class="conf-merge-summary is-multi"><div class="conf-merge-title">' + fmtNum(srcs.length) + ' competing sources (' + fmtNum(distinctVals) + ' distinct ' + (distinctVals === 1 ? 'value' : 'values') + ')</div>' +
+      '<div class="conf-merge-sources">' + srcs.map(s => '<span class="conf-merge-pill">' + esc(s.Policy || "Policy") + '</span>').join("") + '</div></div>';
+  }
+  const inlineDiff = safeInlineDiffHtml(srcs[0].Value, srcs[1].Value, { compact: !isInspector, labelA: srcs[0].Policy, labelB: srcs[1].Policy });
+  if (inlineDiff) return '<div class="conf-inline-diff">' + inlineDiff + '</div>';
+  return isInspector ? "" : conflictDiffHint(c);
+}
+
 function buildConflictRowsHtml(c, groups) {
   const srcs = c.Sources || [];
   const isUnion = c.Kind === "compliance-union";
@@ -4875,8 +5277,7 @@ function buildConflictRowsHtml(c, groups) {
   const kindTag = isUnion ? '<span class="mt info">Compliance union</span>'
     : isAdditive ? '<span class="mt info">Merged additively</span>'
     : c.Kind === "app" ? '<span class="mt">App intent</span>' : '';
-  const inlineDiff = srcs.length >= 2 ? safeInlineDiffHtml(srcs[0].Value, srcs[1].Value, { compact: true, labelA: srcs[0].Policy, labelB: srcs[1].Policy }) : "";
-  const diffBlock = inlineDiff ? '<div class="conf-inline-diff">' + inlineDiff + '</div>' : conflictDiffHint(c);
+  const diffBlock = buildConflictSummaryBlock(c, false);
   return srcs.map((s, i) => {
     const fmt = formatDisplayValue(s.Value);
     const baseInner = (fmt.mono ? '<span class="mono">' : '') + hl(fmt.text, groups, "value") + (fmt.mono ? '</span>' : '');
@@ -5077,9 +5478,11 @@ function aiFilteredScope(tab) {
   }
   if (tab === "conflicts") subset.Conflicts = conflictRows();
   if (tab === "settings") {
-    subset.Settings = getSortedSettings();
-    const ids = new Set(subset.Settings.map(s => normId(s.PolicyId)).filter(Boolean));
-    const polNames = new Set(subset.Settings.filter(s => !normId(s.PolicyId)).map(s => normId(s.PolicyName)).filter(Boolean));
+    const allSorted = getSortedSettings();
+    subset.Settings = allSorted.filter(s => !s._shadow);
+    subset.Shadow = allSorted.filter(s => s._shadow);
+    const ids = new Set(allSorted.map(s => normId(s.PolicyId)).filter(Boolean));
+    const polNames = new Set(allSorted.filter(s => !normId(s.PolicyId)).map(s => normId(s.PolicyName)).filter(Boolean));
     const keys = new Set();
     subset.Settings.forEach(s => settingConflictKeys(s).forEach(k => keys.add(normId(k))));
     subset.Policies = d.Policies.filter(p => {
@@ -5131,26 +5534,128 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
     return m.get(id);
   }
   function identity(v, alias) {
-    if (anonymous && v && String(v).length >= 3) names.set(String(v).toLowerCase(), alias);
+    if (anonymous && v && String(v).trim().length >= 3) names.set(String(v).trim().toLowerCase(), alias);
   }
+  const PUBLIC_AI_DOMAINS = new Set([
+    "microsoft.com", "windows.com", "windows.net", "windowsupdate.com", "office.com", "office365.com",
+    "live.com", "outlook.com", "hotmail.com", "msn.com", "bing.com", "skype.com", "xbox.com", "azure.com",
+    "azure.net", "azureedge.net", "msedge.net", "msftncsi.com", "msftconnecttest.com", "microsoftonline.com",
+    "onmicrosoft.com", "onmicrosoft.us", "sharepoint.com", "msappproxy.net", "aka.ms", "github.com",
+    "githubusercontent.com", "google.com", "gmail.com", "googleapis.com", "gstatic.com", "apple.com",
+    "icloud.com", "mozilla.org", "firefox.com", "adobe.com", "zoom.us", "cisco.com", "citrix.com",
+    "vmware.com", "dell.com", "hp.com", "lenovo.com", "intel.com", "nvidia.com", "digicert.com",
+    "entrust.net", "verisign.com", "globalsign.com", "sectigo.com", "letsencrypt.org", "cloudflare.com",
+    "amazonaws.com", "cloudfront.net", "akamai.net", "akamaiedge.net", "yahoo.com", "protonmail.com",
+    "localhost", "local", "localdomain", "internal", "home.arpa", "invalid", "test"
+  ]);
+  const GENERIC_AI_TOKENS = new Set([
+    "admin", "administrator", "support", "helpdesk", "help", "noreply", "no", "reply", "do", "not",
+    "service", "services", "svc", "info", "contact", "security", "sec", "it", "ops", "intune", "mdm",
+    "test", "testing", "user", "users", "device", "devices", "system", "postmaster", "webmaster",
+    "hostmaster", "abuse", "sales", "billing", "hr", "team", "dev", "app", "apps", "mail", "email",
+    "windows", "microsoft", "azure", "office", "cloud", "default", "global", "corp", "company", "guest"
+  ]);
+  const corpDomains = new Set();
+  const tenantPrefixes = new Set();
+  const isPublicDomain = dom => {
+    const d = lc(dom).replace(/^\.+|\.+$/g, "");
+    if (!d || !d.includes(".")) return true;
+    if (PUBLIC_AI_DOMAINS.has(d)) return true;
+    const parts = d.split(".");
+    for (let i = 1; i < parts.length - 1; i++) {
+      if (PUBLIC_AI_DOMAINS.has(parts.slice(i).join("."))) return true;
+    }
+    return false;
+  };
+  const registerTenantDomain = domRaw => {
+    if (!anonymous || !domRaw) return;
+    const d = lc(String(domRaw).trim()).replace(/^\.+|\.+$/g, "");
+    if (!d || !d.includes(".")) return;
+    const onms = /^([a-z0-9-]+)(?:\.mail)?\.onmicrosoft\.(?:com|us)$|^([a-z0-9-]+)\.partner\.onmschina\.cn$/i.exec(d);
+    if (onms) {
+      const pref = lc(onms[1] || onms[2] || "");
+      if (pref.length >= 3 && !GENERIC_AI_TOKENS.has(pref)) tenantPrefixes.add(pref);
+      return;
+    }
+    if (!isPublicDomain(d) && d.length >= 4) {
+      corpDomains.add(d);
+      const parts = d.split(".");
+      if (parts.length >= 2) {
+        const sld = parts.length >= 3 && /^(?:co|com|org|net|gov|edu|ac)$/i.test(parts[parts.length - 2]) && parts[parts.length - 1].length === 2
+          ? parts[parts.length - 3]
+          : parts[parts.length - 2];
+        if (sld && sld.length >= 4 && !GENERIC_AI_TOKENS.has(sld)) tenantPrefixes.add(sld);
+      }
+    }
+  };
+  const registerEmail = emailRaw => {
+    if (!anonymous || !emailRaw) return;
+    const em = String(emailRaw).trim();
+    const m = /^([a-z0-9._%+-]+)@([a-z0-9.-]+\.[a-z]{2,})$/i.exec(em);
+    if (!m) return;
+    const alias = ref("U", em);
+    identity(em, alias);
+    const dom = lc(m[2]);
+    registerTenantDomain(dom);
+    // Derive human display name from first.last or first_last local parts for non-public domains.
+    if (!isPublicDomain(dom)) {
+      const parts = m[1].split(/[._-]+/).filter(Boolean);
+      if (parts.length === 2 && parts.every(p => /^[a-z]{2,}$/i.test(p) && !GENERIC_AI_TOKENS.has(lc(p)))) {
+        identity(parts[0] + " " + parts[1], alias);
+      }
+    }
+  };
   for (const v of [DATA.tenant, DATA.tenantName, DATA.tenantDomain, DATA.account]) identity(v, "[tenant]");
-  devices.forEach((d,i) => {
-    const g = d.Device;
-    for (const v of [g.DeviceName, String(g.DeviceName || "").replace(/ \(.*$/,""),g.SerialNumber,g.EntraDeviceId,g.IntuneDeviceId]) identity(v, "D" + (i+1));
-    for (const u of [g.PrimaryUser,g.EvaluatedUser]) if (u) identity(u, ref("U",u));
+  registerTenantDomain(DATA.tenantDomain);
+  registerEmail(DATA.account);
+  devices.forEach((d, i) => {
+    const g = d.Device || {};
+    for (const v of [g.DeviceName, String(g.DeviceName || "").replace(/ \(.*$/, ""), g.SerialNumber, g.EntraDeviceId, g.IntuneDeviceId]) identity(v, "D" + (i + 1));
+    for (const u of [g.PrimaryUser, g.EvaluatedUser]) if (u) registerEmail(u);
+    for (const udn of [g.UserDisplayName, g.PrimaryUserDisplayName, g.EvaluatedUserDisplayName]) {
+      if (udn) identity(udn, ref("U", g.PrimaryUser || udn));
+    }
     const report = reportFor(d);
-    for (const v of [report.tenant,report.tenantName,report.tenantDomain,report.account]) identity(v, "[tenant]");
+    for (const v of [report.tenant, report.tenantName, report.tenantDomain, report.account]) identity(v, "[tenant]");
+    registerTenantDomain(report.tenantDomain);
+    registerEmail(report.account);
+    if (anonymous) {
+      const emailScanRe = /\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b/gi;
+      const scanText = txt => {
+        if (!txt || typeof txt !== "string" || !txt.includes("@")) return;
+        let em;
+        emailScanRe.lastIndex = 0;
+        while ((em = emailScanRe.exec(txt)) !== null) registerEmail(em[0]);
+      };
+      for (const p of (d.Policies || [])) {
+        if (p.UserDisplayName) identity(p.UserDisplayName, ref("U", p.UserDisplayName));
+        scanText(p.Desc); scanText(p.Reported);
+      }
+      for (const part of ["Settings", "Shadow"]) {
+        for (const s of (d[part] || [])) scanText(typeof s.Value === "string" ? s.Value : "");
+      }
+      for (const a of (d.Apps || [])) {
+        if (a.UserDisplayName) identity(a.UserDisplayName, ref("U", a.UserDisplayName));
+        scanText(a.Publisher); scanText(a.Desc);
+        for (const inf of (a.Info || [])) scanText(typeof inf.Value === "string" ? inf.Value : "");
+      }
+    }
   });
-  const pattern = names.size ? new RegExp("(?<![\\p{L}\\d])(?:" + Array.from(names.keys()).sort((a,b) => b.length-a.length)
-    .map(x => x.replace(/[.*+?^$}{()|[\]\\]/g, "\\$&")).join("|") + ")(?![\\p{L}\\d])","giu") : null;
+  for (const dom of corpDomains) identity(dom, "[domain]");
+  const tenantHostRe = (anonymous && tenantPrefixes.size)
+    ? new RegExp("\\b(?:[a-z0-9-]+\\.)?(?:[a-z0-9-]+-)?(?:" + Array.from(tenantPrefixes).sort((a, b) => b.length - a.length).map(rxEsc).join("|") + ")(?:-[a-z0-9-]+)?\\.(?:sharepoint\\.com|msappproxy\\.net|mail\\.onmicrosoft\\.com|onmicrosoft\\.(?:com|us))\\b", "gi")
+    : null;
+  const pattern = names.size ? new RegExp("(?<![\\p{L}\\d])(?:" + Array.from(names.keys()).sort((a, b) => b.length - a.length)
+    .map(x => x.replace(/[.*+?^$}{()|[\]\\]/g, "\\$&")).join("|") + ")(?![\\p{L}\\d])", "giu") : null;
   function clean(value) {
     let v = String(value ?? "");
     if (anonymous) {
-      v = v.replace(/[\w.%+-]+@[\w.-]+\.[\w-]+/g, m => ref("U",m));
+      v = v.replace(/[\w.%+-]+@[\w.-]+\.[\w-]+/g, m => ref("U", m));
+      if (tenantHostRe) v = v.replace(tenantHostRe, "[tenant]");
       if (pattern) v = v.replace(pattern, m => names.get(m.toLowerCase()) || "[masked]");
-      v = v.replace(/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, m => ref("ID",m));
+      v = v.replace(/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, m => ref("ID", m));
     }
-    return v.replace(/[\r\n]+/g," ↵ ").replace(/[\x00-\x08\x0B-\x1F]/g,"").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\|/g,"\\|");
+    return v.replace(/[\r\n]+/g, " ↵ ").replace(/[\x00-\x08\x0B-\x1F]/g, "").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|");
   }
   const facts = (row, fields) => fields.split(" ").map(k => {
     const v = k === "Reported" ? reportedSummary(row[k]) : Array.isArray(row[k]) ? row[k].join(", ") : row[k];
@@ -5474,7 +5979,7 @@ function aiSummaryModel(opts) {
   const maskInfo = masked
     ? {
         title: "Masking ON:",
-        body: "Masks known tenant, device, and user names, emails, and all GUIDs (including Microsoft rule/policy GUIDs in values). Group, policy, and app names remain readable."
+        body: "Masks known tenant, device, and user names, emails, corporate domains, and all GUIDs (including Microsoft rule/policy GUIDs in values). Group, policy, and app names remain readable."
       }
     : {
         title: "Masking OFF:",
@@ -5731,13 +6236,13 @@ function appIcon(name) {
   return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (shapes[name] || shapes.copy) + '</svg>';
 }
 function appIntentStatus(status) {
-  return { Applies: "Applies to this device", Overridden: "Reaches device · overridden", Excluded: "Excluded", FilteredOut: "Filtered out", Unknown: "Unknown", NotTargeted: "Not targeting this device", NotApplicable: "Not applicable", RequirementNotMet: "Requirement not met", Assigned: "Assigned", NotAssigned: "Not assigned", ManagedByConfigMgr: "Managed by ConfigMgr" }[status] || String(status || "");
+  return { Applies: "Applies to this device", Overridden: "Reaches device · overridden", Excluded: "Excluded", ExcludeOnly: "Exclude only", FilteredOut: "Filtered out", Unknown: "Unknown", NotTargeted: "Not targeting this device", NotApplicable: "Not applicable", RequirementNotMet: "Requirement not met", Assigned: "Assigned", NotAssigned: "Not assigned", ManagedByConfigMgr: "Managed by ConfigMgr" }[status] || String(status || "");
 }
 function appHitLabel(hit) {
   return { applies: "Targets this device", excluded: "Cancelled by an exclusion", excluding: "This exclusion matches", filteredout: "Filter excludes this device", notevaluated: "Not evaluated", overridden: "Overridden by another intent", ignored: "Ignored for this policy type", unknown: "Could not be determined" }[hit] || (isDevScope() ? "This device / its user is not in the group" : "Not part of the scope");
 }
 function appStatusClass(status) {
-  return status === "Applies" || status === "applies" ? "positive" : status === "Excluded" || status === "FilteredOut" || status === "excluded" || status === "excluding" || status === "filteredout" ? "negative" : status === "Overridden" || status === "Unknown" || status === "RequirementNotMet" || status === "overridden" || status === "unknown" ? "attention" : "neutral";
+  return status === "Applies" || status === "applies" ? "positive" : status === "Excluded" || status === "FilteredOut" || status === "excluded" || status === "excluding" || status === "filteredout" ? "negative" : status === "ExcludeOnly" || status === "Overridden" || status === "Unknown" || status === "RequirementNotMet" || status === "overridden" || status === "unknown" ? "attention" : "neutral";
 }
 function appCopyButton(aid, label, withText) {
   return '<button type="button" class="app-copy-btn' + (withText ? '' : ' app-copy-icon') + '" data-app-action="copy" data-app-id="' + esc(aid) + '" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + appIcon("copy") + (withText ? '<span>Copy assignments</span>' : '') + '</button>';
@@ -6248,7 +6753,7 @@ function openAnyInspector(id, isBack) {
 }
 
 const STATUS_TEXT = {
-  Applies: "Applies", Assigned: "Assigned", Excluded: "Excluded", FilteredOut: "Filtered out",
+  Applies: "Applies", Assigned: "Assigned", Excluded: "Excluded", ExcludeOnly: "Exclude only", FilteredOut: "Filtered out",
   Superseded: "Superseded", NotApplicable: "Not applicable", NotAssigned: "Not assigned",
   NotTargeted: "Not targeted", ManagedByConfigMgr: "Managed by ConfigMgr",
   RequirementNotMet: "Requirement not met",
@@ -6373,7 +6878,7 @@ function openPolicyInspector(pid, isBack) {
   const totalForPol = policySettings(realId).length;
   const nShadow = nSet ? 0 : totalForPol;
   const action = nSet ? '<button type="button" class="btn ghost psec-btn" data-filter-policy="' + esc(realId) + '">Show all in All settings</button>' :
-    nShadow ? '<div class="small prev-more">' + (isDevScope() ? "This policy does not apply here, so these settings are not in All settings." : "This policy is not assigned, so these settings are not in All settings.") + '</div>' : '';
+    nShadow ? '<button type="button" class="btn ghost psec-btn" data-filter-policy="' + esc(realId) + '" data-include-shadow="1">Show all ' + fmtNum(nShadow) + ' in All settings (include non-applying)</button>' : '';
   b += pSec("Settings" + (nSet || nShadow ? '<span class="psec-n">' + fmtNum(nSet || nShadow) + '</span>' : ''), (settingsPreview(realId) || '<div class="none">No setting rows for this policy in this report.</div>') + action);
   openInspector(head, b, { label: p.Name || "Policy", open: back => { switchDeviceContext(devIdx, cmpPriorCur !== null); openPolicyInspector(realId, back); } }, isBack);
 }
@@ -6493,10 +6998,10 @@ function openSettingInspector(s, isBack) {
   const conflicts = settingConflictKeys(s).map(k => CONFBYKEY[k]).filter(c => c && c.Sources && c.Sources.length > 1);
   conflicts.forEach(c => {
     const isUnion = c.Kind === "compliance-union", isAdditive = c.Kind === "additive-merge";
-    const diffHtml = c.Sources.length >= 2 ? safeInlineDiffHtml(c.Sources[0].Value, c.Sources[1].Value, { compact: false, labelA: c.Sources[0].Policy, labelB: c.Sources[1].Policy }) : "";
+    const diffHtml = buildConflictSummaryBlock(c, true);
     b += pSec((conflicts.length > 1 ? esc(c.Setting) : "Values set by each policy") + (isUnion ? ' <span class="mt info">Compliance union</span>' : isAdditive ? ' <span class="mt info">Merged additively</span>' : '') + (c.Across ? ' <span class="mt">' + esc(c.Across) + '</span>' : ''),
       '<dl class="pkv conf">' + c.Sources.map(x => '<dt>' + (getPol(x.PolicyId) ? '<button type="button" class="linkish" data-open-policy="' + esc(String(x.PolicyId || "")) + '">' + esc(x.Policy) + '</button>' : esc(x.Policy)) + '</dt><dd>' + safeRichValueHtml(x.Value, { inspector: true, setting: c.Setting, key: c.Key }, esc(formatDisplayValue(x.Value).text)) + '</dd>').join("") + '</dl>' +
-      (diffHtml ? '<div class="conf-inline-diff">' + diffHtml + '</div>' : ''));
+      diffHtml);
   });
   const doc = learnUrlFor(s);
   const learn = '<a class="learn-link" href="' + esc(doc.url) + '" target="_blank" rel="noopener noreferrer">' + (doc.direct ? "Read about this setting on Microsoft Learn" : "Search Microsoft Learn for this setting") + EXT_ICON + '</a>';
@@ -7089,6 +7594,10 @@ function summarizeSettingDeltaText(sd) {
 function computeDiffData() {
   const devA = DATA.devices[cmpIdxA] || { Device: {}, Policies: [], Settings: [], Apps: [], Conflicts: [] };
   const devB = DATA.devices[cmpIdxB] || { Device: {}, Policies: [], Settings: [], Apps: [], Conflicts: [] };
+  const isTenantA = isTenantScopeValue(deviceScope(devA.Device));
+  const isTenantB = isTenantScopeValue(deviceScope(devB.Device));
+  const isMixedScope = isTenantA !== isTenantB;
+  const supportComparable = !isTenantA && !isTenantB;
   const polDet = (p, other) => {
     if (!p) return "";
     const n = Number(p.SettingCount || 0);
@@ -7126,7 +7635,7 @@ function computeDiffData() {
           summaryParts.push(truncStr(valA || "(empty)", 60) + " -> " + truncStr(valB || "(empty)", 60));
         }
         if (String(a.Conflict || "") !== String(b.Conflict || "")) summaryParts.push("Conflict: " + (humanConflictLabel(a.Conflict) || "None") + " -> " + (humanConflictLabel(b.Conflict) || "None"));
-        if (Boolean(a.Unsupported) !== Boolean(b.Unsupported)) summaryParts.push("Support: " + (a.Unsupported ? "Unsupported" : "Supported") + " -> " + (b.Unsupported ? "Unsupported" : "Supported"));
+        if (supportComparable && Boolean(a.Unsupported) !== Boolean(b.Unsupported)) summaryParts.push("Support: " + (a.Unsupported ? "Unsupported" : "Supported") + " -> " + (b.Unsupported ? "Unsupported" : "Supported"));
       } else {
         summaryParts.push(truncStr(valB || valA || "(empty)", 90));
       }
@@ -7136,6 +7645,7 @@ function computeDiffData() {
         refB: b || null,
         hasA: Boolean(a),
         hasB: Boolean(b),
+        supportComparable,
         item: (b || a).Setting || (b || a).Key || "",
         context: [(b || a).Category, (b || a).PolicyName].filter(Boolean).join(" · "),
         valA,
@@ -7147,7 +7657,7 @@ function computeDiffData() {
         summaryText: summaryParts.join("; ")
       };
     },
-    (a, b) => String(a.Value == null ? "" : a.Value) === String(b.Value == null ? "" : b.Value) && String(a.Conflict || "") === String(b.Conflict || "") && Boolean(a.Unsupported) === Boolean(b.Unsupported)
+    (a, b) => String(a.Value == null ? "" : a.Value) === String(b.Value == null ? "" : b.Value) && String(a.Conflict || "") === String(b.Conflict || "") && (!supportComparable || Boolean(a.Unsupported) === Boolean(b.Unsupported))
   );
 
   const settingDiffsByPid = new Map();
@@ -7351,7 +7861,7 @@ function computeDiffData() {
     },
     (a, b) => appSig(a) === appSig(b)
   );
-  return { devA, devB, policies, settings, conflicts, apps };
+  return { devA, devB, isTenantA, isTenantB, isMixedScope, supportComparable, policies, settings, conflicts, apps };
 }
 
 function openCompareRowInspector(rowIdx, side) {
@@ -7518,11 +8028,12 @@ function openCompareDiffInspector(rowIdx, isBack) {
       const rich = safeRichValueHtml(val, { inspector: true, setting: r.item }, esc(fmt.text));
       body += '<div class="pval"><div class="pval-head"><span>' + (r.hasB ? "Target (B) value" : "Baseline (A) value") + '</span>' + copyIcon(val, "value") + '</div><div class="pval-v' + (fmt.mono ? ' mono' : '') + '">' + (val ? rich : '<span class="none">Empty</span>') + '</div></div>';
     }
+    const supLbl = (row, isTenant) => !row ? "" : isTenant ? "Not evaluated (tenant scope)" : (row.Unsupported ? "Not supported" : "Supported");
     body += pSec("Setting metadata", kvDiffTable([
       ["Policy", a ? (a.PolicyName || "") : "", b ? (b.PolicyName || "") : ""],
       ["Category", a ? (a.Category || "") : "", b ? (b.Category || "") : ""],
       ["Conflict state", a ? (humanConflictLabel(a.Conflict) || "None") : "", b ? (humanConflictLabel(b.Conflict) || "None") : ""],
-      ["Device support", a ? (a.Unsupported ? "Not supported" : "Supported") : "", b ? (b.Unsupported ? "Not supported" : "Supported") : ""]
+      ["Device support", supLbl(a, Boolean(cmpCache && cmpCache.isTenantA)), supLbl(b, Boolean(cmpCache && cmpCache.isTenantB))]
     ]));
   } else if (r.inspectKind === "conflict") {
     const mA = mapByKey(r.confA ? r.confA.Sources : [], conflictSourceDiffKey);
@@ -7720,7 +8231,7 @@ function renderSettingCompareDelta(r, qTerm) {
     const cA = humanConflictLabel(a.Conflict) || "None", cB = humanConflictLabel(b.Conflict) || "None";
     lines.push(cmpDeltaLine('<span class="cmp-dk">Conflict:</span> <del class="diff-del">' + esc(cA) + '</del> → <ins class="diff-add">' + esc(cB) + '</ins>', "Conflict: " + cA + " -> " + cB));
   }
-  if (a && b && Boolean(a.Unsupported) !== Boolean(b.Unsupported)) {
+  if (r.supportComparable !== false && a && b && Boolean(a.Unsupported) !== Boolean(b.Unsupported)) {
     const uA = a.Unsupported ? "Unsupported" : "Supported", uB = b.Unsupported ? "Unsupported" : "Supported";
     lines.push(cmpDeltaLine('<span class="cmp-dk">Support:</span> <del class="diff-del">' + uA + '</del> → <ins class="diff-add">' + uB + '</ins>', "Support: " + uA + " -> " + uB));
   }
@@ -7932,11 +8443,15 @@ function computeFleetMatrix() {
     rows.sort((a, b) =>
       (b.outlierCount - a.outlierCount) ||
       (Number(b.hasConflict) - Number(a.hasConflict)) ||
-      String(a.item || "").localeCompare(String(b.item || ""), undefined, { sensitivity: "base" })
+      BASE_COLLATOR.compare(String(a.item || ""), String(b.item || ""))
     );
     return rows;
   };
 
+  const hasTenantScope = devices.some(dv => isTenantScopeValue(deviceScope(dv.Device)));
+  const hasDeviceScope = devices.some(dv => !isTenantScopeValue(deviceScope(dv.Device)));
+  const isMixedScope = hasTenantScope && hasDeviceScope;
+  const fmSupportComparable = !hasTenantScope;
   const fmSplitVia = v => String(v == null ? "" : v).split(/\s*\|\s*/).flatMap(x => x.split(/\s*;\s*/)).map(x => lc(x.trim())).filter(x => x && !/^(?:include|exclude)\s*:/i.test(x) && x !== "not assigned").sort().join(";");
   const fmPolAsgSig = p => extractPolicyAssignments(p).map(x => [x.mode, x.groupId || x.target, x.target, x.filter, x.filterMode, x.options].join("|")).sort().join(";");
   const fmAppAsgSig = a => extractAppAssignments(a).map(x => [x.intent, x.mode, x.groupId || x.target, x.target, x.filter, x.filterMode, x.options].join("|")).sort().join(";");
@@ -7945,7 +8460,7 @@ function computeFleetMatrix() {
   const policies = buildTab("policies", dv => {
     const setByPid = new Map(), setByName = new Map();
     (dv.Settings || []).forEach(s => {
-      const sk = normSettingDiffKey(s.Key || s.Setting || "") + "=" + String(s.Value == null ? "" : s.Value) + "|" + String(s.Conflict || "") + "|" + (s.Unsupported ? "1" : "0");
+      const sk = normSettingDiffKey(s.Key || s.Setting || "") + "=" + String(s.Value == null ? "" : s.Value) + "|" + String(s.Conflict || "") + (fmSupportComparable ? "|" + (s.Unsupported ? "1" : "0") : "");
       const pid = normId(s.PolicyId || "");
       const pname = normId(s.PolicyName || "");
       if (pid) {
@@ -7984,7 +8499,7 @@ function computeFleetMatrix() {
       key: normSettingDiffKey(s.Key || s.Setting || "") + "|" + normId(s.PolicyId || s.PolicyName || ""),
       item: s.Setting || s.Key || "",
       context: [s.Category, s.PolicyName].filter(Boolean).join(" · "),
-      sig: valStr + "|" + String(s.Conflict || "") + (s.Unsupported ? "|UNSUP" : ""),
+      sig: valStr + "|" + String(s.Conflict || "") + (fmSupportComparable && s.Unsupported ? "|UNSUP" : ""),
       display: valStr || "(empty)",
       short: isConf ? "Conflict" : shortCellText(valStr || "(empty)", 26),
       isConflict: isConf,
@@ -8041,6 +8556,7 @@ function computeFleetMatrix() {
   return {
     deviceCount: n,
     hasBaseline,
+    isMixedScope,
     refIdx,
     refLabel: devDrift[refIdx] ? devDrift[refIdx].label : "",
     devDrift,
@@ -8168,8 +8684,13 @@ function renderFleetMatrix(appendOnly) {
       '<span class="fm-cell fm-conflict">Conflict</span>' +
     '</div>';
 
+    const fmMixedBanner = fm.isMixedScope
+      ? '<div class="pnote info cmp-same-note" role="status"><strong>Mixed-scope comparison (Device and Tenant scopes):</strong> Device scopes evaluate targeting (Applies/Excluded), device-reported states, conflicts, and OS support; Tenant scopes show inventory assignment status (Assigned/Not assigned) without per-device OS support evaluation.</div>'
+      : '';
+
     wrap.hidden = false;
     wrap.innerHTML = '<div class="fleet-matrix">' +
+      fmMixedBanner +
       '<section class="tile fm-leader" aria-label="Scopes that differ most">' +
         '<div class="tile-head"><h2>Scopes that differ most</h2><span class="tile-sub">' + esc(refPrefix) + ': ' + esc(fm.refLabel) + ' · ' + fmtNum(devices.length) + ' scopes</span></div>' +
         '<div class="fm-leader-list">' + leaderRowsHtml + '</div>' +
@@ -8366,7 +8887,10 @@ function renderCompare(appendOnly) {
     const sameScopeBanner = cmpIdxA === cmpIdxB
       ? '<div class="pnote info cmp-same-note" role="status">Baseline (A) and Target (B) both point to <strong>' + esc(lblA) + '</strong>. Select two different scopes above to compare differences.</div>'
       : '';
-    cmpBody.innerHTML = sameScopeBanner + (cmpVisibleRows.length
+    const mixedScopeBanner = (cmpIdxA !== cmpIdxB && cmpCache.isMixedScope)
+      ? '<div class="pnote info cmp-same-note" role="status"><strong>Mixed-scope comparison (' + (cmpCache.isTenantA ? 'Tenant' : 'Device') + ' vs ' + (cmpCache.isTenantB ? 'Tenant' : 'Device') + '):</strong> Expected scope differences apply — Device scopes evaluate targeting (Applies/Excluded), device-reported states, conflicts, and OS support, while Tenant scopes show inventory assignment status (Assigned/Not assigned) without per-device OS support evaluation.</div>'
+      : '';
+    cmpBody.innerHTML = sameScopeBanner + mixedScopeBanner + (cmpVisibleRows.length
       ? '<div class="tblwrap"><table class="cmp-tbl" id="tblCompare"><thead><tr><th>Change</th><th>' + esc(colLabel) + '</th><th>Changes</th></tr></thead><tbody>' +
         cmpVisibleRows.slice(0, end).map((r, idx) => buildCompareRowHtml(r, idx, cmpLastQStr)).join("") + '</tbody></table></div>'
       : '<div class="empty-state"><strong>' + (cmpIdxA === cmpIdxB && changesOnly && !cmpStatusFilter ? "Comparing " + esc(lblA) + " against itself." : changesOnly && !cmpStatusFilter && !qStr ? "No differences found in " + esc(cmpTab) + "." : "No comparison rows match the current filter.") + '</strong>' + (changesOnly && !cmpStatusFilter ? '<p>Uncheck "Changes only" to inspect unchanged items.</p>' : '') + '</div>');
@@ -8575,12 +9099,16 @@ function renderSettingsChunked(rows, container, opts) {
   const cfg = opts || {};
   const batchSize = Math.max(50, Number(cfg.batchSize) || 250);
   const end = Math.min(rows.length, cfg.end != null ? Number(cfg.end) : rows.length);
+  const maxShown = cfg.maxShown != null ? Number(cfg.maxShown) : settingsLimit;
   const groups = cfg.groups != null ? cfg.groups : (lastSettingsGroups || []);
   const restrictOn = cfg.restrictOn != null ? Boolean(cfg.restrictOn) : Boolean(TS && TS.restrict);
+  const gState = cfg.gState || lastSettingsGroupState || { groupBy: "", gcount: Object.create(null), gRendered: Object.create(null), gEls: Object.create(null), lastKey: null, collapsedRows: 0, shownCount: lastSettingsRenderedCount || 0 };
+  const openVals = cfg.openVals || null;
   const countEl = cfg.countEl || byId("rowCount");
   let idx = Math.max(0, cfg.start != null ? Number(cfg.start) : (lastSettingsRenderedCount || 0));
 
-  if (idx >= end) {
+  if (idx >= end || gState.shownCount >= maxShown) {
+    updateGroupCountLabels(gState);
     updatePager("loadMoreSettings", "showAllSettings", rows.length - idx);
     if (typeof cfg.onDone === "function") cfg.onDone();
     return;
@@ -8607,22 +9135,19 @@ function renderSettingsChunked(rows, container, opts) {
     chunkRenderRaf = 0;
     chunkRenderIsRaf = false;
     if (myGen !== chunkRenderGen || activeTab() !== "settings" || !container.isConnected) return;
-    const stop = Math.min(end, idx + batchSize);
-    const frag = document.createDocumentFragment();
-    for (let i = idx; i < stop; i++) {
-      frag.appendChild(buildSettingRowElement(rows[i], i, groups, restrictOn, false));
-    }
+    const { frag, nextIdx } = appendGroupedBatch(rows, idx, Math.min(batchSize, end - idx), maxShown, groups, restrictOn, gState, openVals);
     container.appendChild(frag);
-    idx = stop;
+    idx = nextIdx;
     lastSettingsRenderedCount = idx;
     if (typeof cfg.onBatch === "function") cfg.onBatch(idx, rows.length);
-    if (idx < end) {
+    if (idx < end && gState.shownCount < maxShown) {
       if (countEl) countEl.textContent = "Rendering " + fmtNum(idx) + " / " + fmtNum(rows.length) + " matching settings…";
       scheduleFrame(step);
     } else {
+      updateGroupCountLabels(gState);
       if (countEl) {
         countEl.classList.remove("render-progress");
-        countEl.textContent = "Showing " + fmtNum(idx) + " of " + fmtNum(rows.length) + " matching settings · select a row for policy and assignment context";
+        countEl.textContent = formatSettingsFooterCount(gState.shownCount, gState.collapsedRows, rows.length, gState.groupBy);
       }
       updatePager("loadMoreSettings", "showAllSettings", rows.length - idx);
       if (typeof cfg.onDone === "function") cfg.onDone();
@@ -8742,10 +9267,10 @@ function grpSortBucket(v) {
 }
 function filterValues(fid, counts) {
   const vals = [...counts.keys()], order = FIXED_ORDER[fid];
-  if (order) vals.sort((a, b) => (order.indexOf(a) < 0 ? 999 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 999 : order.indexOf(b)) || facetLabel(fid, a).localeCompare(facetLabel(fid, b)));
-  else if (fid === "grp") vals.sort((a, b) => grpSortBucket(a) - grpSortBucket(b) || facetLabel(fid, a).localeCompare(facetLabel(fid, b), undefined, { numeric: true }));
-  else if (fid === "cat") vals.sort((a, b) => (String(a || "").trim() ? 0 : 1) - (String(b || "").trim() ? 0 : 1) || facetLabel(fid, a).localeCompare(facetLabel(fid, b), undefined, { numeric: true }));
-  else vals.sort((a, b) => facetLabel(fid, a).localeCompare(facetLabel(fid, b), undefined, { numeric: true }));
+  if (order) vals.sort((a, b) => (order.indexOf(a) < 0 ? 999 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 999 : order.indexOf(b)) || BASE_COLLATOR.compare(facetLabel(fid, a), facetLabel(fid, b)));
+  else if (fid === "grp") vals.sort((a, b) => grpSortBucket(a) - grpSortBucket(b) || NUM_COLLATOR.compare(facetLabel(fid, a), facetLabel(fid, b)));
+  else if (fid === "cat") vals.sort((a, b) => (String(a || "").trim() ? 0 : 1) - (String(b || "").trim() ? 0 : 1) || NUM_COLLATOR.compare(facetLabel(fid, a), facetLabel(fid, b)));
+  else vals.sort((a, b) => NUM_COLLATOR.compare(facetLabel(fid, a), facetLabel(fid, b)));
   return vals;
 }
 function filterOptionsHtml(fid, counts, values, query) {
@@ -8761,7 +9286,7 @@ function viewFilterSummary(view) {
   const kind = KIND_OF_TAB[tab] || "policy", noun = filterKindWord(kind);
   let shown = 0, total = 0;
   if (view) {
-    if (tab === "settings") { shown = view.settings.length; total = st.area ? view.d.Settings.filter(x => areaOfSetting(x) === st.area).length : view.d.Settings.length; }
+    if (tab === "settings") { const baseSettings = settingsPool(view.d, TS.incShadow); shown = view.settings.length; total = st.area ? baseSettings.filter(x => areaOfSetting(x) === st.area).length : baseSettings.length; }
     else if (tab === "policies") { shown = view.policies.length; total = st.area ? view.d.Policies.filter(x => areaOf(x) === st.area).length : view.d.Policies.length; }
     else if (tab === "apps") { shown = view.apps.length; total = AP().length; }
     else if (tab === "appconfigs") { shown = view.appconfigs.length; total = view.allAppConfigs.length; }
@@ -8961,6 +9486,7 @@ function pruneDeviceFilters() {
   if (TS.chg && !D().Policies.some(p => p.ChangedSinceSync)) TS.chg = false;
   if (TS.notRep && (!isDevScope() || !D().Policies.some(policyNotInReport))) TS.notRep = false;
   if (TS.hideDup && (!isDevScope() || !D().Settings.some(s => s.Conflict === "Duplicate"))) TS.hideDup = false;
+  if (TS.incShadow && !SH().length) TS.incShadow = false;
   // Hygiene filters come from the tenant-only hygiene tile, so a device scope drops them rather than showing
   // empty tables. "Unassigned apps" also goes when no app in this scope is unassigned.
   if (activeHygieneFilter && (isDevScope() || (activeHygieneFilter === "unassigned-apps" && !AP().some(a => a.Status === "NotAssigned")))) activeHygieneFilter = "";
@@ -9180,7 +9706,25 @@ function bindGlobalDelegation() {
     if (openAny) { event.preventDefault(); event.stopPropagation(); openAnyInspector(openAny.dataset.openAny); return; }
 
     const filterPol = t.closest("[data-filter-policy]");
-    if (filterPol) { event.preventDefault(); cancelChunkedRender(); cmpPriorCur = null; filterByPolicy(filterPol.dataset.filterPolicy); return; }
+    if (filterPol) { event.preventDefault(); cancelChunkedRender(); cmpPriorCur = null; filterByPolicy(filterPol.dataset.filterPolicy, filterPol.dataset.includeShadow === "1"); return; }
+
+    const swTab = t.closest("[data-switch-filter-tab]");
+    if (swTab) {
+      event.preventDefault();
+      cancelChunkedRender();
+      const dest = swTab.dataset.switchFilterTab;
+      const kind = swTab.dataset.switchKind || "";
+      if (kind === "unassigned-apps") {
+        FS.stat.clear();
+        activeHygieneFilter = "unassigned-apps";
+      } else if (kind === "unassigned-policies") {
+        activeHygieneFilter = "";
+        setFacet("stat", ["notassigned"]);
+      }
+      resetPagination();
+      showTab(dest, false, true);
+      return;
+    }
 
     const goConf = t.closest("[data-go-conflicts]");
     if (goConf) { event.preventDefault(); inspGoConflicts(goConf.dataset.goConflicts); return; }
@@ -9494,22 +10038,21 @@ function init() {
     if (navWasOpen) { const title = byId("viewTitle"); title.tabIndex = -1; title.focus({ preventScroll: true }); }
   });
 
-  // Pagination buttons (append-only + chunked RAF render on large Settings "Show all")
+  // Pagination buttons (append-only + chunked RAF render on large Settings "Show all", grouped or ungrouped)
   byId("loadMoreSettings").addEventListener("click", () => { settingsLimit += PAGE_SIZE; renderSettings(null, null, true); });
   byId("showAllSettings").addEventListener("click", () => {
-    const remaining = lastSettingsRows.length - lastSettingsRenderedCount;
     settingsLimit = Infinity;
-    if (!groupBy && remaining > 800) {
-      renderSettingsChunked(lastSettingsRows, document.querySelector("#tblSettings tbody"), {
-        start: lastSettingsRenderedCount,
-        end: lastSettingsRows.length,
-        groups: lastSettingsGroups,
-        restrictOn: TS.restrict
-      });
-    } else {
-      renderSettings(null, null, true);
-    }
+    renderSettings(null, null, true);
   });
+  const shadowToggleBtn = byId("shadowToggleBtn");
+  if (shadowToggleBtn) {
+    shadowToggleBtn.addEventListener("click", () => {
+      cancelChunkedRender();
+      TS.incShadow = !TS.incShadow;
+      resetPagination();
+      renderAll(false);
+    });
+  }
   byId("loadMorePolicies").addEventListener("click", () => { policiesLimit += PAGE_SIZE; renderPolicies(null, null, true); });
   byId("showAllPolicies").addEventListener("click", () => { policiesLimit = Infinity; renderPolicies(null, null, true); });
   byId("loadMoreApps").addEventListener("click", () => { appsLimit += PAGE_SIZE; renderApps(null, null, true); });
