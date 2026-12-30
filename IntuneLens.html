@@ -7312,6 +7312,14 @@ function mapByKey(list, keyFn) {
   });
   return m;
 }
+/* Older snapshots stored a not-configured template or intent value as False or an enum token. */
+function sameSettingValue(a, b) {
+  const va = String(a.Value == null ? "" : a.Value), vb = String(b.Value == null ? "" : b.Value);
+  if (va === vb) return true;
+  if (!/^(legacy|intent):/i.test(a.Key || "")) return false;
+  const rawUnset = v => /^(false|notConfigured|userDefined|deviceDefault)$/i.test(v);
+  return (va === "Not configured" && rawUnset(vb)) || (vb === "Not configured" && rawUnset(va));
+}
 function diffPair(mapA, mapB, describeFn, equalFn) {
   const keys = new Set([...mapA.keys(), ...mapB.keys()]);
   const rows = [];
@@ -7657,7 +7665,7 @@ function computeDiffData() {
         summaryText: summaryParts.join("; ")
       };
     },
-    (a, b) => String(a.Value == null ? "" : a.Value) === String(b.Value == null ? "" : b.Value) && String(a.Conflict || "") === String(b.Conflict || "") && (!supportComparable || Boolean(a.Unsupported) === Boolean(b.Unsupported))
+    (a, b) => sameSettingValue(a, b) && String(a.Conflict || "") === String(b.Conflict || "") && (!supportComparable || Boolean(a.Unsupported) === Boolean(b.Unsupported))
   );
 
   const settingDiffsByPid = new Map();

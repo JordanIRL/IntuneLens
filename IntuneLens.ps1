@@ -466,7 +466,7 @@ Set-StrictMode -Off
 $ErrorActionPreference = 'Stop'
 $script:Version = '1.0.0'
 $script:TemplateSchema = 9
-$script:CorpusCacheVersion = 31
+$script:CorpusCacheVersion = 32
 $script:StartTime = Get-Date
 $script:GraphThrottle = [math]::Max(1, [int]$ThrottleLimit)   # /$batch requests in flight at once
 $script:MaxGraphThrottle = [math]::Max(1, [int]$ThrottleLimit)
@@ -3668,7 +3668,7 @@ $script:LegacyToCspBridge = & {
     Add-CspMapping 'passwordBlockSimple' 'policy/config/devicelock/allowsimpledevicepassword' 'invertBool'
     Add-CspMapping 'lockScreenBlockToastNotifications' 'policy/config/abovelock/allowtoasts' 'invertBool'
     Add-CspMapping 'lockScreenBlockActionCenterNotifications' 'policy/config/abovelock/allowactioncenternotifications' 'invertBool'
-    Add-CspMapping 'storageBlockRemovableStorage' 'policy/config/storage/removablediskdenywriteaccess' 'bool01'
+    Add-CspMapping 'storageBlockRemovableStorage' 'policy/config/system/allowstoragecard' 'invertBool'
     Add-CspMapping 'usbBlocked' 'policy/config/connectivity/allowusbconnection' 'invertBool'
     Add-CspMapping 'bluetoothBlocked' 'policy/config/connectivity/allowbluetooth' @{ 'true' = '0'; 'false' = '2' }
     Add-CspMapping 'cameraBlocked' 'policy/config/camera/allowcamera' 'invertBool'
@@ -3837,6 +3837,140 @@ function Resolve-LegacyCspBridge {
     return [pscustomobject]@{
         CspKey = [string]$entry['Csp']
         XValue = [string]$xv
+    }
+}
+
+#endregion
+
+#region ---------- values that mean "not configured" in old templates and legacy intents -----------------
+
+# Old templates (windows10GeneralConfiguration, windows10EndpointProtectionConfiguration) and legacy endpoint
+# security intents store "not configured" as false, notConfigured, userDefined or deviceDefault. Intune sends
+# nothing for those, so they can neither conflict with nor duplicate another policy. Settings Catalog values are
+# always explicit and never come through here. Checked per property on 2026-12-30 against the Graph enum pages
+# ("default value, no intent") and these Intune references:
+#   learn.microsoft.com/intune/device-configuration/templates/ref-device-restrictions-windows
+#   learn.microsoft.com/intune/device-configuration/endpoint-security/ref-endpoint-protection-settings-windows
+$script:NotConfiguredLabel = 'Not configured'
+
+# Device restrictions whose false stays a real value: the admin center offers two explicit choices, or the
+# property is undocumented (hiding a real conflict is worse than showing an extra one).
+$script:RestrictionsExplicitFalse = @(
+    'dataProtectionBlockDirectMemoryAccess', 'webRtcBlockLocalhostIpAddress',
+    'defenderDisableCatchupFullScan', 'defenderDisableCatchupQuickScan', 'defenderScheduleScanEnableLowCpuPriority',
+    'inkWorkspaceBlockSuggestedApps', 'networkProxyApplySettingsDeviceWide', 'resetProtectionModeBlocked',
+    'searchDisableIndexingEncryptedItems', 'storageRequireMobileDeviceEncryption', 'uninstallBuiltInApps'
+)
+# Microsoft Edge Legacy settings offer an explicit Yes or No, except these, whose default leaves the device alone.
+$script:EdgeFalseIsOsDefault = @(
+    'edgeBlockAccessToAboutFlags', 'edgeBlockEditFavorites', 'edgeBlockPrelaunch', 'edgeBlockSideloadingExtensions',
+    'edgeBlockTabPreloading', 'edgeClearBrowsingDataOnExit', 'edgeRequireSmartScreen', 'edgeSyncFavoritesWithInternetExplorer'
+)
+# Choices that Windows receives as one combined value: once one of them is on, "off" for the others is sent too.
+$script:CombinedTemplateChoices = @(
+    @('applicationGuardAllowPrintToPDF', 'applicationGuardAllowPrintToXPS', 'applicationGuardAllowPrintToLocalPrinters', 'applicationGuardAllowPrintToNetworkPrinters'),
+    @('firewallIPSecExemptionsNone', 'firewallIPSecExemptionsAllowNeighborDiscovery', 'firewallIPSecExemptionsAllowICMP', 'firewallIPSecExemptionsAllowRouterDiscovery', 'firewallIPSecExemptionsAllowDHCP')
+)
+$script:BitLockerRecoveryChoices = @(
+    'blockDataRecoveryAgent', 'recoveryPasswordUsage', 'recoveryKeyUsage', 'hideRecoveryOptions',
+    'enableRecoveryInformationSaveToStore', 'recoveryInformationToStore', 'enableBitLockerAfterRecoveryInformationToStore'
+)
+
+function Test-LensUnsetToken {
+    param($Value)
+    return ($Value -is [string] -and $Value -imatch '^(?:notConfigured|userDefined|deviceDefault)$')
+}
+
+function Add-LensPathValue {
+    # Indexes a value and its nested members by dotted path, so one choice can look at the others it is sent with.
+    param([hashtable]$Index, [string]$Path, $Value)
+    if ($Path) { $Index[$Path] = $Value }
+    if ($Value -isnot [System.Collections.IDictionary]) { return }
+    foreach ($k in @($Value.Keys)) {
+        if (([string]$k).StartsWith('@')) { continue }
+        Add-LensPathValue -Index $Index -Path $(if ($Path) { "$Path.$k" } else { [string]$k }) -Value $Value[$k]
+    }
+}
+
+function Test-LensNotConfiguredValue {
+    # $true when a template or intent value means Intune sends nothing. $PathValues: the policy's values by dotted path.
+    param([string]$TemplateType, [string]$PropertyPath, $Value, [hashtable]$PathValues = @{})
+    if (Test-LensUnsetToken $Value) { return $true }
+    if ($Value -isnot [bool] -or $Value) { return $false }
+
+    if ($TemplateType -ieq 'windows10GeneralConfiguration') {
+        # a nested flag belongs to an object that somebody filled in
+        if ($PropertyPath.Contains('.')) { return $false }
+        if ($PropertyPath -imatch '^edge') { return ($script:EdgeFalseIsOsDefault -contains $PropertyPath) }
+        return ($script:RestrictionsExplicitFalse -notcontains $PropertyPath)
+    }
+    if ($TemplateType -ine 'windows10EndpointProtectionConfiguration') { return $false }
+
+    # Every on/off choice here is one action or "Not configured". A setting that also has an explicit opposite uses
+    # two properties (stealthModeRequired, stealthModeBlocked), so false on either one still means unset.
+    $sentWith = @()
+    foreach ($group in $script:CombinedTemplateChoices) { if ($group -contains $PropertyPath) { $sentWith = $group } }
+    if ($PropertyPath -ieq 'bitLockerSystemDrivePolicy.startupAuthenticationBlockWithoutTpmChip') {
+        $sentWith = @('bitLockerSystemDrivePolicy.startupAuthenticationRequired')
+    }
+    elseif ($PropertyPath -ieq 'bitLockerRemovableDrivePolicy.blockCrossOrganizationWriteAccess') {
+        $sentWith = @('bitLockerRemovableDrivePolicy.requireEncryptionForWriteAccess')
+    }
+    elseif ($PropertyPath -imatch '^(.+\.recoveryOptions)\.[^.]+$') {
+        $parent = $Matches[1]
+        $sentWith = @($script:BitLockerRecoveryChoices | ForEach-Object { "$parent.$_" })
+    }
+    foreach ($p in $sentWith) {
+        $other = $PathValues[$p]
+        if ($null -eq $other -or $other -is [System.Collections.IDictionary]) { continue }
+        if ($other -is [bool]) { if ($other) { return $false } else { continue } }
+        if ([string]$other -ne '' -and -not (Test-LensUnsetToken $other)) { return $false }
+    }
+    return $true
+}
+
+function Remove-LensNotConfigured {
+    # The value without its not-configured parts, or $null when nothing in it is configured. Legacy intents hold
+    # some settings (firewall profiles, BitLocker drive policies) as one object.
+    param([string]$TemplateType, [string]$PropertyPath, $Value, [hashtable]$PathValues = @{})
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [System.Collections.IDictionary]) {
+        $kept = [ordered]@{}
+        foreach ($k in @($Value.Keys)) {
+            if (([string]$k).StartsWith('@')) { continue }
+            $child = Remove-LensNotConfigured -TemplateType $TemplateType -PropertyPath "$PropertyPath.$k" -Value $Value[$k] -PathValues $PathValues
+            if ($null -ne $child) { $kept[[string]$k] = $child }
+        }
+        if ($kept.Count) { return $kept }
+        return $null
+    }
+    if ($Value -is [System.Collections.IEnumerable] -and $Value -isnot [string]) {
+        if (@($Value).Count) { return , @($Value) }
+        return $null
+    }
+    if ($Value -is [string] -and [string]::IsNullOrWhiteSpace($Value)) { return $null }
+    if (Test-LensNotConfiguredValue -TemplateType $TemplateType -PropertyPath $PropertyPath -Value $Value -PathValues $PathValues) { return $null }
+    return $Value
+}
+
+function Test-LensSameUnsetValue {
+    # Two values of one setting that differ only because an older snapshot stored the raw not-configured value.
+    param([string]$Key, [string]$A, [string]$B)
+    if ($Key -inotmatch '^(?:legacy|intent):') { return $false }
+    $raw = $(if ($A -ceq $script:NotConfiguredLabel) { $B } elseif ($B -ceq $script:NotConfiguredLabel) { $A } else { return $false })
+    return ($raw -ieq 'False' -or (Test-LensUnsetToken $raw))
+}
+
+function Set-LensExpediteConflictKeys {
+    # An expedite policy names one quality update release. Updates are cumulative and a device that already has the
+    # same or a newer one skips the policy, so policies for different releases never contradict each other: the older
+    # one is a leftover. Policies for the same release are still compared (their restart deadlines can differ).
+    param($Rows, $Policy)
+    $release = Get-Prop (Get-Prop $Policy 'expeditedUpdateSettings') 'qualityUpdateRelease'
+    $scope = $(if ($release -is [datetime] -or $release -is [datetimeoffset]) { $release.ToString('o', [Globalization.CultureInfo]::InvariantCulture) } else { ([string]$release).Trim().ToLowerInvariant() })
+    if (-not $scope) { $scope = 'policy:{0}' -f (Get-Prop $Policy 'id') }
+    foreach ($r in @($Rows)) {
+        $r | Add-Member -NotePropertyName ConflictKeys -NotePropertyValue @('{0}@{1}' -f $r.Key, $scope) -Force
     }
 }
 
@@ -4758,13 +4892,18 @@ function Convert-LegacyProperties {
         if (-not $keyPrefix) { $keyPrefix = 'item' }
     }
 
+    $hasDocumentedFalse = $odataShort -match '^(?i)windows10(?:General|EndpointProtection)Configuration$'
+    $pathValues = @{}
+    if ($hasDocumentedFalse) { Add-LensPathValue -Index $pathValues -Value $Policy }
+
     foreach ($key in @($Policy.Keys)) {
         $k = [string]$key
         if ($k.StartsWith('@') -or $k.Contains('@odata')) { continue }
         if ($metaProps -contains $k.ToLowerInvariant()) { continue }
         $v = $Policy[$key]
         if ($null -eq $v) { continue }
-        if ($isMonolithicLegacyTemplate -and $v -is [bool] -and -not $v) { continue }
+        if ($isMonolithicLegacyTemplate -and $v -is [bool] -and -not $v -and
+            (-not $hasDocumentedFalse -or (Test-LensNotConfiguredValue -TemplateType $odataShort -PropertyPath $k -Value $v -PathValues $pathValues))) { continue }
         if ($v -is [string] -and ($v -eq '' -or $v -match '^(?:0001-01-01|0000-00-00)(?:T|$)' -or $v -imatch '^(?:notConfigured|userDefined|deviceDefault)$')) { continue }
         if (($v -is [System.Collections.IEnumerable]) -and ($v -isnot [string]) -and (@($v).Count -eq 0)) { continue }
 
@@ -4890,7 +5029,8 @@ function Convert-LegacyProperties {
                     if ($skStr.StartsWith('@') -or $skStr.Contains('@odata')) { continue }
                     $subV = $v[$subK]
                     if ($null -eq $subV) { continue }
-                    if ($isMonolithicLegacyTemplate -and $subV -is [bool] -and -not $subV) { continue }
+                    if ($isMonolithicLegacyTemplate -and $subV -is [bool] -and -not $subV -and
+                        (-not $hasDocumentedFalse -or (Test-LensNotConfiguredValue -TemplateType $odataShort -PropertyPath "$k.$skStr" -Value $subV -PathValues $pathValues))) { continue }
                     if ($subV -is [string] -and ($subV -eq '' -or $subV -match '^(?:0001-01-01|0000-00-00)(?:T|$)' -or $subV -imatch '^(?:notConfigured|userDefined|deviceDefault)$')) { continue }
                     if (($subV -is [System.Collections.IEnumerable]) -and ($subV -isnot [string]) -and (@($subV).Count -eq 0)) { continue }
                     $subKey = "legacy:$keyPrefix/$k.$skStr"
@@ -5559,6 +5699,8 @@ function Convert-IntentSettings {
     # (built from templates/{id}/categories?$expand=settingDefinitions)
     param($Settings, [hashtable]$DefMap = @{})
     $rows = [List[object]]::new()
+    $items = [List[object]]::new()
+    $pathValuesByType = @{}
     foreach ($s in @($Settings)) {
         $defId = [string](Get-Prop $s 'definitionId')
         $val = Get-Prop $s 'value'
@@ -5575,6 +5717,14 @@ function Convert-IntentSettings {
             if ($trim -eq 'null' -or $trim -eq '') { continue }
             $val = $trim
         }
+        $type = ''; $path = $defId
+        if ($defId -match '^(?i)deviceConfiguration--([A-Za-z0-9]+)_(.+)$') { $type = $Matches[1]; $path = $Matches[2].Replace('_', '.') }
+        if (-not $pathValuesByType.ContainsKey($type)) { $pathValuesByType[$type] = @{} }
+        Add-LensPathValue -Index $pathValuesByType[$type] -Path $path -Value $val
+        [void]$items.Add(@{ DefId = $defId; Type = $type; Path = $path; Value = $val })
+    }
+    foreach ($item in $items) {
+        $defId = $item.DefId; $val = $item.Value
         $name = Get-DefinitionTail $defId
         $cat = ''
         if ($defId -and $DefMap.ContainsKey($defId)) {
@@ -5583,6 +5733,17 @@ function Convert-IntentSettings {
             if ($m.Category) { $cat = $m.Category }
         }
         $intentKey = "intent:$defId"
+        $configured = Remove-LensNotConfigured -TemplateType $item.Type -PropertyPath $item.Path -Value $val -PathValues $pathValuesByType[$item.Type]
+        if ($null -eq $configured) {
+            [void]$rows.Add([pscustomobject]@{
+                Key           = $intentKey
+                Setting       = $name
+                Value         = $script:NotConfiguredLabel
+                Category      = $cat
+                NotConfigured = $true
+            })
+            continue
+        }
         $isSecretIntent = ($script:SecretProps -contains (($defId -split '_')[-1]) -and "$val" -ne '')
         $intentVal = if ($isSecretIntent) {
             '(secret - not shown)'
@@ -5606,6 +5767,10 @@ function Convert-IntentSettings {
                 $intentRow | Add-Member -NotePropertyName ConflictKeys -NotePropertyValue @($intentKey, $br.CspKey)
                 $intentRow | Add-Member -NotePropertyName XChannel -NotePropertyValue 'intent'
                 $intentRow | Add-Member -NotePropertyName XValue -NotePropertyValue (ConvertTo-XValue $br.XValue)
+            }
+            elseif ($val -is [System.Collections.IDictionary]) {
+                # policies that differ only in a not-configured part of the object send the same thing
+                $intentRow | Add-Member -NotePropertyName CompareValue -NotePropertyValue (Format-LensReadableValue -Value $configured)
             }
         }
         [void]$rows.Add($intentRow)
@@ -7788,6 +7953,7 @@ function Get-PolicyCorpus {
             $itemPlat = $itemPlatById[$pid0]
             $rowList = [List[object]]::new()
             foreach ($r in @(Convert-LegacyProperties -Policy $p -FallbackCategory $itemLabel)) { [void]$rowList.Add($r) }
+            if ($src.Uri -like '*windowsQualityUpdateProfiles') { Set-LensExpediteConflictKeys -Rows $rowList -Policy $p }
             if ($src.Uri -like '*windowsDriverUpdateProfiles') {
                 # with manual approval the approve / decline / suspend decisions ARE the policy
                 $inv = @()
@@ -12480,6 +12646,7 @@ function Find-LensSettingConflicts {
     # - Additive Defender AV/ASR exclusion lists classify as Kind = 'additive-merge' / Conflict = 'AdditiveMerge'.
     # - Secret/redacted/unreadable placeholders are skipped so hidden values never false-match as 'Duplicate'.
     # - Co-managed policies delegated to ConfigMgr are excluded via $DefinitePolicyIds.
+    # - Values that mean "not configured" in old templates and legacy intents are skipped.
     param(
         [System.Collections.IList]$SettingRows,
         [System.Collections.IList]$SettingSources,
@@ -12493,6 +12660,8 @@ function Find-LensSettingConflicts {
         $row = $SettingRows[$ri]
         if (-not $DefinitePolicyIds.Contains([string]$row.PolicyId)) { continue }
         if ($row.PSObject.Properties['Unsupported'] -and $row.Unsupported) { continue }
+        $src = $(if ($SettingSources -and $ri -lt $SettingSources.Count) { $SettingSources[$ri] } else { $null })
+        if ($src -and (Get-Prop $src 'NotConfigured')) { continue }   # nothing is sent, so there is nothing to compare
         $rowValStr = [string]$row.Value
         if ($rowValStr -eq $script:OmaRedactedPlaceholder -or $rowValStr -eq $script:OmaCachePlaceholder -or $rowValStr -match '^\((?:secret|encrypted)\b') { continue }
         $isComp = ([string]$PolicyFamilyById[[string]$row.PolicyId] -eq 'compliance')
@@ -12507,7 +12676,6 @@ function Find-LensSettingConflicts {
             [void]$byKey[$bucketKey].Add($row)
         }
         if ($isComp) { continue }
-        $src = $(if ($SettingSources -and $ri -lt $SettingSources.Count) { $SettingSources[$ri] } else { $null })
         if ($null -eq $src) { continue }
         foreach ($k in @(Get-PropList $src 'ConflictKeys' | Where-Object { ([string]$_).StartsWith('x:') })) {
             $xv = Get-Prop $src 'XValue'
@@ -15004,7 +15172,7 @@ function Get-LensStructuredDiff {
             $b = $setMapB[$k]
             $va = $(if ($null -eq $a.Value) { '' } else { [string]$a.Value })
             $vb = $(if ($null -eq $b.Value) { '' } else { [string]$b.Value })
-            $same = ($va -ceq $vb -and [string](Get-Prop $a 'Conflict') -ceq [string](Get-Prop $b 'Conflict') -and [bool](Get-Prop $a 'Unsupported') -eq [bool](Get-Prop $b 'Unsupported'))
+            $same = (($va -ceq $vb -or (Test-LensSameUnsetValue -Key ([string](Get-Prop $a 'Key')) -A $va -B $vb)) -and [string](Get-Prop $a 'Conflict') -ceq [string](Get-Prop $b 'Conflict') -and [bool](Get-Prop $a 'Unsupported') -eq [bool](Get-Prop $b 'Unsupported'))
             if ($same) { $setSame++ }
             else {
                 $entry = [ordered]@{
