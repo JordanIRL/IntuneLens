@@ -1509,6 +1509,118 @@ Test-Case 'Legacy cleanup, $implementationId stripping, readable objects, X.509 
     Assert-Equal (ConvertTo-FriendlyName 'maxSmb2Dialect') 'Max SMB2 Dialect'
 }
 
+Test-Case 'Not-configured template and intent values never conflict; explicit values, Settings Catalog and same-release expedite policies still do' {
+    $general = 'windows10GeneralConfiguration'; $endpoint = 'windows10EndpointProtectionConfiguration'
+    function New-SampleTemplate([string]$Type, [hashtable]$Values) {
+        $pol = @{ '@odata.type' = "#microsoft.graph.$Type"; id = 'pol-sample'; displayName = 'Contoso sample' } + $Values
+        return , @(Convert-LegacyProperties -Policy $pol)
+    }
+    function New-SampleIntent([string]$Property, $Value, [string]$Type = 'windows10GeneralConfiguration') {
+        return , @(Convert-IntentSettings -Settings @(@{ definitionId = "deviceConfiguration--${Type}_$Property"; value = $Value }))
+    }
+    function New-SampleCatalog([string]$Option) {
+        $defs = @{ rtm = @{
+            id = 'rtm'; displayName = 'Allow Realtime Monitoring'; categoryId = 'cat-av'
+            baseUri = './Device/Vendor/MSFT/Policy/Config'; offsetUri = '/Defender/AllowRealtimeMonitoring'
+            options = @(
+                @{ itemId = 'rtm_1'; displayName = 'Allowed'; optionValue = @{ value = 1 } }
+                @{ itemId = 'rtm_0'; displayName = 'Not allowed'; optionValue = @{ value = 0 } }
+                @{ itemId = 'rtm_2'; displayName = 'Not configured'; optionValue = @{ value = 2 } }
+            )
+        } }
+        $items = @(@{ settingInstance = @{ '@odata.type' = '#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance'; settingDefinitionId = 'rtm'; choiceSettingValue = @{ value = $Option; children = @() } } })
+        return , @(Convert-CatalogSettings -SettingItems $items -CategoryMap @{ 'cat-av' = 'Defender' } -Definitions $defs)
+    }
+    function Get-SampleResult([object[]]$Policies) {
+        $rows = [List[object]]::new(); $sources = [List[object]]::new(); $families = @{}
+        $ids = [HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        for ($i = 0; $i -lt $Policies.Count; $i++) {
+            $id = "p-$i"; [void]$ids.Add($id); $families[$id] = 'legacy'
+            foreach ($s in @($Policies[$i])) {
+                [void]$sources.Add($s)
+                [void]$rows.Add((New-SettingRow -Setting $s -Policy ([pscustomobject]@{ Id = $id; Name = $id; FamilyLabel = 'Sample' }) -PolicyName "Contoso $id" -Via 'All devices'))
+            }
+        }
+        $conflicts = @(Find-LensSettingConflicts -SettingRows $rows -SettingSources $sources -DefinitePolicyIds $ids -PolicyFamilyById $families)
+        return [pscustomobject]@{ Rows = $rows; Conflicts = $conflicts; Flags = (@($rows | ForEach-Object { [string]$_.Conflict } | Where-Object { $_ } | Sort-Object -Unique) -join ',') }
+    }
+
+    # A legacy intent that leaves a setting alone against a template that sets it: labelled, no conflict, no duplicate
+    $r = Get-SampleResult @((New-SampleTemplate $general @{ defenderRequireRealTimeMonitoring = $true }), (New-SampleIntent 'defenderRequireRealTimeMonitoring' $false))
+    Assert-Equal $r.Conflicts.Count 0 'False in a legacy intent means not configured'
+    Assert-Equal $r.Flags '' 'A not-configured value must not be flagged'
+    Assert-Equal $r.Rows[1].Value 'Not configured'
+    Assert-True ($null -eq $r.Rows[1].PSObject.Properties['NotConfigured']) 'The engine marker must stay out of the report contract'
+    foreach ($token in 'notConfigured', 'userDefined', 'deviceDefault') {
+        $r = Get-SampleResult @((New-SampleIntent 'defenderCloudBlockLevel' 'high'), (New-SampleIntent 'defenderCloudBlockLevel' $token))
+        Assert-Equal $r.Conflicts.Count 0 "$token means not configured"
+        Assert-Equal $r.Rows[1].Value 'Not configured'
+    }
+    $r = Get-SampleResult @((New-SampleIntent 'smartScreenEnableInShell' $false $endpoint), (New-SampleIntent 'smartScreenEnableInShell' $false $endpoint))
+    Assert-Equal $r.Flags '' 'Two policies that both leave a setting alone are not duplicates'
+    Assert-Equal (New-SampleTemplate $endpoint @{ smartScreenEnableInShell = $false }).Count 0 'Templates omit not-configured properties'
+
+    # Two explicit values, including false where the admin center offers Yes or No
+    foreach ($case in @(
+            @($general, 'defenderCloudBlockLevel', 'high', 'zeroTolerance'), @($general, 'edgeBlockPopups', $false, $true),
+            @($general, 'dataProtectionBlockDirectMemoryAccess', $false, $true), @('windowsUpdateForBusinessConfiguration', 'driversExcluded', $false, $true))) {
+        $r = Get-SampleResult @((New-SampleTemplate $case[0] @{ $case[1] = $case[2] }), (New-SampleTemplate $case[0] @{ $case[1] = $case[3] }))
+        Assert-Equal $r.Conflicts.Count 1 "$($case[1]) must still conflict"
+        Assert-Equal $r.Flags 'CONFLICT'
+    }
+
+    # A policy that leaves the setting alone does not join a real conflict
+    $r = Get-SampleResult @((New-SampleIntent 'defenderCloudBlockLevel' 'high'), (New-SampleIntent 'defenderCloudBlockLevel' 'zeroTolerance'), (New-SampleIntent 'defenderCloudBlockLevel' 'notConfigured'))
+    Assert-Equal $r.Conflicts.Count 1
+    Assert-Equal $r.Conflicts[0].Sources.Count 2
+
+    # Settings Catalog values are explicit, even an option that is named "Not configured"
+    foreach ($option in 'rtm_0', 'rtm_2') {
+        $r = Get-SampleResult @((New-SampleCatalog 'rtm_1'), (New-SampleCatalog $option))
+        Assert-Equal $r.Conflicts.Count 1 'Settings Catalog values must keep raising conflicts'
+    }
+    $r = Get-SampleResult @((New-SampleCatalog 'rtm_0'), (New-SampleTemplate $general @{ defenderRequireRealTimeMonitoring = $true }))
+    Assert-Equal $r.Conflicts.Count 1 'Off in the catalog against on in a template is a real conflict'
+    $r = Get-SampleResult @((New-SampleCatalog 'rtm_0'), (New-SampleIntent 'defenderRequireRealTimeMonitoring' $false))
+    Assert-Equal $r.Conflicts.Count 0
+
+    # Choices that Windows receives as one value: false counts once another one in the group is on
+    Assert-True (Test-LensNotConfiguredValue -TemplateType $endpoint -PropertyPath 'applicationGuardAllowPrintToXPS' -Value $false)
+    Assert-True (-not (Test-LensNotConfiguredValue -TemplateType $endpoint -PropertyPath 'applicationGuardAllowPrintToXPS' -Value $false -PathValues @{ applicationGuardAllowPrintToPDF = $true }))
+    $recovery = 'bitLockerFixedDrivePolicy.recoveryOptions'
+    Assert-True (-not (Test-LensNotConfiguredValue -TemplateType $endpoint -PropertyPath "$recovery.hideRecoveryOptions" -Value $false -PathValues @{ "$recovery.recoveryKeyUsage" = 'allowed' }))
+
+    # Intent objects compare only their configured parts
+    $allowed = New-SampleIntent 'firewallProfilePublic' @{ firewallEnabled = 'allowed'; stealthModeBlocked = $false } $endpoint
+    $r = Get-SampleResult @($allowed, (New-SampleIntent 'firewallProfilePublic' @{ firewallEnabled = 'notConfigured'; stealthModeBlocked = $false } $endpoint))
+    Assert-Equal $r.Conflicts.Count 0
+    Assert-Equal $r.Rows[1].Value 'Not configured'
+    $r = Get-SampleResult @($allowed, (New-SampleIntent 'firewallProfilePublic' @{ firewallEnabled = 'allowed'; inboundNotificationsBlocked = $false } $endpoint))
+    Assert-Equal $r.Flags 'Duplicate'
+    $r = Get-SampleResult @($allowed, (New-SampleIntent 'firewallProfilePublic' @{ firewallEnabled = 'blocked' } $endpoint))
+    Assert-Equal $r.Conflicts.Count 1
+
+    # Expedite policies: different releases are leftovers, the same release is still compared
+    $expedite = {
+        param([string]$Release, [int]$Days)
+        $pol = @{ id = "exp-$Release-$Days"; displayName = 'Contoso expedite'; expeditedUpdateSettings = @{ qualityUpdateRelease = $Release; daysUntilForcedReboot = $Days } }
+        $rows = @(Convert-LegacyProperties -Policy $pol -FallbackCategory 'Windows Update - Quality (expedite)')
+        Set-LensExpediteConflictKeys -Rows $rows -Policy $pol
+        return , $rows
+    }
+    $r = Get-SampleResult @((& $expedite '2026-11-10T00:00:00Z' 1), (& $expedite '2026-12-08T00:00:00Z' 2))
+    Assert-Equal $r.Conflicts.Count 0 'Expedite policies for different releases do not conflict'
+    Assert-Equal $r.Flags ''
+    $r = Get-SampleResult @((& $expedite '2026-11-10T00:00:00Z' 1), (& $expedite '2026-11-10T00:00:00Z' 2))
+    Assert-Equal $r.Conflicts.Count 1 'The same release with another restart deadline is a real conflict'
+
+    # Removable storage writes System/AllowStorageCard; older snapshots with the raw value are not drift
+    Assert-Equal (Resolve-LegacyCspBridge -BridgeKey "$general/storageBlockRemovableStorage" -Value $true).CspKey 'x:csp:./device/vendor/msft/policy/config/system/allowstoragecard'
+    Assert-True (Test-LensSameUnsetValue -Key 'intent:x' -A 'False' -B 'Not configured')
+    Assert-True (-not (Test-LensSameUnsetValue -Key 'intent:x' -A 'True' -B 'Not configured'))
+    Assert-True (-not (Test-LensSameUnsetValue -Key 'cat:x' -A 'False' -B 'Not configured'))
+}
+
 #endregion
 
 $passed = @($script:Results | Where-Object { $_.Passed }).Count
