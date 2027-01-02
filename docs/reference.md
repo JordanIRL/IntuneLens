@@ -163,7 +163,7 @@ Use distinct paths for the inputs, exports and audit log. PowerShell checks expl
 | `-ExportDiffJson` | Write the structured differences from a comparison, baseline check or group simulation. |
 | `-ExportLLM` | Write a redacted [Markdown review file for AI](#ai-export-options). Requires a `.md` extension and non-interactive parameters (cannot be combined with the interactive menu). Suppresses default CSV/JSON, while the default HTML report is still generated unless `-NoHtml` is also passed. |
 | `-LLMMode` | Select `Full` (default), `Troubleshooting`, `Security` or `Changes`. `Changes` requires at least two scopes and compares `D1` against each later scope (`D2..Dn`). |
-| `-LLMAnonymize` | Off by default (unlike the browser modal, which defaults on). Masks known tenant, device and user identifiers, emails and all GUIDs in Markdown only without altering other outputs. |
+| `-LLMAnonymize` | Off by default (unlike the browser modal, which defaults on). Masks identities, server and site names, Wi-Fi networks, certificate names and thumbprints, company branding and all GUIDs in Markdown only without altering other outputs. See [Masking](#masking-mask-identities-vs--llmanonymize). |
 | `-LLMMaxTokens` | Target an estimated number of tokens per part (`0`–`100,000,000`; defaults to `32,000`; `0` for one file). Splitting drops no data and keeps oversized records intact. |
 | `-NoHtml` | Suppress default HTML generation. |
 | `-Open` | Open the generated report in your default browser after a command-line query. |
@@ -253,11 +253,28 @@ All four modes—including **Full** with masking turned off—apply two layers o
    - **Policy and app metadata**: Real `PolicyId`, `AppId` and `GroupId` GUIDs (replaced by `P#`, `A#`, `G#`), descriptions (`Desc`), created/modified timestamps, `ChangedSinceSync`, Scope Tags, policy `Area`/`Family`/`Detail`, `ReportedDetail`, app `ConfigPolicies` and relationship notes.
    - **Setting and compliance details**: Setting descriptions (`Info`), documentation links (`InfoUrl`), raw setting `Key` (when `Setting` is present), conflict keys, exact unsupported-reason text (flattened to `unsupported`) and `DefaultCompliance` summary text.
 
-### Masking (`Mask identifiers` vs. `-LLMAnonymize`)
+### Masking (`Mask identities` vs. `-LLMAnonymize`)
 
-- **Opposite defaults**: Masking defaults **ON** in the browser (`Mask known tenant, device and user identifiers`) and **OFF** in PowerShell CLI (`-LLMAnonymize`). It affects Markdown output only and leaves the report and other exports untouched.
-- **What gets replaced**: Known tenant names/domains/accounts become `[tenant]`, known device names/serials/IDs become `D#` (and `DeviceName` is omitted from the scope line), known users and all email addresses become `U#`, and **every GUID** becomes `ID#`—including public Microsoft GUIDs inside setting values such as ASR or WDAC rule GUIDs.
-- **What stays readable**: Group display names in the `## Groups` legend, policy, app and assignment-filter names, setting values without registered tokens/emails/GUIDs, hostnames, IPs, URLs, local paths and other free text. Review the preview or file before sharing.
+- **Opposite defaults**: Masking defaults **ON** in the browser (`Mask identities, server names, Wi-Fi networks and certificates`) and **OFF** in PowerShell CLI (`-LLMAnonymize`). It affects Markdown output only and leaves the report and other exports untouched.
+- **What gets replaced**: Known tenant names/domains/accounts become `[tenant]`, known device names/serials/IDs become `D#` (and `DeviceName` is omitted from the scope line), known users and all email addresses become `U#`, and **every GUID** becomes `ID#`—including public Microsoft GUIDs inside setting values such as ASR or WDAC rule GUIDs. These values also get numbered placeholders, and one number always stands for the same value:
+
+  | Placeholder | Replaces |
+  | --- | --- |
+  | `NAME#` | People's names in group names, script and remediation publishers, and the Company Portal contact |
+  | `HOST#` | Server and site names in URLs, UNC paths and host lists. Public sites such as `learn.microsoft.com` stay readable, and so do wildcards, ports and paths |
+  | `NET#` | Wi-Fi network names and SSIDs |
+  | `CERT#`, `THUMB#` | Certificate subjects, issuers and file names, and thumbprints. Expiry dates, Intune variables such as `{{UserName}}` and Microsoft's own publisher names stay readable |
+  | `ORG#`, `PHONE#` | Company name and phone number in Windows Security and Company Portal branding |
+  | `TOKEN#` | JSON web tokens and the OneDrive tenant association key. These are `[withheld]` even with masking off |
+
+- **How names are found**: A person's name in a group is recognized by its shape: two or more capitalized words in a row that are not everyday IT or business words, a possessive such as `Alex's`, or `first.last`. A single first name, a name in capitals or initials can be missed, and a place name can be masked by mistake.
+- **What stays readable**: The rest of each group name in the `## Groups` legend, policy, app and assignment-filter names, public host names, IP addresses outside URLs and server lists, URL paths, local paths and other free text. Review the preview or file before sharing.
+
+### Defaults and missing values
+
+- **`not returned`**: Intune did not return the value. Intune accepts 1 to 120 days for the compliance check-in threshold, so a returned `0` counts as missing, and `SecureByDefault=false` beside it is marked `unconfirmed`.
+- **`template default, not necessarily set`**: The Windows 10 Endpoint Protection template has settings with no "not configured" state, such as LAN Manager level, NTLM session security, smart card removal and Xbox services. Graph returns their default whether or not anyone chose it.
+- **`No included group`**: The policy has exclusions only, so it is assigned to nobody.
 
 ### Splitting (`Split near` vs. `-LLMMaxTokens`)
 
@@ -303,7 +320,7 @@ Replace the sample paths with your saved files. Use `-FromJson` for either HTML 
 - **Saved reports.** Older reports can contain code despite an exclusion flag. [Re-export the original snapshot](#compare-saved-reports) with both switches and inspect the new file. Opening a file in the viewer leaves the original unchanged.
 - **Combined reports.** A combined file can identify multiple tenants and operators. The optional Schema v9 field `sourceReports` links source metadata to scopes and log entries by zero-based index. Older combined reports may only have shared metadata. The viewer builds portal links from the cloud environment of the selected scope.
 - **Scripts.** Offline script exclusion also applies to baseline, pipeline and structured diff results. Hashes describe the saved text, which may already be truncated or scrubbed. A Win32 rule list containing script text is omitted as a unit.
-- **Markdown.** Even unmasked, AI Markdown withholds script bodies and reported outputs/values, OMA-URI and secret values, secret `SettingStatus[].Detail` values and `current value:` text, unverified conflict values and the app `Info` block (install/uninstall commands, detection and requirement rules), and omits structural report sections such as Tenant Hygiene, Simulation, device group lists and raw warnings. Identity masking defaults **on** in the browser and **off** in PowerShell (`-LLMAnonymize`), affects Markdown only, replaces all GUIDs (including Microsoft rule/policy GUIDs) and leaves group display names and free text readable. See [AI export options](#ai-export-options) for the complete breakdown.
+- **Markdown.** Even unmasked, AI Markdown withholds script bodies and reported outputs/values, OMA-URI and secret values, secret `SettingStatus[].Detail` values and `current value:` text, unverified conflict values and the app `Info` block (install/uninstall commands, detection and requirement rules), and omits structural report sections such as Tenant Hygiene, Simulation, device group lists and raw warnings. Identity masking defaults **on** in the browser and **off** in PowerShell (`-LLMAnonymize`), affects Markdown only, replaces all GUIDs (including Microsoft rule/policy GUIDs) and leaves most group display names and free text readable. See [AI export options](#ai-export-options) for the complete breakdown.
 - **Files.** PowerShell restricts exports, caches, audit logs and temporary downloads to the current user on macOS and Linux, and the current user, SYSTEM and Administrators on Windows. Browser downloads follow browser and operating system defaults.
 
 ## Testing

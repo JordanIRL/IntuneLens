@@ -84,7 +84,7 @@ Use a saved HTML or JSON file. This command runs offline and enables identity ma
 
 </details>
 
-**Review before sharing.** The browser masks identities by default. In PowerShell, add `-LLMAnonymize` to enable masking. Group, policy and app names remain readable. Markdown omits script bodies and outputs, OMA-URI and secret values, app commands and rules. [See exactly what each mode includes and omits](docs/reference.md#ai-export-options).
+**Review before sharing.** The browser masks identities, server names, Wi-Fi networks and certificate details by default. In PowerShell, add `-LLMAnonymize` to enable masking. Other group, policy and app names remain readable. Markdown omits script bodies and outputs, OMA-URI and secret values, app commands and rules. [See exactly what each mode includes and omits](docs/reference.md#ai-export-options).
 
 ---
 
