@@ -1419,7 +1419,7 @@ td.fm-cell{display:table-cell;width:auto;max-width:200px;padding:4px 6px}
     <div id="aiSummaryCounts" class="ai-sum-counts"></div>
     <div id="aiSummaryMask" class="ai-sum-row"></div>
   </div>
-  <label class="ai-mask" for="aiMask"><input id="aiMask" type="checkbox" checked> Mask known tenant, device and user identifiers</label>
+  <label class="ai-mask" for="aiMask"><input id="aiMask" type="checkbox" checked> Mask identities, server names, Wi-Fi networks and certificates</label>
   <p id="aiNotice">Generated locally in your browser. Scripts, OMA-URI/secret values, and app commands are always withheld even when masking is off.</p>
   <details id="aiGuide" class="ai-guide">
     <summary>Compare modes &amp; always-omitted data</summary>
@@ -4451,7 +4451,7 @@ function renderOverview() {
       }
       odc.innerHTML = '<div class="' + cls + '" role="status"><span class="sec-banner-ico" aria-hidden="true"></span>' +
         '<div class="sec-banner-body"><div class="defcomp-head"><span class="sec-banner-title">' + esc(title) + '</span>' + pill + '</div>' +
-        (parts.length ? '<div class="defcomp-detail">' + esc(parts.join(" · ")) + '</div>' : '') +
+        (parts.length ? '<div class="defcomp-detail">' + esc(defaultComplianceText(parts.join(" · "))) + '</div>' : '') +
         '</div></div>';
     } else {
       odc.innerHTML = "";
@@ -5522,6 +5522,89 @@ function isSecretSettingName(name) {
   return /(?:Psk|PSK|Pwd|PWD|Pin|PIN)(?:[^a-z]|$)/.test(raw);
 }
 
+/* ---------- Values that only look configured. Keep aligned with the PowerShell functions of the same purpose. ------- */
+// Intune accepts 1 to 120 days (learn.microsoft.com/intune/device-security/compliance/overview); anything else is a missing value.
+const isCheckinThreshold = v => /^\d+$/.test(String(v ?? "")) && Number(v) >= 1 && Number(v) <= 120;
+const UNCONFIRMED_FALSE = "unconfirmed: Intune did not return the check-in threshold";
+function defaultComplianceText(text) {
+  let missing = false;
+  const out = String(text ?? "").replace(/(compliance status validity period: )(\d+) days?\b/gi, (m, label, n) => {
+    if (isCheckinThreshold(n)) return m;
+    missing = true;
+    return label + "not returned";
+  });
+  return missing ? out.replace(/\(secureByDefault = false\)/gi, "(secureByDefault = false, " + UNCONFIRMED_FALSE + ")") : out;
+}
+function defaultComplianceFacts(dc) {
+  const show = v => v == null || v === "" ? "not returned" : String(v);
+  const known = isCheckinThreshold(dc.CheckinThresholdDays);
+  return [
+    "SecureByDefault=" + show(dc.SecureByDefault) + (dc.SecureByDefault === false && !known ? " (" + UNCONFIRMED_FALSE + ")" : ""),
+    "CheckinThresholdDays=" + (known ? dc.CheckinThresholdDays : "not returned"),
+    "EnhancedJailbreakDetection=" + show(dc.EnhancedJailbreakDetection)
+  ].join(" · ");
+}
+// These endpoint protection template properties have no "notConfigured" member, so Graph returns the first member
+// when nobody set them (learn.microsoft.com/graph/api/resources/intune-deviceconfig-windows10endpointprotectionconfiguration).
+const TEMPLATE_ENUM_DEFAULTS = new Map([
+  ["lanmanagerauthenticationlevel", "lmandnltm"],
+  ["localsecurityoptionsminimumsessionsecurityforntlmsspbasedclients", "none"],
+  ["localsecurityoptionsminimumsessionsecurityforntlmsspbasedservers", "none"],
+  ["localsecurityoptionssmartcardremovalbehavior", "noaction"],
+  ["xboxservicesaccessorymanagementservicestartupmode", "manual"],
+  ["xboxservicesliveauthmanagerservicestartupmode", "manual"],
+  ["xboxserviceslivegamesaveservicestartupmode", "manual"],
+  ["xboxserviceslivenetworkingservicestartupmode", "manual"],
+  ["defenderscandirection", "monitorallfiles"],
+  ["defendersubmitsamplesconsenttype", "sendsafesamplesautomatically"]
+]);
+const TEMPLATE_DEFAULT_NOTE = " (template default, not necessarily set)";
+function isTemplateDefault(key, value) {
+  const m = /^legacy:windows10EndpointProtectionConfiguration\/(\w+)$/i.exec(String(key || ""));
+  return Boolean(m) && TEMPLATE_ENUM_DEFAULTS.get(lc(m[1])) === lc(value);
+}
+// Assignments that could not be read in full may still hold an include.
+function hasOnlyExclusions(p) {
+  if (/could not be (?:fully )?read/i.test(p.Via + " " + p.Assignment)) return false;
+  const det = (p.AssignmentDetail || []).filter(Boolean);
+  return det.length ? det.every(t => t.Mode === "Exclude") : p.Status === "ExcludeOnly";
+}
+
+/* ---------- Identity masking rules. Keep the lists and patterns aligned with New-LensMarkdown. ------- */
+// Words that are never part of a person's name in a group name or publisher. Real first names and surnames stay out.
+const AI_COMMON_WORDS = new Set(("all any and the for with new old non not only assigned unassigned include included includes exclude excluded excludes exclusion exclusions exempt exception exceptions " +
+  "test testing tester testers pilot pilots prod production dev development staging uat early adopters broad fast slow ring rings wave phase batch group groups team teams user users device devices member members " +
+  "owner owners guest guests admin admins administrator administrators staff employee employees contractor contractors student students teacher teachers faculty executive executives manager managers management " +
+  "director directors board leadership office offices head main branch branches remote home worker workers site sites campus school college university department dept division unit region country global international regional local national " +
+  "finance financial accounts accounting payroll human resources legal marketing sales support service services desk help helpdesk operations engineering engineers security compliance audit procurement facilities research design customer customers client clients vendor vendors partner partners supplier suppliers " +
+  "reception training warehouse factory store stores retail shop clinic hospital medical health care intune autopilot autopatch entra azure windows microsoft defender edge chrome google apple android iphone ipad macos laptop laptops desktop desktops tablet tablets phone phones mobile mobiles kiosk kiosks shared dedicated " +
+  "corporate corp personal company business enterprise standard default basic advanced premium custom internal external public private hybrid cloud server servers workstation workstations computer computers machine machines hardware software app apps application applications package packages deploy deployment deployments install installs installed uninstall " +
+  "required available optional update updates upgrade upgrades patch patching feature features quality driver drivers firmware policy policies profile profiles configuration configurations config settings setting baseline baselines restriction restrictions assignment assignments dynamic static filter filters scope tag tags license licenses licence licences licensed " +
+  "certificate certificates root wired wireless network networks vpn proxy wifi encryption encrypted password passwordless hello token secure sign signin login access conditional multi factor authentication identity compliant noncompliant managed unmanaged enrolled enrollment enrolment registered joined script scripts remediation remediations report reports reporting monitor monitoring " +
+  "backup recovery legacy modern migration migrated temp temporary permanent active inactive disabled enabled blocked block allow allowed deny denied deleted unknown system systems data database project projects program programme meeting room rooms conference print printer printers printing scanner display displays screen screens browser mail email exchange outlook word excel automate visual studio code visio onenote sharepoint viva copilot " +
+  "adobe acrobat reader creative cisco citrix zoom dell lenovo surface java oracle autodesk mozilla firefox slack webex vmware crowdstrike alto kong bi year month week today first second third one two three level tier high medium low critical priority normal special general common core full light " +
+  "united states kingdom ireland england scotland america africa asia europe australia zealand india germany france canada and or of in on to by corporation limited ltd inc plc llc gmbh it hr ict ops msp").split(" "));
+// Hosts under these names belong to one customer, so the host identifies the tenant.
+const AI_TENANT_HOST_SUFFIXES = ["sharepoint.com", "sharepoint.us", "onmicrosoft.com", "onmicrosoft.us", "onmschina.cn", "msappproxy.net", "azurewebsites.net", "core.windows.net",
+  "cloudapp.azure.com", "cloudapp.net", "vault.azure.net", "database.windows.net", "azurefd.net", "b2clogin.com", "dynamics.com", "powerappsportals.com", "zoom.us", "webex.com", "service-now.com",
+  "atlassian.net", "slack.com", "box.com", "okta.com", "salesforce.com", "force.com", "github.io", "amazonaws.com"];
+const AI_SHARED_HOST_LABELS = new Set(["www", "login", "app", "api", "cdn", "static", "download", "downloads", "support", "help", "status", "docs", "admin"]);
+const AI_HOST_TLDS = new Set(("com net org edu gov mil int biz info eu cloud online tech site store xyz example invalid test local lan corp internal intranet intra home private priv ad localdomain domain dom").split(" "));
+const AI_FILE_LIKE_TLDS = new Set("js cs vb py sh ps db so rs md gz ai pl cc ts tf".split(" "));
+// States, numbers, and placeholders carry no identity.
+const AI_PLAIN_VALUE = /^\s*(?:true|false|yes|no|on|off|none|null|auto|automatic|automatically|direct|system|basic|digest|ntlm|negotiate|enabled?|disabled?|allow(?:ed)?|block(?:ed)?|not (?:configured|returned|set)|-?[\d.,]+|\([^()]*\)|\[withheld\])\s*$/i;
+const AI_SSID_LABEL = /(?:^|[\/_.: ])(?:ssids?|network[ _]?name|ssid_str)$/i;
+const AI_ORG_LABEL = /windowsdefendersecuritycenter_companyname|defendersecuritycenterorganizationdisplayname|brandingprofile\/(?:displayname|companyname|onlinesupportsitename)|\b(?:company|organi[sz]ation)(?: display)? name$/i;
+const AI_PHONE_LABEL = /windowsdefendersecuritycenter_phone|defendersecuritycenterhelpphone|contactitphonenumber|\b(?:tele)?phone(?: number)?$/i;
+const AI_PERSON_LABEL = /^(?:remediation|script):.*\/?publisher$|contactitname$/i;
+const AI_CERT_NAME_LABEL = /(?:certfilename|certificationauthorityname)$/i;
+const AI_THUMB_LABEL = /thumb ?print|finger ?print|cert(?:ificate)? ?hash/i;
+const AI_TOKEN_LABEL = /tenant ?association ?key/i;
+const AI_HOST_LABEL = /site ?to ?zone|zone ?assignment|zonemap|trusted ?server|server ?(?:certificate ?)?names?$|auth(?:entication)? ?server|radius|certificationauthority$|proxy ?(?:server|bypass|manual ?address)|host ?names?$|server ?address/i;
+const AI_PLACEHOLDERS = [["U", "user"], ["NAME", "person"], ["ORG", "company"], ["HOST", "server or site"], ["NET", "Wi-Fi network"], ["CERT", "certificate name"],
+  ["THUMB", "thumbprint"], ["PHONE", "phone number"], ["TOKEN", "token"], ["ID", "GUID"]];
+const AI_BRANDING_LABEL = /windowsdefendersecuritycenter|defendersecuritycenter|brandingprofile|company portal branding/i;
+
 function buildAiExport(devices, mode, anonymous, maxTokens, view) {
   const security = /security|compliance|appprotection|app protection|defender|antivirus|firewall|bitlocker|encrypt|attack surface|\basr\b|credential|password|passcode|smart.?screen|wdac|app.?control|endpoint protection|secure boot|windows hello|laps\b|threat|malware|exploit|device guard|application guard|tamper protection|controlled folder|account protection|conditional access/i;
   const problem = /error|fail|conflict|non.?compliant|not.?compliant|unknown|not.?supported|unsupported|requirement.?not.?met|mismatch|not in device report|blocked/i;
@@ -5546,6 +5629,11 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
     "vmware.com", "dell.com", "hp.com", "lenovo.com", "intel.com", "nvidia.com", "digicert.com",
     "entrust.net", "verisign.com", "globalsign.com", "sectigo.com", "letsencrypt.org", "cloudflare.com",
     "amazonaws.com", "cloudfront.net", "akamai.net", "akamaiedge.net", "yahoo.com", "protonmail.com",
+    "microsoft365.com", "cloud.microsoft", "office.net", "live.net", "msauth.net", "msftauth.net", "trafficmanager.net",
+    "windowsazure.com", "microsoft.us", "office365.us", "azure.us", "gvt1.com", "youtube.com", "linkedin.com",
+    "facebook.com", "wikipedia.org", "openai.com", "chatgpt.com", "claude.ai", "anthropic.com", "dropbox.com",
+    "oracle.com", "java.com", "autodesk.com", "python.org", "nuget.org", "powershellgallery.com", "w3.org",
+    "xmlsoap.org", "openxmlformats.org", "microsoft.net", "system.net", "asp.net", "ado.net", "vb.net", "paint.net",
     "localhost", "local", "localdomain", "internal", "home.arpa", "invalid", "test"
   ]);
   const GENERIC_AI_TOKENS = new Set([
@@ -5588,32 +5676,159 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
       }
     }
   };
+  // Placeholders travel between two private-use characters, so a later rule never rewrites one.
+  const wrap = t => "\uE000" + t + "\uE001";
+  const swap = (v, re, fn) => v.split(/(\uE000[^\uE001]*\uE001)/).map((part, i) => i % 2 ? part : part.replace(re, fn)).join("");
+  const alias = (prefix, value) => { const k = lc(String(value).trim()); return wrap(names.get(k) || ref(prefix, k)); };
+  const ownWords = new Set(), seenHosts = new Set();
+  const wordsOf = v => String(v).split(/[^\p{L}\d]+/u).filter(Boolean);
+  const addOwnWords = v => { wordsOf(lc(v)).forEach(w => ownWords.add(w)); };
+  const isCommonWord = w => AI_COMMON_WORDS.has(lc(w)) || ownWords.has(lc(w)) || /^\d+$/.test(w);
+  // Masks a value here and, when it is distinctive enough, everywhere else in the export.
+  function remember(prefix, value) {
+    const text = String(value).trim(), masked = alias(prefix, text);
+    if (text.length >= 4 && (prefix === "PHONE" || !wordsOf(text).every(w => AI_COMMON_WORDS.has(lc(w)) || /^\d+$/.test(w)))) names.set(lc(text), masked.slice(1, -1));
+    return masked;
+  }
+  function isPublicHost(h) {
+    if (h === "localhost" || /^(?:127\.\d+\.\d+\.\d+|0\.0\.0\.0)$/.test(h)) return true;
+    if (!h.includes(".")) return false;
+    const suffix = AI_TENANT_HOST_SUFFIXES.find(x => h === x || h.endsWith("." + x));
+    if (suffix) return h === suffix || AI_SHARED_HOST_LABELS.has(h.slice(0, -suffix.length - 1));
+    return isPublicDomain(h);
+  }
+  function host(h) {
+    const d = lc(h);
+    if (d.length < 2 || isPublicHost(d)) return h;
+    seenHosts.add(d);
+    return alias("HOST", d);
+  }
+  const underCorpDomain = d => d.split(".").some((_, i, parts) => corpDomains.has(parts.slice(i).join(".")));
+  const urlHosts = v => swap(v, /((?:\*|https?|ftps?|wss?|ldaps?|smb|rdp|file|sftp|ssh|nfs|rtsp|tcp|udp|socks[45]?):\/\/)([^\s\/@"'<>|?#]+@)?(\[\*\.\]|\*\.?)?([\p{L}\d_](?:[\p{L}\d_.-]*[\p{L}\d])?)/giu,
+    (m, scheme, user, wild, h) => scheme + (user ? wrap("[credentials]") + "@" : "") + (wild || "") + host(h));
+  const uncHosts = v => swap(v, /(?<![\p{L}\d:%)}\\.~_-])(\\{2,4})([\p{L}\d](?:[\p{L}\d_.-]*[\p{L}\d])?)(?=\\|$|[\s;,"'])/gu, (m, slashes, h) => slashes + host(h));
+  // Names in free text only count as hosts when a setting value or the tenant's own domain already showed them.
+  const bareHosts = (v, isValue) => swap(v, /(?<![\p{L}\d@%\\_.-])(\[\*\.\]|\*\.|\.)?((?:[\p{L}\d_](?:[\p{L}\d_-]{0,61}[\p{L}\d])?\.)+([a-z]{2,63}))(?![\p{L}\d_@-]|\.[\p{L}\d])/giu, (m, wild, h, tld) => {
+    const d = lc(h), t = lc(tld);
+    const looksLikeHost = isValue && (AI_HOST_TLDS.has(t) || (t.length === 2 && !AI_FILE_LIKE_TLDS.has(t))) && !/^(?:com|org|net|io|edu|gov)\./.test(d);
+    return looksLikeHost || seenHosts.has(d) || underCorpDomain(d) ? (wild || "") + host(h) : m;
+  });
+  // Lists of servers and sites hold short names without a domain ("hrportal;fs01:8080").
+  const listedHosts = v => v.split(/(\uE000[^\uE001]*\uE001)/).map((part, i) => i % 2 ? part : part.split(/([;,\n|=]+)/).map((entry, j) => {
+    const m = j % 2 ? null : /^(\s*(?:name\s*:\s*)?(?:\[\*\.\]|\*\.|\.)?)([\p{L}\d_](?:[\p{L}\d_.-]*[\p{L}\d_])?)((?::\d{1,5})?(?:\s*:?\s*\d)?\s*)$/iu.exec(entry);
+    return !m || AI_PLAIN_VALUE.test(m[2]) || AI_COMMON_WORDS.has(lc(m[2])) ? entry : m[1] + host(m[2]) + m[3];
+  }).join("")).join("");
+  const RDN_KEY = "(?:CN|OU|O|DC|L|ST|S|C|E|T|G|SN|STREET|SERIALNUMBER|EMAILADDRESS|OID\\.[\\d.]+)";
+  const RDN_VALUE = "\\s*=\\s*(?:\"[^\"]*\"|[^,;\"|·↵\\r\\n]+)";
+  const RDN_NEXT = "(?:\\s*,\\s*" + RDN_KEY + RDN_VALUE + ")";
+  const DN_RE = new RegExp("(?<![\\p{L}\\d=_-])(?:(?:[Cc][Nn]|[Oo][Uu]|[Dd][Cc])" + RDN_VALUE + RDN_NEXT + "*|" + RDN_KEY + RDN_VALUE + RDN_NEXT + "+)", "gu");
+  const RDN_RE = new RegExp("(" + RDN_KEY + "\\s*=\\s*)(\"[^\"]*\"|[^,]+)", "giu");
+  const isMicrosoftName = dn => /\bO\s*=\s*"?Microsoft Corp/i.test(dn);
+  // "CN=Example CA" and "Example CA" are one certificate.
+  const certificate = dn => alias("CERT", dn.replace(/^\s*CN\s*=\s*([^,]+)$/i, "$1"));
+  function certificateNames(v) {
+    if (/\bThumbprint:/i.test(v)) v = swap(v, /\b(Subject|Issuer)(:\s*)([^\s·][^·\n]*?)(?=\s*(?:·|\n|$))/gi, (m, field, sep, dn) => isMicrosoftName(dn) ? m : field + sep + certificate(dn));
+    v = swap(v, DN_RE, m => {
+      const dn = m.trimEnd();
+      if (isMicrosoftName(dn) || !/(?:^|[,\s])(?:CN|OU|O|DC)\s*=/i.test(dn)) return m;
+      // Subject templates keep their Intune variables, such as CN={{UserName}}.
+      const masked = dn.includes("{{") ? dn.replace(RDN_RE, (x, k, val) => val.includes("{{") ? x : k + certificate(val)) : certificate(dn);
+      return masked + m.slice(dn.length);
+    });
+    v = swap(v, /("(?:CN|OU|O)"\s*:\s*")([^"]+)(?=")/g, (m, k, val) => k + certificate(val));
+    return swap(v, /(?<![0-9a-f-])(?:[0-9a-f]{40}|(?:[0-9a-f]{2}[ :]){19}[0-9a-f]{2})(?![0-9a-f-])/gi, m => alias("THUMB", m.replace(/[ :]/g, "")));
+  }
+  const tokens = v => swap(v, /(?<![\w-])eyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?/g, m => anonymous ? alias("TOKEN", m) : "[withheld]");
+  const NAME_WORD = "(?:Mc|Mac|Fitz|De|Di|Le|La|Van|[OD]['’])?\\p{Lu}['’]?\\p{Ll}+";
+  const NAME_RUN_RE = new RegExp("(?<!\\p{L})" + NAME_WORD + "(?:(?:, |[ _.-])(?:(?:van|von|de|der|den|di|da|del|la|le|bin|al|ter)[ _.-])*" + NAME_WORD + ")+(?!\\p{L})", "gu");
+  const OWNED_BY_RE = new RegExp("(?<!\\p{L})(" + NAME_WORD + ")['’]s(?!\\p{L})", "gu");
+  // Two or more capitalized words in a row that are not everyday IT or business words, a possessive, or first.last.
+  function peopleIn(value) {
+    const text = String(value || ""), found = [];
+    for (const run of text.match(NAME_RUN_RE) || []) {
+      const bits = run.split(/(, |[ _.-])/);
+      let phrase = "", count = 0;
+      const flush = () => { if (count > 1) found.push(phrase); phrase = ""; count = 0; };
+      for (let i = 0; i < bits.length; i += 2) {
+        if (isCommonWord(bits[i])) { flush(); continue; }
+        phrase += (phrase ? bits[i - 1] : "") + bits[i];
+        if (/^\p{Lu}/u.test(bits[i])) count++;
+      }
+      flush();
+    }
+    for (const m of text.matchAll(OWNED_BY_RE)) if (!isCommonWord(m[1])) found.push(m[1]);
+    for (const m of text.matchAll(/(?<![\p{L}\d._@\\\/-])(\p{Ll}{2,})\.(\p{Ll}{2,})(?![\p{L}\d._@-])/gu)) if (!isCommonWord(m[1]) && !isCommonWord(m[2])) found.push(m[0]);
+    return found;
+  }
+  function nameForms(plain, known) {
+    const words = plain.split(" "), last = words[words.length - 1], rest = words.slice(0, -1).join(" ");
+    const forms = words.length < 2 ? [plain] : [plain, words.join("."), words.join("_"), words.join("-"), last + ", " + rest, last + " " + rest];
+    if (words.length > 1 && plain.length >= 7) forms.push(words.join(""));
+    for (const f of forms) if (!names.has(f)) names.set(f, known);
+  }
+  const productNames = anonymous ? devices.flatMap(d => (d.Apps || []).map(a => lc(a.Name))).join("\n") : "";
+  function person(phrase) {
+    const key = lc(phrase);
+    if (productNames.includes(key)) return;
+    const words = key.split(/, |[ _.-]/).filter(Boolean);
+    const plain = (key.includes(", ") ? [...words.slice(1), words[0]] : words).join(" ");
+    nameForms(plain, names.get(plain) || ref("NAME", plain));
+  }
+  function maskValue(s, value) {
+    let v = String(value ?? "");
+    if (AI_PLAIN_VALUE.test(v)) return v;
+    const key = String(s.Key || ""), label = String(s.Setting || "").replace(/[\s:]*(?:\((?:device|user)\)[\s:]*)?$/i, "");
+    const about = re => re.test(key) || re.test(label);
+    if (about(AI_TOKEN_LABEL)) return anonymous ? alias("TOKEN", v) : "[withheld]";
+    if (!anonymous) return v;
+    if (about(AI_SSID_LABEL)) return v.split(/(\s*[;\n]\s*)/).map((x, i) => i % 2 || !x.trim() || AI_PLAIN_VALUE.test(x) ? x : remember("NET", x)).join("");
+    if (about(AI_ORG_LABEL)) { const masked = remember("ORG", v); addOwnWords(v); return masked; }
+    if (about(AI_PHONE_LABEL) && /\d[\d\s()+.\/-]{3,}/.test(v)) return remember("PHONE", v);
+    if (about(AI_PERSON_LABEL) || (/^publisher$/i.test(label) && /remediation|script/i.test(s.Category))) {
+      if (wordsOf(v).every(isCommonWord)) return v;
+      peopleIn(v).forEach(person);
+      return remember("NAME", v);
+    }
+    if (about(AI_CERT_NAME_LABEL)) return v.replace(/^([\s\S]*?)(\.(?:cer|crt|pem|der|p7b))?$/i, (m, stem, ext) => certificate(stem) + (ext || ""));
+    if (AI_BRANDING_LABEL.test(key + " " + label + " " + (s.Category || ""))) v = swap(v, /(?<![\p{L}\d.:\/-])(?:\+|\(?0)\d[\d\s().\/-]{5,}\d(?![\p{L}\d])/gu, m => remember("PHONE", m));
+    v = swap(v, /(?<![\p{L}\d])\+\d[\d\s().-]{6,}\d(?![\p{L}\d:])/gu, m => remember("PHONE", m));
+    v = swap(v, /(\bSSIDs?\s*[:=]\s*)([^;·\n]+)/gi, (m, field, name) => AI_PLAIN_VALUE.test(name) ? m : field + remember("NET", name));
+    v = certificateNames(tokens(v));
+    if (about(AI_THUMB_LABEL)) v = swap(v, /(?<![0-9a-f])[0-9a-f]{32,128}(?![0-9a-f])/gi, m => alias("THUMB", m));
+    v = bareHosts(uncHosts(urlHosts(v)), true);
+    v = swap(v, /("(?:url|pattern|host)"\s*:\s*")([\p{L}\d_-]+)(?=\/|"|:\d)/giu, (m, k, h) => k + host(h));
+    return about(AI_HOST_LABEL) ? listedHosts(v) : v;
+  }
   const registerEmail = emailRaw => {
     if (!anonymous || !emailRaw) return;
     const em = String(emailRaw).trim();
     const m = /^([a-z0-9._%+-]+)@([a-z0-9.-]+\.[a-z]{2,})$/i.exec(em);
     if (!m) return;
-    const alias = ref("U", em);
-    identity(em, alias);
+    const known = ref("U", em);
+    identity(em, known);
+    identity(em.replace(/[@.]/g, "_"), known);
     const dom = lc(m[2]);
     registerTenantDomain(dom);
     // Derive human display name from first.last or first_last local parts for non-public domains.
     if (!isPublicDomain(dom)) {
       const parts = m[1].split(/[._-]+/).filter(Boolean);
       if (parts.length === 2 && parts.every(p => /^[a-z]{2,}$/i.test(p) && !GENERIC_AI_TOKENS.has(lc(p)))) {
-        identity(parts[0] + " " + parts[1], alias);
+        nameForms(lc(parts[0] + " " + parts[1]), known);
       }
     }
   };
+  const sourceKey = (id,k) => (id + "|" + k).toLowerCase();
+  const hidden = s => /^oma:|^(?:script:(?:.*:)?(?:detection|remediation)?scriptContent|remediation:(?:.*:)?(?:detection|remediation)?scriptContent|compliance:(?:.*:)?scriptBody)$/i.test(s.Key)
+    || /^Custom OMA-URI:/i.test(s.Setting) || /^script body$/i.test(s.Category) || /OMA-URI/i.test(s.FamilyLabel) || s.IsSecret || secrets.has(sourceKey(s.PolicyId,s.Key));
   for (const v of [DATA.tenant, DATA.tenantName, DATA.tenantDomain, DATA.account]) identity(v, "[tenant]");
   registerTenantDomain(DATA.tenantDomain);
   registerEmail(DATA.account);
   devices.forEach((d, i) => {
     const g = d.Device || {};
     for (const v of [g.DeviceName, String(g.DeviceName || "").replace(/ \(.*$/, ""), g.SerialNumber, g.EntraDeviceId, g.IntuneDeviceId]) identity(v, "D" + (i + 1));
-    for (const u of [g.PrimaryUser, g.EvaluatedUser]) if (u) registerEmail(u);
+    for (const u of [g.PrimaryUser, g.EvaluatedUser]) if (u) { identity(u, ref("U", String(u).trim())); registerEmail(u); }
     for (const udn of [g.UserDisplayName, g.PrimaryUserDisplayName, g.EvaluatedUserDisplayName]) {
-      if (udn) identity(udn, ref("U", g.PrimaryUser || udn));
+      if (anonymous && udn) nameForms(lc(String(udn).trim()), ref("U", g.PrimaryUser || udn));
     }
     const report = reportFor(d);
     for (const v of [report.tenant, report.tenantName, report.tenantDomain, report.account]) identity(v, "[tenant]");
@@ -5641,19 +5856,36 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
       }
     }
   });
-  for (const dom of corpDomains) identity(dom, "[domain]");
+  if (anonymous) {
+    for (const [name, known] of names) if (known === "[tenant]") addOwnWords(name.split("@").pop());
+    tenantPrefixes.forEach(p => ownWords.add(p));
+    // A first pass finds the names, networks and hosts, so they are masked in policy and group names too.
+    for (const d of devices) {
+      const src = d._source || d;
+      for (const part of ["Settings", "Shadow"]) for (const s of (src[part] || [])) if (!hidden(s)) maskValue(s, s.Value);
+    }
+    for (const d of devices) {
+      const src = d._source || d;
+      const targets = [...(src.Policies || []).map(p => p.AssignmentDetail), ...(src.Apps || []).flatMap(a => (a.Intents || []).map(i => i.Targets))].flatMap(x => x || []);
+      const text = new Set([...targets.filter(Boolean).map(t => t.Target), ...(src.Policies || []).flatMap(p => [p.Assignment, p.Via])]);
+      for (const t of text) peopleIn(t).forEach(person);
+    }
+  }
   const tenantHostRe = (anonymous && tenantPrefixes.size)
     ? new RegExp("\\b(?:[a-z0-9-]+\\.)?(?:[a-z0-9-]+-)?(?:" + Array.from(tenantPrefixes).sort((a, b) => b.length - a.length).map(rxEsc).join("|") + ")(?:-[a-z0-9-]+)?\\.(?:sharepoint\\.com|msappproxy\\.net|mail\\.onmicrosoft\\.com|onmicrosoft\\.(?:com|us))\\b", "gi")
     : null;
   const pattern = names.size ? new RegExp("(?<![\\p{L}\\d])(?:" + Array.from(names.keys()).sort((a, b) => b.length - a.length)
     .map(x => x.replace(/[.*+?^$}{()|[\]\\]/g, "\\$&")).join("|") + ")(?![\\p{L}\\d])", "giu") : null;
   function clean(value) {
-    let v = String(value ?? "");
+    let v = tokens(String(value ?? ""));
     if (anonymous) {
-      v = v.replace(/[\w.%+-]+@[\w.-]+\.[\w-]+/g, m => ref("U", m));
-      if (tenantHostRe) v = v.replace(tenantHostRe, "[tenant]");
-      if (pattern) v = v.replace(pattern, m => names.get(m.toLowerCase()) || "[masked]");
-      v = v.replace(/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, m => ref("ID", m));
+      v = certificateNames(v);
+      v = swap(v, /[\w.%+-]+@[\w.-]+\.[\w-]+/g, m => wrap(ref("U", m)));
+      v = bareHosts(uncHosts(urlHosts(v)), false);
+      if (tenantHostRe) v = swap(v, tenantHostRe, () => wrap("[tenant]"));
+      if (pattern) v = swap(v, pattern, m => wrap(names.get(m.toLowerCase()) || "[masked]"));
+      v = swap(v, /\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, m => wrap(ref("ID", m)));
+      v = v.replace(/[\uE000\uE001]/g, "");
     }
     return v.replace(/[\r\n]+/g, " ↵ ").replace(/[\x00-\x08\x0B-\x1F]/g, "").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|");
   }
@@ -5669,9 +5901,6 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
     }
     return [t.Mode, label, facts(t,"Intent FilterMode Filter Options Hit HitNote")].filter(Boolean).join(" ");
   }
-  const sourceKey = (id,k) => (id + "|" + k).toLowerCase();
-  const hidden = s => /^oma:|^(?:script:(?:.*:)?(?:detection|remediation)?scriptContent|remediation:(?:.*:)?(?:detection|remediation)?scriptContent|compliance:(?:.*:)?scriptBody)$/i.test(s.Key)
-    || /^Custom OMA-URI:/i.test(s.Setting) || /^script body$/i.test(s.Category) || /OMA-URI/i.test(s.FamilyLabel) || s.IsSecret || secrets.has(sourceKey(s.PolicyId,s.Key));
   const polKey = p => normId(p.PolicyId ?? p.PolicyName ?? p.Name ?? p.Policy);
   const appKey = a => normId(a.AppId ?? a.Id ?? a.Name);
   const stats = {
@@ -5684,6 +5913,12 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
     changes: { added: 0, removed: 0, changed: 0, unchanged: 0 }
   };
   const changesWithheldKeys = new Set();
+  function settingText(d, s) {
+    const known = isCheckinThreshold((d._source || d).DefaultCompliance?.CheckinThresholdDays);
+    if (/^builtin:default-compliance:checkinThresholdDays$/i.test(s.Key) && !isCheckinThreshold(s.Value)) return "not returned";
+    if (/^builtin:default-compliance:secureByDefault$/i.test(s.Key) && !known && /false/i.test(s.Value)) return s.Value + " (" + UNCONFIRMED_FALSE + ")";
+    return maskValue(s, s.Value) + (isTemplateDefault(s.Key, s.Value) ? TEMPLATE_DEFAULT_NOTE : "");
+  }
   function project(d) {
     const src = d._source || d;
     if (mode !== "Changes") {
@@ -5697,7 +5932,7 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
       stats.total.defaultCompliance += src.DefaultCompliance ? 1 : 0;
       stats.total.ca += (src.ConditionalAccess || []).length;
     }
-    const rows = new Map(), rowMeta = new Map(), policies = new Map(), selected = new Set(), conflicts = new Set(), visible = new Map(), secretSettingNames = new Set(), output = new Map();
+    const rows = new Map(), rowMeta = new Map(), policies = new Map(), selected = new Set(), conflicts = new Set(), visible = new Map(), templateDefaults = new Set(), secretSettingNames = new Set(), output = new Map();
     for (const p of d.Policies) {
       const k = polKey(p);
       policies.set(k,p);
@@ -5722,6 +5957,7 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
           const key = sourceKey(s.PolicyId,ck);
           if (!visible.has(key)) visible.set(key,new Set());
           visible.get(key).add(String(s.Value ?? ""));
+          if (isTemplateDefault(s.Key,s.Value)) templateDefaults.add(key);
         }
       }
       for (const s of d[part]) {
@@ -5740,7 +5976,7 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
           meta.withheld++;
           meta.withheldKeys.push("s|" + k + "|" + part + "|" + lc(s.Key || s.Setting || ""));
         }
-        rows.get(k).push("- " + label + " = " + (isHidden ? "[withheld]" : (s.Value ?? "")) + (note ? " · " + note : ""));
+        rows.get(k).push("- " + label + " = " + (isHidden ? "[withheld]" : settingText(d,s)) + (note ? " · " + note : ""));
       }
     }
     for (const [k,p] of policies) {
@@ -5758,7 +5994,8 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
         }
       }
       const id = ref("P",k);
-      const lines = [id + " " + (p.Name || ""), facts(p,"FamilyLabel Platform Status Reported Via Priority Applicability CoManagementWorkload")];
+      const lines = [id + " " + (p.Name || ""), defaultComplianceText(facts(p,"FamilyLabel Platform Status Reported Via Priority Applicability CoManagementWorkload"))];
+      if (hasOnlyExclusions(p)) lines.push("- No included group: this policy has exclusions only, so it is assigned to nobody");
       for (const t of p.AssignmentDetail || []) lines.push("- " + target(t));
       if (!p.AssignmentDetail?.length && p.Assignment) lines.push("- " + p.Assignment);
       for (const t of p.TargetApps || []) lines.push("- Target app " + (t.Name || t.AppId));
@@ -5780,7 +6017,7 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
           if (mode !== "Changes") stats.withheld++;
           else changesWithheldKeys.add("st|" + k + "|" + lc(s.Setting || ""));
         }
-        lines.push("- Reported " + s.Setting + " = " + s.Status + (det ? " " + det : ""));
+        lines.push("- Reported " + s.Setting + " = " + s.Status + (det ? " " + maskValue(s, det) : ""));
       }
       output.set(id, lines.concat(rows.get(k) || []).filter(Boolean));
     }
@@ -5795,7 +6032,7 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
         // Do not reintroduce a removed setting through an orphaned conflict source.
         const verified = (c.Kind === "app" && key.startsWith("app:")) || visible.get(ck)?.has(String(s.Value ?? ""));
         const valWithheld = !(verified && !hidden(c) && !secrets.has(ck));
-        const val = valWithheld ? "[withheld]" : (s.Value ?? "");
+        const val = valWithheld ? "[withheld]" : maskValue(c, s.Value) + (templateDefaults.has(ck) || isTemplateDefault(c.Key, s.Value) ? TEMPLATE_DEFAULT_NOTE : "");
         if (valWithheld) {
           if (mode !== "Changes") stats.withheld++;
           else changesWithheldKeys.add("c|" + lc(c.Key || c.Setting || "") + "|" + key);
@@ -5830,7 +6067,7 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
     if (mode !== "Changes") stats.included.apps += wanted.size;
     if (d.DefaultCompliance && mode !== "Troubleshooting") {
       if (mode !== "Changes") stats.included.defaultCompliance++;
-      output.set("defaults",["Default compliance", facts(d.DefaultCompliance,"SecureByDefault CheckinThresholdDays EnhancedJailbreakDetection")]);
+      output.set("defaults",["Default compliance", defaultComplianceFacts(d.DefaultCompliance)]);
     }
     for (const ca of d.ConditionalAccess || []) {
       if (mode === "Troubleshooting" && !problem.test(ca.Outcome) && !/block|not satisf/i.test(ca.Outcome)) continue;
@@ -5883,6 +6120,7 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
   });
   if (mode === "Changes") stats.withheld = changesWithheldKeys.size;
   stats.distinctRecords = blocks.size;
+  const used = AI_PLACEHOLDERS.filter(([prefix]) => ids.has(prefix));
   const header = [
     "# Intune Lens — " + mode + (view ? " · filtered " + view : ""),
     devices.length + (devices.length === 1 ? " scope · " : " scopes · ") + blocks.size + (blocks.size === 1 ? " distinct record" : " distinct records"),
@@ -5891,6 +6129,7 @@ function buildAiExport(devices, mode, anonymous, maxTokens, view) {
     devices.some(d => reportFor(d).warnings.length > 0) && "Review the original report log for possible collection gaps.",
     devices.some(d => reportFor(d).fastMode) && "Fast mode skipped device reporting for at least one scope.",
     anonymous && "Known identities masked. Review free text before sharing.",
+    anonymous && used.length && "Placeholders: " + used.map(([prefix, text]) => prefix + "# " + text).join(", ") + ". One number always stands for the same value.",
     mode === "Security" && "Selection by workload and security keywords.",
     mode === "Changes" && "D1 is the baseline. Only differences in included fields are shown. Withheld values are not compared."
   ].filter(Boolean).join("\n") + "\n\n" + scopes.join("\n") + "\n";
@@ -5979,7 +6218,7 @@ function aiSummaryModel(opts) {
   const maskInfo = masked
     ? {
         title: "Masking ON:",
-        body: "Masks known tenant, device, and user names, emails, corporate domains, and all GUIDs (including Microsoft rule/policy GUIDs in values). Group, policy, and app names remain readable."
+        body: "Replaces tenant, device and user names, people's names in group names and script publishers, emails, phone numbers, server and site names, Wi-Fi networks, certificate names and thumbprints, company branding and all GUIDs with numbered placeholders. Other group, policy, and app names remain readable."
       }
     : {
         title: "Masking OFF:",

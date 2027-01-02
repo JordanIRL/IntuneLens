@@ -1734,6 +1734,51 @@ await test('Hygiene DuplicatePolicyNames monotonic count, dual Policies/Apps dri
   assert.ok(out.unmaskedMd.includes('northwind.example') && out.unmaskedMd.includes('Samira Patel'), 'Unmasked export retains original values');
 });
 
+await test('AI Export on shared Contoso data: identity masking, template defaults, missing values & exclusion-only policies match PowerShell', () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'contoso-ai-export.json'), 'utf8'));
+  const sb = createViewerSandbox({ ...fx.snapshot, devices: [fx.snapshot.devices[0], { ...fx.snapshot.devices[0], Settings: [] }] });
+  const out = sb.eval(`({
+    full: buildAiMarkdown([DATA.devices[0]], "Full", true, 0, "").join("\\n"),
+    security: buildAiMarkdown([DATA.devices[0]], "Security", true, 0, "").join("\\n"),
+    triage: buildAiMarkdown([DATA.devices[0]], "Troubleshooting", true, 0, "").join("\\n"),
+    changes: buildAiMarkdown([DATA.devices[0], DATA.devices[1]], "Changes", true, 0, "").join("\\n"),
+    unmasked: buildAiMarkdown([DATA.devices[0]], "Full", false, 0, "").join("\\n")
+  })`);
+  const lines = out.full.split('\n');
+  for (const line of fx.expected) assert.ok(lines.includes(line), 'Full export must contain: ' + line);
+  for (const mode of ['full', 'security', 'triage', 'changes']) {
+    for (const s of fx.hidden) assert.ok(!out[mode].toLowerCase().includes(s.toLowerCase()), mode + ' export must not contain: ' + s);
+    assert.ok(!/[\uE000\uE001]/.test(out[mode]), mode + ' export must not contain marker characters');
+  }
+  assert.equal(lines.filter(l => l.startsWith('- No included group')).length, 1, 'A policy whose assignments were only partly read must not be called exclusion-only');
+  assert.ok(!out.unmasked.includes('eyJ') && out.unmasked.includes('Megan Bowen') && out.unmasked.includes('hrportal'), 'Without masking only tokens stay withheld');
+  assert.ok(out.unmasked.includes('lmAndNltm (template default'), 'Template defaults are marked with and without masking');
+
+  // Returned values stay as they are.
+  const dc = sb.eval(`[
+    defaultComplianceFacts({ SecureByDefault: true, CheckinThresholdDays: 30, EnhancedJailbreakDetection: false }),
+    defaultComplianceFacts({ SecureByDefault: false, CheckinThresholdDays: 120, EnhancedJailbreakDetection: false }),
+    defaultComplianceFacts({ SecureByDefault: null, CheckinThresholdDays: 121 }),
+    defaultComplianceText("x (secureByDefault = false) · compliance status validity period: 1 day")
+  ]`);
+  assert.deepEqual(Array.from(dc), [
+    'SecureByDefault=true · CheckinThresholdDays=30 · EnhancedJailbreakDetection=false',
+    'SecureByDefault=false · CheckinThresholdDays=120 · EnhancedJailbreakDetection=false',
+    'SecureByDefault=not returned · CheckinThresholdDays=not returned · EnhancedJailbreakDetection=not returned',
+    'x (secureByDefault = false) · compliance status validity period: 1 day'
+  ]);
+
+  // The word and host lists exist in both files and must stay identical.
+  const ps = fs.readFileSync(path.join(REPO_ROOT, 'IntuneLens.ps1'), 'utf8').replace(/\r\n/g, '\n');
+  for (const [js, name] of [['AI_COMMON_WORDS', 'AiCommonWords'], ['AI_TENANT_HOST_SUFFIXES', 'AiTenantHostSuffixes'], ['AI_SHARED_HOST_LABELS', 'AiSharedHostLabels'],
+    ['AI_HOST_TLDS', 'AiHostTlds'], ['AI_FILE_LIKE_TLDS', 'AiFileLikeTlds'], ['PUBLIC_AI_DOMAINS', 'AiPublicDomains'], ['GENERIC_AI_TOKENS', 'AiGenericTokens']]) {
+    const src = new RegExp('const ' + js + ' = (new Set\\([\\s\\S]*?\\)|\\[[\\s\\S]*?\\]);\\r?\\n').exec(HTML_SOURCE);
+    const psList = new RegExp("\\$script:" + name + " = New-LensWordSet @'\\n([\\s\\S]*?)\\n'@").exec(ps);
+    assert.ok(src && psList, 'List not found: ' + js);
+    assert.deepEqual([...new Set(vm.runInNewContext('[...' + src[1] + ']'))].sort(), psList[1].split(/\s+/).sort(), js + ' and $script:' + name + ' must match');
+  }
+});
+
 await test('Mixed-scope Compare, 3-source additive conflicts, enum humanizer, diagnostics partial capture & chunked grouped settings', () => {
   const devScope = makeBaseDevice({
     Device: { Scope: 'device', DeviceName: 'WIN-DEV01' },

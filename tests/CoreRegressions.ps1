@@ -1621,6 +1621,18 @@ Test-Case 'Not-configured template and intent values never conflict; explicit va
     Assert-True (-not (Test-LensSameUnsetValue -Key 'cat:x' -A 'False' -B 'Not configured'))
 }
 
+Test-Case 'Default compliance: a check-in threshold outside 1 to 120 days is a missing value, never "0 days"' {
+    $convert = { param($Settings) Convert-TenantDefaultCompliance -Corpus ([pscustomobject]@{ tenantSettings = [pscustomobject]$Settings }) }
+    $missing = & $convert @{ secureByDefault = $false; deviceComplianceCheckinThresholdDays = 0 }
+    Assert-True ($null -eq $missing.CheckinThresholdDays)
+    Assert-Match $missing.Summary 'validity period: not returned'
+    Assert-NotMatch $missing.Summary '0 days'
+    $set = & $convert @{ secureByDefault = $true; deviceComplianceCheckinThresholdDays = 120; enableEnhancedJailBreakDetection = $false }
+    Assert-Equal $set.CheckinThresholdDays 120
+    Assert-Match $set.Summary 'validity period: 120 days'
+    Assert-Equal (Get-LensDefaultComplianceFacts ([pscustomobject]$set)) 'SecureByDefault=True · CheckinThresholdDays=120 · EnhancedJailbreakDetection=False'
+}
+
 #endregion
 
 $passed = @($script:Results | Where-Object { $_.Passed }).Count

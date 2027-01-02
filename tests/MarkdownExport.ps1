@@ -81,6 +81,23 @@ try {
         Read-Review ([IO.Path]::GetFileNameWithoutExtension($file.path))
     }
     if ([regex]::Matches(($all -join ' '),'Healthy app').Count -ne 1) { throw 'Lost or duplicated shared app across parts' }
+    # Shared Contoso data: identities are masked, and defaults or missing values never read as configured.
+    # HtmlViewer.Tests.mjs checks the browser export against the same file.
+    $fixture = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'fixtures' 'contoso-ai-export.json') -Encoding utf8 | ConvertFrom-Json
+    $contoso = Join-Path $work 'contoso.json'
+    $fixture.snapshot | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $contoso
+    & $lens -FromJson $contoso -NoHtml -ExportLLM "$work/contoso-full.md" -LLMAnonymize -LLMMaxTokens 0
+    & $lens -FromJson $contoso -NoHtml -ExportLLM "$work/contoso-security.md" -LLMAnonymize -LLMMode Security -LLMMaxTokens 0
+    & $lens -FromJson $contoso -NoHtml -ExportLLM "$work/contoso-raw.md" -LLMMaxTokens 0
+    $masked = Read-Review contoso-full
+    $lines = @($masked -split '\r?\n' -creplace '^SecureByDefault=False', 'SecureByDefault=false')
+    foreach ($line in $fixture.expected) { if ($lines -cnotcontains $line) { throw "Contoso export missing: $line" } }
+    foreach ($text in $masked, (Read-Review contoso-security)) {
+        foreach ($s in $fixture.hidden) { if ($text.Contains($s, [StringComparison]::OrdinalIgnoreCase)) { throw "Contoso export must not contain: $s" } }
+    }
+    if (@($lines | Where-Object { $_.StartsWith('- No included group') }).Count -ne 1) { throw 'A policy whose assignments were only partly read must not be called exclusion-only' }
+    $raw = Read-Review contoso-raw
+    if ($raw.Contains('eyJ') -or !$raw.Contains('Megan Bowen') -or !$raw.Contains('lmAndNltm (template default')) { throw 'Without masking only tokens stay withheld, and defaults are still marked' }
     Write-Host 'Markdown export tests passed.'
 }
 finally {

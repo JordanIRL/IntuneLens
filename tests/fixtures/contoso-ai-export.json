@@ -1,0 +1,1012 @@
+{
+ "about": "Synthetic Contoso data shared by MarkdownExport.ps1 and HtmlViewer.Tests.mjs, so both Markdown exporters are held to the same result.",
+ "hidden": [
+  "eyJ",
+  "Megan Bowen",
+  "megan.bowen",
+  "Adele Vance",
+  "Adele_Vance",
+  "Alex",
+  "O'Brien",
+  "McDonald",
+  "hrportal",
+  "payroll",
+  "proxy01",
+  "fs01",
+  "fs02",
+  "dc01",
+  "sql01",
+  "radius01",
+  "nps02",
+  "intranet.",
+  "fabrikam",
+  "10.20.30.40",
+  "help.contoso",
+  "Contoso Root",
+  "Contoso Issuing",
+  "Contoso Device",
+  "Contoso Ltd",
+  "ContosoRoot",
+  "A1B2C3D4",
+  "A1 B2 C3",
+  "0F1E2D3C",
+  "Contoso-Staff",
+  "= Guest",
+  "Retail Group",
+  "555 01",
+  "contoso",
+  "= 0",
+  "0 days"
+ ],
+ "expected": [
+  "- OneDrive / Sync Admin Reports &gt; Tenant Association Key: (Device) = TOKEN1",
+  "- OneDrive / Notes = Key is TOKEN2",
+  "- G2 = Group: Intune Pilot - NAME1",
+  "- G3 = Group: NAME3's test devices",
+  "- G4 = Group: App - Google Chrome - Required",
+  "- G5 = Group: SG_U1_Laptops",
+  "- G7 = Group: IE-Intune-Finance-Laptops",
+  "- G8 = Group: Pilot - NAME4",
+  "- G10 = Group: VIP NAME4",
+  "- Remediation options / Publisher = NAME1",
+  "- Remediation options / Publisher = [tenant] IT Support",
+  "- Microsoft Edge / Configure the home page URL = https://HOST1/start?x=1",
+  "- Microsoft Edge / Allow pop-ups on specific sites = [*.]HOST3; https://www.office.com; https://HOST2/sites/hr",
+  "- Microsoft Edge / Proxy server = HOST4:8080",
+  "- Microsoft Edge / Enterprise mode site list = \\\\HOST5\\ie$\\sites.xml",
+  "- Microsoft Edge / Program = C:\\Program Files\\Edge\\msedge.exe 120.0.2210.91 System.Net",
+  "- Internet Explorer / Site to Zone Assignment List = HOST1=1; https://HOST6=1; *.HOST7=2",
+  "## P5 Wi-Fi NET1 for NAME1",
+  "- Windows Wi-Fi Enterprise EAP / SSID = NET1",
+  "- Windows Wi-Fi Enterprise EAP / Network Name = NET2",
+  "- Windows Wi-Fi Enterprise EAP / Connect When Network Name Is Hidden = True",
+  "- Windows Wi-Fi Enterprise EAP / Trusted Server Certificate Names = HOST8; HOST9",
+  "- Windows Wired Network / Trusted Server Certificate Names = HOST8",
+  "- Trusted certificate / Trusted Root Certificate = Subject: CERT2 · Self-signed · Thumbprint: THUMB1 · Expires: 2031-05-04",
+  "- Trusted certificate / Cert File Name = CERT3.cer",
+  "- Trusted certificate / Subject Name Format String = CN={{UserName}},O=CERT4",
+  "- Trusted certificate / Chain = Subject: CERT1 · Issuer: CERT2 · Thumbprint: THUMB2 · Expires: 2029-01-02",
+  "- Windows 10 Endpoint Protection / Defender Security Center Organization Display Name = ORG1",
+  "- Windows 10 Endpoint Protection / Company Name = ORG1",
+  "- Windows 10 Endpoint Protection / Defender Security Center Help Phone = PHONE1",
+  "- Windows 10 Endpoint Protection / Phone = PHONE2",
+  "- Company Portal branding / Contact IT Name = NAME2",
+  "- Company Portal branding / Contact IT Notes = ORG1: call PHONE2 before 17:00",
+  "- Mixed / Publisher rule = O=MICROSOFT CORPORATION, L=REDMOND, S=WASHINGTON, C=US",
+  "- Mixed / Root thumbprints = THUMB1",
+  "- Mixed / Kept paths = C:\\Windows\\System32\\cmd.exe; HKLM\\Software\\Policies\\Microsoft; edge://settings; com.example.viewer; setup.ps1",
+  "- Mixed / Time servers = time.windows.com,0x8",
+  "- Windows 10 Endpoint Protection / LAN Manager Authentication Level = lmAndNltm (template default, not necessarily set)",
+  "- Windows 10 Endpoint Protection / Minimum Session Security For NTLM SSP Based Clients = none (template default, not necessarily set)",
+  "- Windows 10 Endpoint Protection / Minimum Session Security For NTLM SSP Based Servers = none (template default, not necessarily set)",
+  "- Windows 10 Endpoint Protection / Smart Card Removal Behavior = noAction (template default, not necessarily set)",
+  "- Windows 10 Endpoint Protection / Xbox Services LiveAuthManagerService = manual (template default, not necessarily set)",
+  "- Windows 10 Endpoint Protection / LAN Manager Authentication Level = lmNtlmV2AndNotLmOrNtm",
+  "- P8 = lmAndNltm (template default, not necessarily set)",
+  "- P9 = lmNtlmV2AndNotLmOrNtm",
+  "- No included group: this policy has exclusions only, so it is assigned to nobody",
+  "- Tenant compliance settings / Mark devices with no compliance policy assigned as = Compliant (secureByDefault = false) (unconfirmed: Intune did not return the check-in threshold)",
+  "- Tenant compliance settings / Compliance status validity period (days) = not returned",
+  "SecureByDefault=false (unconfirmed: Intune did not return the check-in threshold) · CheckinThresholdDays=not returned · EnhancedJailbreakDetection=not returned"
+ ],
+ "snapshot": {
+  "schema": 9,
+  "tenantName": "Contoso",
+  "tenantDomain": "contoso.onmicrosoft.com",
+  "account": "adele.vance@contoso.example",
+  "query": "Contoso",
+  "scope": "tenant",
+  "devices": [
+   {
+    "Device": {
+     "Scope": "tenant",
+     "DeviceName": "Contoso",
+     "PrimaryUser": ""
+    },
+    "Policies": [
+     {
+      "PolicyId": "p-od",
+      "Name": "OneDrive",
+      "Family": "legacy",
+      "FamilyLabel": "Settings Catalog",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Include",
+        "Target": "Group: Intune Pilot Users",
+        "GroupId": "g1"
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-rem",
+      "Name": "Disk cleanup",
+      "Family": "legacy",
+      "FamilyLabel": "Remediation",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Include",
+        "Target": "Group: Intune Pilot - Megan Bowen",
+        "GroupId": "g2"
+       },
+       {
+        "Mode": "Include",
+        "Target": "Group: Alex's test devices",
+        "GroupId": "g3"
+       },
+       {
+        "Mode": "Include",
+        "Target": "Group: App - Google Chrome - Required",
+        "GroupId": "g4"
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-rem2",
+      "Name": "Clock check",
+      "Family": "legacy",
+      "FamilyLabel": "Remediation",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Include",
+        "Target": "All devices",
+        "GroupId": ""
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-edge",
+      "Name": "Edge sites",
+      "Family": "legacy",
+      "FamilyLabel": "Settings Catalog",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Include",
+        "Target": "Group: SG_Adele_Vance_Laptops",
+        "GroupId": "g5"
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-wifi",
+      "Name": "Wi-Fi Contoso-Staff for megan.bowen",
+      "Family": "legacy",
+      "FamilyLabel": "Template - Wi-Fi",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Include",
+        "Target": "All devices",
+        "GroupId": ""
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-wired",
+      "Name": "Wired",
+      "Family": "legacy",
+      "FamilyLabel": "Template - Wired network",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Include",
+        "Target": "All devices",
+        "GroupId": ""
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-cert",
+      "Name": "Root certificate",
+      "Family": "legacy",
+      "FamilyLabel": "Template - Trusted certificate",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Include",
+        "Target": "All devices",
+        "GroupId": ""
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-sec",
+      "Name": "Endpoint protection",
+      "Family": "legacy",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Include",
+        "Target": "All devices",
+        "GroupId": ""
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-sec2",
+      "Name": "Endpoint protection hardened",
+      "Family": "legacy",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Include",
+        "Target": "All devices",
+        "GroupId": ""
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-brand",
+      "Name": "Default branding",
+      "Family": "legacy",
+      "FamilyLabel": "Company Portal branding",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Include",
+        "Target": "All users",
+        "GroupId": ""
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-mix",
+      "Name": "Mixed values",
+      "Family": "legacy",
+      "FamilyLabel": "Settings Catalog",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Include",
+        "Target": "Group: Windows Autopilot Devices",
+        "GroupId": "g7"
+       },
+       {
+        "Mode": "Include",
+        "Target": "Group: IE-Intune-Finance-Laptops",
+        "GroupId": "g8"
+       },
+       {
+        "Mode": "Include",
+        "Target": "Group: Pilot - O'Brien, Grace",
+        "GroupId": "g9"
+       },
+       {
+        "Mode": "Include",
+        "Target": "Group: Intune_Test_Isaiah_McDonald",
+        "GroupId": "g10"
+       },
+       {
+        "Mode": "Include",
+        "Target": "Group: VIP Grace O'Brien",
+        "GroupId": "g11"
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-excl",
+      "Name": "Kiosk lockdown",
+      "Family": "legacy",
+      "FamilyLabel": "Settings Catalog",
+      "Platform": "windows",
+      "Status": "ExcludeOnly",
+      "Assignment": "Exclude: Kiosk devices",
+      "AssignmentDetail": [
+       {
+        "Mode": "Exclude",
+        "Target": "Group: Kiosk devices",
+        "GroupId": "g6"
+       }
+      ]
+     },
+     {
+      "PolicyId": "p-partial",
+      "Name": "Partly read",
+      "Family": "legacy",
+      "FamilyLabel": "Settings Catalog",
+      "Platform": "windows",
+      "Status": "Unknown",
+      "Assignment": "",
+      "AssignmentDetail": [
+       {
+        "Mode": "Exclude",
+        "Target": "Group: Kiosk devices",
+        "GroupId": "g6"
+       }
+      ],
+      "Via": "Assignments could not be fully read (see warnings)"
+     },
+     {
+      "PolicyId": "builtin:default-compliance",
+      "Name": "Built-in Device Compliance Policy",
+      "Family": "legacy",
+      "FamilyLabel": "Compliance Policy",
+      "Platform": "windows",
+      "Status": "Assigned",
+      "Assignment": "",
+      "AssignmentDetail": [],
+      "Via": "Devices with no compliance policy assigned are marked Compliant (secureByDefault = false) · compliance status validity period: 0 days"
+     }
+    ],
+    "Settings": [
+     {
+      "PolicyId": "p-od",
+      "PolicyName": "OneDrive",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "OneDrive",
+      "Key": "device_vendor_msft_policy_config_onedrivengscv4~policy~onedrivengsc_enablesyncadminreports",
+      "Setting": "Sync Admin Reports",
+      "Value": "Enabled",
+      "ConflictKeys": [
+       "device_vendor_msft_policy_config_onedrivengscv4~policy~onedrivengsc_enablesyncadminreports"
+      ]
+     },
+     {
+      "PolicyId": "p-od",
+      "PolicyName": "OneDrive",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "OneDrive",
+      "Key": "device_vendor_msft_policy_config_onedrivengscv4~policy~onedrivengsc_enablesyncadminreports_key",
+      "Setting": "Sync Admin Reports > Tenant Association Key: (Device)",
+      "Value": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJ0aWQiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDAiLCJzYW1wbGUiOjF9.Y29udG9zby1zYW1wbGUtMQ",
+      "ConflictKeys": [
+       "device_vendor_msft_policy_config_onedrivengscv4~policy~onedrivengsc_enablesyncadminreports_key"
+      ]
+     },
+     {
+      "PolicyId": "p-od",
+      "PolicyName": "OneDrive",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "OneDrive",
+      "Key": "onedrive_other",
+      "Setting": "Notes",
+      "Value": "Key is eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJ0aWQiOiIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDAiLCJzYW1wbGUiOjJ9.Y29udG9zby1zYW1wbGUtMg",
+      "ConflictKeys": [
+       "onedrive_other"
+      ]
+     },
+     {
+      "PolicyId": "p-rem",
+      "PolicyName": "Disk cleanup",
+      "FamilyLabel": "Remediation",
+      "Category": "Remediation options",
+      "Key": "remediation:p-rem:legacy:deviceHealthScript/publisher",
+      "Setting": "Publisher",
+      "Value": "Megan Bowen",
+      "ConflictKeys": [
+       "remediation:p-rem:legacy:deviceHealthScript/publisher"
+      ]
+     },
+     {
+      "PolicyId": "p-rem2",
+      "PolicyName": "Clock check",
+      "FamilyLabel": "Remediation",
+      "Category": "Remediation options",
+      "Key": "remediation:p-rem2:legacy:deviceHealthScript/publisher",
+      "Setting": "Publisher",
+      "Value": "Contoso IT Support",
+      "ConflictKeys": [
+       "remediation:p-rem2:legacy:deviceHealthScript/publisher"
+      ]
+     },
+     {
+      "PolicyId": "p-edge",
+      "PolicyName": "Edge sites",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Microsoft Edge",
+      "Key": "microsoft_edge_homepagelocation",
+      "Setting": "Configure the home page URL",
+      "Value": "https://hrportal/start?x=1",
+      "ConflictKeys": [
+       "microsoft_edge_homepagelocation"
+      ]
+     },
+     {
+      "PolicyId": "p-edge",
+      "PolicyName": "Edge sites",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Microsoft Edge",
+      "Key": "microsoft_edge_managedfavorites",
+      "Setting": "Configure favorites",
+      "Value": "[{\"name\":\"HR\",\"url\":\"hrportal\"},{\"name\":\"Learn\",\"url\":\"https://learn.microsoft.com/intune\"}]",
+      "ConflictKeys": [
+       "microsoft_edge_managedfavorites"
+      ]
+     },
+     {
+      "PolicyId": "p-edge",
+      "PolicyName": "Edge sites",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Microsoft Edge",
+      "Key": "microsoft_edge_popupsallowedforurls",
+      "Setting": "Allow pop-ups on specific sites",
+      "Value": "[*.]payroll.contoso.example; https://www.office.com; https://contoso.sharepoint.com/sites/hr",
+      "ConflictKeys": [
+       "microsoft_edge_popupsallowedforurls"
+      ]
+     },
+     {
+      "PolicyId": "p-edge",
+      "PolicyName": "Edge sites",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Microsoft Edge",
+      "Key": "microsoft_edge_proxyserver",
+      "Setting": "Proxy server",
+      "Value": "proxy01:8080",
+      "ConflictKeys": [
+       "microsoft_edge_proxyserver"
+      ]
+     },
+     {
+      "PolicyId": "p-edge",
+      "PolicyName": "Edge sites",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Microsoft Edge",
+      "Key": "microsoft_edge_sitelist",
+      "Setting": "Enterprise mode site list",
+      "Value": "\\\\fs01\\ie$\\sites.xml",
+      "ConflictKeys": [
+       "microsoft_edge_sitelist"
+      ]
+     },
+     {
+      "PolicyId": "p-edge",
+      "PolicyName": "Edge sites",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Microsoft Edge",
+      "Key": "microsoft_edge_autoselectcertificateforurls",
+      "Setting": "Automatically select client certificates",
+      "Value": "{\"pattern\":\"https://[*.]payroll.contoso.example\",\"filter\":{\"ISSUER\":{\"CN\":\"Contoso Issuing CA\"}}}",
+      "ConflictKeys": [
+       "microsoft_edge_autoselectcertificateforurls"
+      ]
+     },
+     {
+      "PolicyId": "p-edge",
+      "PolicyName": "Edge sites",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Microsoft Edge",
+      "Key": "microsoft_edge_update",
+      "Setting": "Program",
+      "Value": "C:\\Program Files\\Edge\\msedge.exe 120.0.2210.91 System.Net",
+      "ConflictKeys": [
+       "microsoft_edge_update"
+      ]
+     },
+     {
+      "PolicyId": "p-edge",
+      "PolicyName": "Edge sites",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Internet Explorer",
+      "Key": "internetexplorer_sitetozoneassignmentlist",
+      "Setting": "Site to Zone Assignment List",
+      "Value": "hrportal=1; https://intranet.contoso.local=1; *.fabrikam.example=2",
+      "ConflictKeys": [
+       "internetexplorer_sitetozoneassignmentlist"
+      ]
+     },
+     {
+      "PolicyId": "p-wifi",
+      "PolicyName": "Wi-Fi",
+      "FamilyLabel": "Template - Wi-Fi",
+      "Category": "Windows Wi-Fi Enterprise EAP",
+      "Key": "legacy:windowsWifiEnterpriseEAPConfiguration/ssid",
+      "Setting": "SSID",
+      "Value": "Contoso-Staff",
+      "ConflictKeys": [
+       "legacy:windowsWifiEnterpriseEAPConfiguration/ssid"
+      ]
+     },
+     {
+      "PolicyId": "p-wifi",
+      "PolicyName": "Wi-Fi",
+      "FamilyLabel": "Template - Wi-Fi",
+      "Category": "Windows Wi-Fi Enterprise EAP",
+      "Key": "legacy:windowsWifiEnterpriseEAPConfiguration/networkName",
+      "Setting": "Network Name",
+      "Value": "Guest",
+      "ConflictKeys": [
+       "legacy:windowsWifiEnterpriseEAPConfiguration/networkName"
+      ]
+     },
+     {
+      "PolicyId": "p-wifi",
+      "PolicyName": "Wi-Fi",
+      "FamilyLabel": "Template - Wi-Fi",
+      "Category": "Windows Wi-Fi Enterprise EAP",
+      "Key": "legacy:windowsWifiEnterpriseEAPConfiguration/connectWhenNetworkNameIsHidden",
+      "Setting": "Connect When Network Name Is Hidden",
+      "Value": "True",
+      "ConflictKeys": [
+       "legacy:windowsWifiEnterpriseEAPConfiguration/connectWhenNetworkNameIsHidden"
+      ]
+     },
+     {
+      "PolicyId": "p-wifi",
+      "PolicyName": "Wi-Fi",
+      "FamilyLabel": "Template - Wi-Fi",
+      "Category": "Windows Wi-Fi Enterprise EAP",
+      "Key": "legacy:windowsWifiEnterpriseEAPConfiguration/trustedServerCertificateNames",
+      "Setting": "Trusted Server Certificate Names",
+      "Value": "radius01.contoso.local; nps02",
+      "ConflictKeys": [
+       "legacy:windowsWifiEnterpriseEAPConfiguration/trustedServerCertificateNames"
+      ]
+     },
+     {
+      "PolicyId": "p-wired",
+      "PolicyName": "Wired",
+      "FamilyLabel": "Template - Wired network",
+      "Category": "Windows Wired Network",
+      "Key": "legacy:windowsWiredNetworkConfiguration/trustedServerCertificateNames",
+      "Setting": "Trusted Server Certificate Names",
+      "Value": "radius01.contoso.local",
+      "ConflictKeys": [
+       "legacy:windowsWiredNetworkConfiguration/trustedServerCertificateNames"
+      ]
+     },
+     {
+      "PolicyId": "p-cert",
+      "PolicyName": "Root certificate",
+      "FamilyLabel": "Template - Trusted certificate",
+      "Category": "Trusted certificate",
+      "Key": "legacy:windows81TrustedRootCertificate/trustedRootCertificate",
+      "Setting": "Trusted Root Certificate",
+      "Value": "Subject: CN=Contoso Root CA, O=Contoso Ltd, C=IE · Self-signed · Thumbprint: A1B2C3D4E5F60718293A4B5C6D7E8F9001122334 · Expires: 2031-05-04",
+      "ConflictKeys": [
+       "legacy:windows81TrustedRootCertificate/trustedRootCertificate"
+      ]
+     },
+     {
+      "PolicyId": "p-cert",
+      "PolicyName": "Root certificate",
+      "FamilyLabel": "Template - Trusted certificate",
+      "Category": "Trusted certificate",
+      "Key": "legacy:windows81TrustedRootCertificate/certFileName",
+      "Setting": "Cert File Name",
+      "Value": "ContosoRoot.cer",
+      "ConflictKeys": [
+       "legacy:windows81TrustedRootCertificate/certFileName"
+      ]
+     },
+     {
+      "PolicyId": "p-cert",
+      "PolicyName": "Root certificate",
+      "FamilyLabel": "Template - Trusted certificate",
+      "Category": "Trusted certificate",
+      "Key": "legacy:windows81SCEPCertificateProfile/subjectNameFormatString",
+      "Setting": "Subject Name Format String",
+      "Value": "CN={{UserName}},O=Contoso Ltd",
+      "ConflictKeys": [
+       "legacy:windows81SCEPCertificateProfile/subjectNameFormatString"
+      ]
+     },
+     {
+      "PolicyId": "p-cert",
+      "PolicyName": "Root certificate",
+      "FamilyLabel": "Template - Trusted certificate",
+      "Category": "Trusted certificate",
+      "Key": "legacy:windows81TrustedRootCertificate/issuer",
+      "Setting": "Chain",
+      "Value": "Subject: CN=Contoso Issuing CA · Issuer: CN=Contoso Root CA, O=Contoso Ltd, C=IE · Thumbprint: 0F1E2D3C4B5A69788796A5B4C3D2E1F000112233 · Expires: 2029-01-02",
+      "ConflictKeys": [
+       "legacy:windows81TrustedRootCertificate/issuer"
+      ]
+     },
+     {
+      "PolicyId": "p-sec",
+      "PolicyName": "Endpoint protection",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "legacy:windows10EndpointProtectionConfiguration/defenderSecurityCenterOrganizationDisplayName",
+      "Setting": "Defender Security Center Organization Display Name",
+      "Value": "Contoso Retail Group",
+      "ConflictKeys": [
+       "legacy:windows10EndpointProtectionConfiguration/defenderSecurityCenterOrganizationDisplayName"
+      ]
+     },
+     {
+      "PolicyId": "p-sec",
+      "PolicyName": "Endpoint protection",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "legacy:windows10EndpointProtectionConfiguration/defenderSecurityCenterHelpPhone",
+      "Setting": "Defender Security Center Help Phone",
+      "Value": "+353 1 555 0100",
+      "ConflictKeys": [
+       "legacy:windows10EndpointProtectionConfiguration/defenderSecurityCenterHelpPhone"
+      ]
+     },
+     {
+      "PolicyId": "p-sec",
+      "PolicyName": "Endpoint protection",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "legacy:windows10EndpointProtectionConfiguration/lanManagerAuthenticationLevel",
+      "Setting": "LAN Manager Authentication Level",
+      "Value": "lmAndNltm",
+      "ConflictKeys": [
+       "legacy:windows10EndpointProtectionConfiguration/lanManagerAuthenticationLevel"
+      ]
+     },
+     {
+      "PolicyId": "p-sec",
+      "PolicyName": "Endpoint protection",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "legacy:windows10EndpointProtectionConfiguration/localSecurityOptionsMinimumSessionSecurityForNtlmSspBasedClients",
+      "Setting": "Minimum Session Security For NTLM SSP Based Clients",
+      "Value": "none",
+      "ConflictKeys": [
+       "legacy:windows10EndpointProtectionConfiguration/localSecurityOptionsMinimumSessionSecurityForNtlmSspBasedClients"
+      ]
+     },
+     {
+      "PolicyId": "p-sec",
+      "PolicyName": "Endpoint protection",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "legacy:windows10EndpointProtectionConfiguration/localSecurityOptionsMinimumSessionSecurityForNtlmSspBasedServers",
+      "Setting": "Minimum Session Security For NTLM SSP Based Servers",
+      "Value": "none",
+      "ConflictKeys": [
+       "legacy:windows10EndpointProtectionConfiguration/localSecurityOptionsMinimumSessionSecurityForNtlmSspBasedServers"
+      ]
+     },
+     {
+      "PolicyId": "p-sec",
+      "PolicyName": "Endpoint protection",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "legacy:windows10EndpointProtectionConfiguration/localSecurityOptionsSmartCardRemovalBehavior",
+      "Setting": "Smart Card Removal Behavior",
+      "Value": "noAction",
+      "ConflictKeys": [
+       "legacy:windows10EndpointProtectionConfiguration/localSecurityOptionsSmartCardRemovalBehavior"
+      ]
+     },
+     {
+      "PolicyId": "p-sec",
+      "PolicyName": "Endpoint protection",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "legacy:windows10EndpointProtectionConfiguration/xboxServicesAccessoryManagementServiceStartupMode",
+      "Setting": "Xbox Services AccessoryManagementService",
+      "Value": "manual",
+      "ConflictKeys": [
+       "legacy:windows10EndpointProtectionConfiguration/xboxServicesAccessoryManagementServiceStartupMode"
+      ]
+     },
+     {
+      "PolicyId": "p-sec",
+      "PolicyName": "Endpoint protection",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "legacy:windows10EndpointProtectionConfiguration/xboxServicesLiveAuthManagerServiceStartupMode",
+      "Setting": "Xbox Services LiveAuthManagerService",
+      "Value": "manual",
+      "ConflictKeys": [
+       "legacy:windows10EndpointProtectionConfiguration/xboxServicesLiveAuthManagerServiceStartupMode"
+      ]
+     },
+     {
+      "PolicyId": "p-sec",
+      "PolicyName": "Endpoint protection",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "legacy:windows10EndpointProtectionConfiguration/xboxServicesLiveGameSaveServiceStartupMode",
+      "Setting": "Xbox Services LiveGameSaveService",
+      "Value": "manual",
+      "ConflictKeys": [
+       "legacy:windows10EndpointProtectionConfiguration/xboxServicesLiveGameSaveServiceStartupMode"
+      ]
+     },
+     {
+      "PolicyId": "p-sec",
+      "PolicyName": "Endpoint protection",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "legacy:windows10EndpointProtectionConfiguration/xboxServicesLiveNetworkingServiceStartupMode",
+      "Setting": "Xbox Services LiveNetworkingService",
+      "Value": "manual",
+      "ConflictKeys": [
+       "legacy:windows10EndpointProtectionConfiguration/xboxServicesLiveNetworkingServiceStartupMode"
+      ]
+     },
+     {
+      "PolicyId": "p-sec2",
+      "PolicyName": "Endpoint protection hardened",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "legacy:windows10EndpointProtectionConfiguration/lanManagerAuthenticationLevel",
+      "Setting": "LAN Manager Authentication Level",
+      "Value": "lmNtlmV2AndNotLmOrNtm",
+      "ConflictKeys": [
+       "legacy:windows10EndpointProtectionConfiguration/lanManagerAuthenticationLevel"
+      ]
+     },
+     {
+      "PolicyId": "p-sec2",
+      "PolicyName": "Endpoint protection hardened",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "device_vendor_msft_policy_config_windowsdefendersecuritycenter_companyname",
+      "Setting": "Company Name",
+      "Value": "Contoso Retail Group",
+      "ConflictKeys": [
+       "device_vendor_msft_policy_config_windowsdefendersecuritycenter_companyname"
+      ]
+     },
+     {
+      "PolicyId": "p-sec2",
+      "PolicyName": "Endpoint protection hardened",
+      "FamilyLabel": "Template - Endpoint protection",
+      "Category": "Windows 10 Endpoint Protection",
+      "Key": "device_vendor_msft_policy_config_windowsdefendersecuritycenter_phone",
+      "Setting": "Phone",
+      "Value": "01 555 0199",
+      "ConflictKeys": [
+       "device_vendor_msft_policy_config_windowsdefendersecuritycenter_phone"
+      ]
+     },
+     {
+      "PolicyId": "p-brand",
+      "PolicyName": "Default branding",
+      "FamilyLabel": "Company Portal branding",
+      "Category": "Company Portal branding",
+      "Key": "legacy:intuneBrandingProfile/contactITName",
+      "Setting": "Contact IT Name",
+      "Value": "Alex Wilber",
+      "ConflictKeys": [
+       "legacy:intuneBrandingProfile/contactITName"
+      ]
+     },
+     {
+      "PolicyId": "p-brand",
+      "PolicyName": "Default branding",
+      "FamilyLabel": "Company Portal branding",
+      "Category": "Company Portal branding",
+      "Key": "legacy:intuneBrandingProfile/contactITPhoneNumber",
+      "Setting": "Contact IT Phone Number",
+      "Value": "+353 1 555 0100",
+      "ConflictKeys": [
+       "legacy:intuneBrandingProfile/contactITPhoneNumber"
+      ]
+     },
+     {
+      "PolicyId": "p-brand",
+      "PolicyName": "Default branding",
+      "FamilyLabel": "Company Portal branding",
+      "Category": "Company Portal branding",
+      "Key": "legacy:intuneBrandingProfile/contactITNotes",
+      "Setting": "Contact IT Notes",
+      "Value": "Contoso Retail Group: call 01 555 0199 before 17:00",
+      "ConflictKeys": [
+       "legacy:intuneBrandingProfile/contactITNotes"
+      ]
+     },
+     {
+      "PolicyId": "p-brand",
+      "PolicyName": "Default branding",
+      "FamilyLabel": "Company Portal branding",
+      "Category": "Company Portal branding",
+      "Key": "legacy:intuneBrandingProfile/onlineSupportSiteUrl",
+      "Setting": "Online Support Site URL",
+      "Value": "https://help.contoso.example/start",
+      "ConflictKeys": [
+       "legacy:intuneBrandingProfile/onlineSupportSiteUrl"
+      ]
+     },
+     {
+      "PolicyId": "p-mix",
+      "PolicyName": "Mixed values",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Mixed",
+      "Key": "mix_1",
+      "Setting": "Device certificate",
+      "Value": "Subject: C=IE, O=Contoso Ltd, CN=Contoso Device CA · Thumbprint: 0F1E2D3C4B5A69788796A5B4C3D2E1F000112233 · Expires: 2028-03-09",
+      "ConflictKeys": [
+       "mix_1"
+      ]
+     },
+     {
+      "PolicyId": "p-mix",
+      "PolicyName": "Mixed values",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Mixed",
+      "Key": "mix_2",
+      "Setting": "Root thumbprints",
+      "Value": "a1 b2 c3 d4 e5 f6 07 18 29 3a 4b 5c 6d 7e 8f 90 01 12 23 34",
+      "ConflictKeys": [
+       "mix_2"
+      ]
+     },
+     {
+      "PolicyId": "p-mix",
+      "PolicyName": "Mixed values",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Mixed",
+      "Key": "mix_3",
+      "Setting": "Publisher rule",
+      "Value": "O=MICROSOFT CORPORATION, L=REDMOND, S=WASHINGTON, C=US",
+      "ConflictKeys": [
+       "mix_3"
+      ]
+     },
+     {
+      "PolicyId": "p-mix",
+      "PolicyName": "Mixed values",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Mixed",
+      "Key": "mix_4",
+      "Setting": "Directory path",
+      "Value": "LDAP://dc01.contoso.local/CN=Users,DC=contoso,DC=local",
+      "ConflictKeys": [
+       "mix_4"
+      ]
+     },
+     {
+      "PolicyId": "p-mix",
+      "PolicyName": "Mixed values",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Mixed",
+      "Key": "mix_5",
+      "Setting": "Address",
+      "Value": "https://10.20.30.40:8443/app and \\\\fs02.contoso.local\\share",
+      "ConflictKeys": [
+       "mix_5"
+      ]
+     },
+     {
+      "PolicyId": "p-mix",
+      "PolicyName": "Mixed values",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Mixed",
+      "Key": "mix_6",
+      "Setting": "Kept paths",
+      "Value": "C:\\Windows\\System32\\cmd.exe; HKLM\\Software\\Policies\\Microsoft; edge://settings; com.example.viewer; setup.ps1",
+      "ConflictKeys": [
+       "mix_6"
+      ]
+     },
+     {
+      "PolicyId": "p-mix",
+      "PolicyName": "Mixed values",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Mixed",
+      "Key": "mix_7",
+      "Setting": "Time servers",
+      "Value": "time.windows.com,0x8",
+      "ConflictKeys": [
+       "mix_7"
+      ]
+     },
+     {
+      "PolicyId": "p-mix",
+      "PolicyName": "Mixed values",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Mixed",
+      "Key": "mix_8",
+      "Setting": "Footnote",
+      "Value": "If found call +353 1 555 0100 or mail help@contoso.example",
+      "ConflictKeys": [
+       "mix_8"
+      ]
+     },
+     {
+      "PolicyId": "p-mix",
+      "PolicyName": "Mixed values",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Mixed",
+      "Key": "mix_9",
+      "Setting": "Network profile",
+      "Value": "SSID: Contoso-Staff; Security: WPA2",
+      "ConflictKeys": [
+       "mix_9"
+      ]
+     },
+     {
+      "PolicyId": "p-mix",
+      "PolicyName": "Mixed values",
+      "FamilyLabel": "Settings Catalog",
+      "Category": "Mixed",
+      "Key": "mix_10",
+      "Setting": "Internal names",
+      "Value": "sql01.contoso.local, *.corp.contoso.example, .contoso.local",
+      "ConflictKeys": [
+       "mix_10"
+      ]
+     },
+     {
+      "PolicyId": "builtin:default-compliance",
+      "PolicyName": "Built-in",
+      "FamilyLabel": "Compliance Policy",
+      "Category": "Tenant compliance settings",
+      "Key": "builtin:default-compliance:secureByDefault",
+      "Setting": "Mark devices with no compliance policy assigned as",
+      "Value": "Compliant (secureByDefault = false)",
+      "ConflictKeys": [
+       "builtin:default-compliance:secureByDefault"
+      ]
+     },
+     {
+      "PolicyId": "builtin:default-compliance",
+      "PolicyName": "Built-in",
+      "FamilyLabel": "Compliance Policy",
+      "Category": "Tenant compliance settings",
+      "Key": "builtin:default-compliance:checkinThresholdDays",
+      "Setting": "Compliance status validity period (days)",
+      "Value": "0",
+      "ConflictKeys": [
+       "builtin:default-compliance:checkinThresholdDays"
+      ]
+     }
+    ],
+    "Shadow": [],
+    "Conflicts": [
+     {
+      "Key": "legacy:windows10EndpointProtectionConfiguration/lanManagerAuthenticationLevel",
+      "Kind": "conflict",
+      "Setting": "LAN Manager Authentication Level",
+      "Sources": [
+       {
+        "PolicyId": "p-sec",
+        "Policy": "Endpoint protection",
+        "Value": "lmAndNltm"
+       },
+       {
+        "PolicyId": "p-sec2",
+        "Policy": "Endpoint protection hardened",
+        "Value": "lmNtlmV2AndNotLmOrNtm"
+       }
+      ]
+     }
+    ],
+    "Apps": [
+     {
+      "AppId": "a1",
+      "Name": "Google Chrome",
+      "Type": "Win32 app",
+      "Platform": "windows",
+      "Publisher": "Google",
+      "Status": "Assigned",
+      "Intents": []
+     }
+    ],
+    "DefaultCompliance": {
+     "SecureByDefault": false,
+     "CheckinThresholdDays": 0,
+     "EnhancedJailbreakDetection": null,
+     "Summary": ""
+    }
+   }
+  ]
+ }
+}
